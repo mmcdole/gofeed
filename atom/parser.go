@@ -505,11 +505,13 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 			result, _ = shared.ResolveHTML(base, result)
 		}
 	} else {
-		// decode non-CDATA contents depending on type
+		// Atom 0.3 treats escaped content with no type as plain text.
+		untypedText := lowerType == "" && (lowerMode == "" ||
+			(lowerMode == "escaped" && p.Space() == shared.Atom03Namespace))
 
 		if lowerType == "text" ||
 			strings.HasPrefix(lowerType, "text/") ||
-			(lowerType == "" && lowerMode == "") {
+			untypedText {
 			result = shared.DecodeEntities(result)
 		} else if strings.Contains(lowerType, "xhtml") {
 			result = ap.stripWrappingDiv(result)

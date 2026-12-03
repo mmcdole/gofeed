@@ -1,0 +1,14 @@
+<feed xmlns="http://purl.org/atom/ns#" version="0.3">
+  <entry>
+    <title>Escaped text</title>
+    <content mode="escaped">&lt;p&gt;Café &amp;amp; Brot&lt;/p&gt;</content>
+  </entry>
+  <entry>
+    <title>CDATA</title>
+    <content mode="escaped"><![CDATA[<p>Café &amp; Brot</p>]]></content>
+  </entry>
+  <entry>
+    <title>Literal CDATA markers</title>
+    <content mode="escaped">&lt;![CDATA[&lt;p&gt;Sample&lt;/p&gt;]]&gt;</content>
+  </entry>
+</feed>
