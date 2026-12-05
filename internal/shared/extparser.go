@@ -98,6 +98,9 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 		}
 
 		if tok == xpp.StartTag {
+			if err := resolveAttrs(p); err != nil {
+				return e, err
+			}
 			child, err := parseExtensionElement(p)
 			if err != nil {
 				return e, err

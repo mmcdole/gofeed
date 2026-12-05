@@ -526,7 +526,7 @@ func (rp *Parser) parseTextInput(p *xpp.Parser) (*TextInput, error) {
 		case "name":
 			ti.Name, err = shared.ParseText(p)
 		case "link":
-			ti.Link, err = shared.ParseText(p)
+			ti.Link, err = shared.ParseTextURL(p)
 		default:
 			err = p.Skip()
 		}
