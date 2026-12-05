@@ -136,3 +136,88 @@ func TestParser_RDFAndCharsets(t *testing.T) {
 		t.Errorf("ISO-2022-JP parse = (%+v, %v)", f3, err)
 	}
 }
+
+func TestParser_ElementsEdgeCasesAndLimits(t *testing.T) {
+	in := `<rss version="2.0" xml:lang="de" xmlns:content="https://purl.org/rss/1.0/modules/content/">
+		<channel>
+			<title>Full</title>
+			<language></language>
+			<copyright>© 2026</copyright>
+			<managingEditor>ed@example.org</managingEditor>
+			<webMaster>wm@example.org</webMaster>
+			<generator>Gen</generator>
+			<docs>https://example.org/docs</docs>
+			<rating>PICS</rating>
+			<pubDate>Mon, 02 Jan 2006 15:04:05 GMT</pubDate>
+			<lastBuildDate>Tue, 03 Jan 2006 15:04:05 GMT</lastBuildDate>
+			<category domain="https://example.org/cat">Tech</category>
+			<skipHours><hour>1</hour><hour>2</hour></skipHours>
+			<skipDays><day>Saturday</day></skipDays>
+			<cloud domain="rpc.example.org" port="80" path="/rpc" registerProcedure="notify" protocol="xml-rpc"/>
+			<textInput><title>Search</title><description>Find</description><name>q</name><link>/search</link></textInput>
+			<item>
+				<title>I</title>
+				<author>Jane Doe &lt;jane@example.org&gt;</author>
+				<comments>https://example.org/c</comments>
+				<source url="">Origin</source>
+				<enclosure url="" length="10" type="audio/mpeg"/>
+				<guid>https://example.org/1</guid>
+				<category domain="d">c1</category>
+				<content:encoded>&lt;p&gt;HTTPS content&lt;/p&gt;</content:encoded>
+			</item>
+		</channel>
+	</rss>`
+
+	p := rss.NewParser()
+	f, err := p.Parse(strings.NewReader(in), rss.WithBaseURL("https://example.org/feed.xml"))
+	if err != nil {
+		t.Fatalf("Parse error: %v", err)
+	}
+	// Empty <language/> must not clobber inherited xml:lang.
+	if f.Language != "de" {
+		t.Errorf("Language = %q, want de", f.Language)
+	}
+	if f.Cloud.Port != 80 || f.Cloud.Domain != "rpc.example.org" || f.TextInput.Link != "https://example.org/search" {
+		t.Errorf("cloud/textInput = %+v / %+v", f.Cloud, f.TextInput)
+	}
+	if len(f.SkipHours) != 2 || len(f.SkipDays) != 1 || len(f.Categories) != 1 {
+		t.Errorf("skip/cats = %v / %v / %+v", f.SkipHours, f.SkipDays, f.Categories)
+	}
+	it := f.Items[0]
+	// Empty enclosure/source URLs must stay empty (never resolve to BaseURL).
+	if it.Source.URL != "" || it.Enclosures[0].URL != "" {
+		t.Errorf("empty URLs resolved unexpectedly: source=%q enc=%q", it.Source.URL, it.Enclosures[0].URL)
+	}
+	if !it.GUID.IsPermaLink || it.Content != "<p>HTTPS content</p>" || it.Author != "Jane Doe <jane@example.org>" {
+		t.Errorf("item = %+v", it)
+	}
+
+	// Bogus default root namespace tolerated; canonical foreign root namespace kept foreign.
+	bogusNS := `<rss version="2.0" xmlns="http://bogus.example/"><channel><title>OK</title></channel></rss>`
+	if fb, err := p.Parse(strings.NewReader(bogusNS)); err != nil || fb.Title != "OK" {
+		t.Errorf("bogus root ns = (%+v, %v)", fb, err)
+	}
+	knownForeign := `<rss version="2.0" xmlns="http://www.w3.org/2005/Atom"><channel><title>x</title></channel></rss>`
+	if fk, err := p.Parse(strings.NewReader(knownForeign)); err != nil || fk.Title != "" {
+		t.Errorf("known foreign root ns should skip channel: %+v, %v", fk, err)
+	}
+
+	// Unknown root element fails.
+	if _, err := p.Parse(strings.NewReader(`<notfeed/>`)); err == nil {
+		t.Error("expected error on unknown root")
+	}
+
+	// ErrDocumentTooLarge must fire even when </rss> lands inside the overflowing chunk!
+	smallDoc := `<rss version="2.0"><channel><title>1234567890</title></channel></rss>`
+	pLim := rss.NewParser(rss.WithMaxDocumentSize(int64(len(smallDoc) - 1)))
+	if _, err := pLim.Parse(strings.NewReader(smallDoc)); err != rss.ErrDocumentTooLarge {
+		t.Errorf("oversized doc err = %v, want rss.ErrDocumentTooLarge", err)
+	}
+
+	// WithContentType decodes unlabeled ISO-8859-1 standalone.
+	latin := "<rss version=\"2.0\"><channel><title>Caf\xe9</title></channel></rss>"
+	fl, err := p.Parse(strings.NewReader(latin), rss.WithContentType("application/rss+xml; charset=ISO-8859-1"))
+	if err != nil || fl.Title != "Café" {
+		t.Errorf("WithContentType = (%+v, %v)", fl, err)
+	}
+}

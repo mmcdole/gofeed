@@ -1,4 +1,4 @@
-# Contributing to gofeed
+# Contributing to gofeed v2
 
 ## Reporting a problem feed
 
@@ -13,30 +13,25 @@ has something to reference; for new features or behavior changes, so the
 design can be discussed before you invest time in an implementation. Reference
 the issue from your PR (e.g. `Fixes #123`).
 
-PRs target `master`. CI runs the following on the two most recent Go releases;
-running them locally first saves a round trip:
+CI runs the following on the two most recent Go releases; running them locally
+first saves a round trip:
 
 ```bash
 go build ./...
 go vet ./...
-staticcheck ./...        # go install honnef.co/go/tools/cmd/staticcheck@v0.8.0
+staticcheck ./...        # go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
 go test -race -shuffle=on ./...
 ```
 
-## Test fixtures
+## Writing tests
 
-Parser behavior is verified with fixture pairs in `testdata/parser/{rss,atom,json,universal}`:
-an input file (`name.xml` or `name.json`) and the expected parse result
-(`name.json`). The tests glob these directories, so adding a pair is all it
-takes — no test code required. Fixes for reported bugs are conventionally named
-after the issue, e.g. `issue_217_enclosure_children.xml`.
+Tests use the Go standard library (`testing`) with no third-party assertion
+dependencies so `go.mod` stays minimal for downstream consumers:
 
-JSON input fixtures use `name_expected.json` for the expected result. The shared
-fixture runner in `internal/testutil` gives each fixture a named subtest and
-checks file reads, parsing, and expected JSON before comparing the full structs.
-
-If your change affects how format-specific fields map to the universal `Feed`
-type, the same pattern applies under `testdata/translator/`.
-
-A parser fix or feature without a fixture demonstrating it will be asked to
-add one.
+- Add focused, table-driven unit tests in the package you changed
+  (`gofeed_test.go`, `rss/parser_test.go`, `atom/parser_test.go`,
+  `jsonfeed/parser_test.go`, `ext/...`, or `internal/xmlutil/`).
+- Real-world XML and JSON feed samples under `testdata/` are parsed as a
+  regression corpus by `TestCorpusSmoke` in `gofeed_test.go`.
+- Public API additions should include runnable `Example*` tests in
+  `example_test.go` where appropriate.

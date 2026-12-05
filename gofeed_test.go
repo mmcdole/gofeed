@@ -52,6 +52,8 @@ func TestDetect(t *testing.T) {
 		{"utf16le no bom rss", mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes, rssDoc), gofeed.FormatRSS},
 		{"iso-2022-jp rss", mustEncode(t, japanese.ISO2022JP.NewEncoder().Bytes, `<?xml version="1.0" encoding="ISO-2022-JP"?><rss version="2.0"><channel><title>日本語</title></channel></rss>`), gofeed.FormatRSS},
 		{"arbitrary json error object", []byte(`{"error":"rate limited"}`), gofeed.FormatUnknown},
+		{"package.json rejected", []byte(`{"name":"foo","version":"1.0.0"}`), gofeed.FormatUnknown},
+		{"non-object items array rejected", []byte(`{"items":[1,2,3]}`), gofeed.FormatUnknown},
 		{"empty json object", []byte(`{}`), gofeed.FormatUnknown},
 		{"leading prose before rss", []byte(`hello <rss version="2.0"/>`), gofeed.FormatUnknown},
 		{"html", []byte(`<!DOCTYPE html><html></html>`), gofeed.FormatUnknown},
@@ -504,4 +506,97 @@ func TestCorpusSmoke(t *testing.T) {
 	if count < 500 {
 		t.Fatalf("expected full corpus (>500 feeds), only parsed %d", count)
 	}
+}
+
+func TestAuditRegressionsAndEdgeCases(t *testing.T) {
+	t.Run("XHTML with XML prolog reports ErrHTMLDocument", func(t *testing.T) {
+		doc := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body>Hi</body></html>`
+		if _, err := gofeed.ParseString(doc); !errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("err = %v, want ErrHTMLDocument", err)
+		}
+	})
+
+	t.Run("ParseResponse respects WithContentType override over broken text/html header", func(t *testing.T) {
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"text/html"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}
+		_, err := gofeed.ParseResponse(resp, gofeed.WithContentType("application/rss+xml"))
+		if !errors.Is(err, gofeed.ErrUnknownFormat) || errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("err = %v, want plain ErrUnknownFormat (not ErrHTMLDocument)", err)
+		}
+	})
+
+	t.Run("JSON Feed honors WithContentImageScan and image attachments and filters empty tags", func(t *testing.T) {
+		in := `{
+			"version": "http://jsonfeed.org/version/1.1",
+			"title": "J",
+			"items": [
+				{"id": "1", "content_html": "<p><img src=\" https://example.org/a.jpg \"></p>", "tags": ["go", "", "  "]},
+				{"id": "2", "attachments": [{"url": "https://example.org/b.png", "mime_type": "IMAGE/PNG"}]}
+			]
+		}`
+		fOff, err := gofeed.ParseString(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fOff.Version != "1.1" || fOff.Items[0].Image.URL != "" || fOff.Items[1].Image.URL != "https://example.org/b.png" {
+			t.Errorf("default scan off: ver=%q img0=%q img1=%q", fOff.Version, fOff.Items[0].Image.URL, fOff.Items[1].Image.URL)
+		}
+		if len(fOff.Items[0].Categories) != 1 || fOff.Items[0].Categories[0].Term != "go" {
+			t.Errorf("empty tags not filtered: %+v", fOff.Items[0].Categories)
+		}
+
+		fOn, err := gofeed.NewParser(gofeed.WithContentImageScan(true)).ParseString(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if fOn.Items[0].Image.URL != "https://example.org/a.jpg" {
+			t.Errorf("scan on img0 = %q", fOn.Items[0].Image.URL)
+		}
+	})
+
+	t.Run("RSS prefers atom:updated over dc:date and skips empty dc:date", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+			<channel>
+				<title>R</title>
+				<item>
+					<title>I1</title>
+					<pubDate>Mon, 02 Jan 2006 15:04:05 GMT</pubDate>
+					<dc:date>2006-01-02T15:04:05Z</dc:date>
+					<atom:updated>2006-05-06T07:08:09Z</atom:updated>
+				</item>
+				<item>
+					<title>I2</title>
+					<dc:date></dc:date>
+					<atom:published>2006-03-04T05:06:07Z</atom:published>
+				</item>
+			</channel>
+		</rss>`
+		f, err := gofeed.ParseString(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Items[0].Updated.Month() != time.May {
+			t.Errorf("atom:updated should beat dc:date, got %v", f.Items[0].Updated)
+		}
+		if f.Items[1].Published.Month() != time.March {
+			t.Errorf("empty dc:date should fall through to atom:published, got %v", f.Items[1].Published)
+		}
+	})
+
+	t.Run("large malformed JSON returns *json.SyntaxError, root beyond 4KB returns ErrUnknownFormat", func(t *testing.T) {
+		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
+		_, err := gofeed.ParseString(badJSON)
+		var synErr *json.SyntaxError
+		if !errors.As(err, &synErr) {
+			t.Errorf("err = %v, want *json.SyntaxError", err)
+		}
+
+		farRoot := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel/></rss>"
+		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
+			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
+		}
+	})
 }

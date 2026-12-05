@@ -1,9 +1,14 @@
 package jsonfeed_test
 
 import (
+	"bytes"
 	"errors"
+	"io"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 )
@@ -62,10 +67,13 @@ func TestParser_RejectsNonJSONFeedAndNullElements(t *testing.T) {
 		in   string
 		want error
 	}{
+		{"package.json rejected", `{"name":"pkg","version":"1.0.0"}`, jsonfeed.ErrNotJSONFeed},
 		{"arbitrary error json", `{"error":"rate limited"}`, jsonfeed.ErrNotJSONFeed},
 		{"empty object", `{}`, jsonfeed.ErrNotJSONFeed},
 		{"null item element", `{"version":"https://jsonfeed.org/version/1.1","items":[null]}`, nil},
 		{"null author element", `{"version":"https://jsonfeed.org/version/1.1","authors":[null],"items":[]}`, nil},
+		{"null item author element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","authors":[null]}]}`, nil},
+		{"null attachment element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","attachments":[null]}]}`, nil},
 		{"double utf8 bom", "\xef\xbb\xbf\xef\xbb\xbf" + `{"version":"https://jsonfeed.org/version/1.1","items":[]}`, nil},
 	}
 	p := jsonfeed.NewParser()
@@ -79,5 +87,66 @@ func TestParser_RejectsNonJSONFeedAndNullElements(t *testing.T) {
 				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 		})
+	}
+}
+
+func TestParser_CoercionBoundariesAndLimits(t *testing.T) {
+	in := `{
+		"version": "http://jsonfeed.org/version/1",
+		"title": "Coerce",
+		"description": null,
+		"author": {"name": "A", "_a": 1},
+		"items": [{
+			"id": 9007199254740993,
+			"summary": null,
+			"attachments": [
+				{"url": "https://example.org/1", "size_in_bytes": 1e300, "duration_in_seconds": -1e300},
+				{"url": "https://example.org/2", "size_in_bytes": "1e300", "duration_in_seconds": "9223372036854775807"},
+				{"url": "https://example.org/3", "size_in_bytes": 9223372036854775807, "duration_in_seconds": -9223372036854775808, "_att": "ok"}
+			]
+		}]
+	}`
+
+	f, err := jsonfeed.NewParser().Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Parse error: %v", err)
+	}
+	if f.Items[0].ID != "9007199254740993" || string(f.Author.Extensions["_a"]) != "1" {
+		t.Errorf("id/ext = %q / %v", f.Items[0].ID, f.Author.Extensions)
+	}
+	atts := f.Items[0].Attachments
+	if atts[0].SizeInBytes != 0 || atts[0].DurationInSeconds != 0 {
+		t.Errorf("overflow float must coerce to 0, got %+v", atts[0])
+	}
+	if atts[1].SizeInBytes != 0 || atts[1].DurationInSeconds != 9223372036854775807 {
+		t.Errorf("string boundary = %+v", atts[1])
+	}
+	if atts[2].SizeInBytes != 9223372036854775807 || atts[2].DurationInSeconds != -9223372036854775808 || string(atts[2].Extensions["_att"]) != `"ok"` {
+		t.Errorf("int64 boundary = %+v", atts[2])
+	}
+
+	// ErrDocumentTooLarge and reader error propagation.
+	if _, err := jsonfeed.NewParser(jsonfeed.WithMaxDocumentSize(10)).Parse(strings.NewReader(in)); !errors.Is(err, jsonfeed.ErrDocumentTooLarge) {
+		t.Errorf("limit err = %v, want ErrDocumentTooLarge", err)
+	}
+	boom := errors.New("boom")
+	r := io.MultiReader(strings.NewReader(`{"version":"https://jsonfeed.org/version/1"`), iotest.ErrReader(boom))
+	if _, err := jsonfeed.NewParser().Parse(r); !errors.Is(err, boom) {
+		t.Errorf("reader err = %v, want boom", err)
+	}
+
+	// All invalid JSON fixtures must fail.
+	invalidFiles, err := filepath.Glob("../testdata/parser/json/invalid/*.json")
+	if err != nil || len(invalidFiles) == 0 {
+		t.Fatalf("invalid fixtures glob: %v, len=%d", err, len(invalidFiles))
+	}
+	for _, path := range invalidFiles {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := jsonfeed.NewParser().Parse(bytes.NewReader(data)); err == nil {
+			t.Errorf("expected error for invalid fixture %s", path)
+		}
 	}
 }
