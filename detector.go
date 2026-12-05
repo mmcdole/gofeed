@@ -26,15 +26,17 @@ const (
 )
 
 // DetectFeedType attempts to determine the type of feed by looking for an XML
-// root element or the start of a JSON object. It does not validate the entire
-// document; the selected format parser performs full validation. It returns
-// FeedTypeUnknown when the reader fails before the type can be determined.
+// root element or the start of a JSON object within the leading detection
+// window. It does not validate the entire document; the selected format parser
+// performs full validation. It returns FeedTypeUnknown when the reader fails
+// before the type can be determined.
 func DetectFeedType(feed io.Reader) FeedType {
-	data, err := io.ReadAll(feed)
-	if err != nil {
+	buf := make([]byte, detectionPeekSize)
+	n, err := io.ReadFull(feed, buf)
+	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
 		return FeedTypeUnknown
 	}
-	return detectFeedType(data, "")
+	return detectFeedType(buf[:n], "")
 }
 
 func detectFeedType(data []byte, contentType string) FeedType {

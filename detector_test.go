@@ -139,3 +139,12 @@ func TestDetectFeedType_EncodingsAndLeadingText(t *testing.T) {
 		})
 	}
 }
+
+// DetectFeedType must not read unbounded input when sniffing large feeds.
+func TestDetectFeedType_BoundedRead(t *testing.T) {
+	// A reader that starts with a valid RSS opening tag and would fail if read
+	// past the 4 KB detection window.
+	prefix := `<rss version="2.0"><channel><title>` + strings.Repeat("a", 8192)
+	r := io.MultiReader(strings.NewReader(prefix), iotest.ErrReader(errors.New("read too far")))
+	assert.Equal(t, gofeed.FeedTypeRSS, gofeed.DetectFeedType(r))
+}
