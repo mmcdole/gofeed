@@ -9,6 +9,9 @@
             "authors": [
                 {
                     "name": "Alice"
+                },
+                {
+                    "name": "Bob"
                 }
             ],
             "categories": [

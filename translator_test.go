@@ -425,3 +425,49 @@ func TestAtomLinkIANARelationIRIs(t *testing.T) {
 		assert.Equal(t, []string{"https://example.org/1"}, feed.Items[0].Links)
 	})
 }
+
+// Repeatable dc:creator / dc:author / embedded atom:author elements must all
+// be preserved in Authors, including atom:uri -> Person.URL (issue #402).
+func TestRSSRepeatableAuthors(t *testing.T) {
+	in := `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+		<channel>
+			<title>Journal</title>
+			<dc:creator>Editor One</dc:creator>
+			<dc:creator>Editor Two</dc:creator>
+			<item>
+				<title>Multi dc:creator</title>
+				<dc:creator>Alice Smith</dc:creator>
+				<dc:creator>Bob Jones &lt;bob@example.org&gt;</dc:creator>
+			</item>
+			<item>
+				<title>Multi atom:author with uri</title>
+				<atom:author>
+					<atom:name>Carol</atom:name>
+					<atom:email>carol@example.org</atom:email>
+					<atom:uri>https://carol.example/</atom:uri>
+				</atom:author>
+				<atom:author>
+					<atom:name>Dave</atom:name>
+					<atom:uri>https://dave.example/</atom:uri>
+				</atom:author>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	require.Len(t, feed.Authors, 2)
+	assert.Equal(t, "Editor One", feed.Author.Name)
+	assert.Equal(t, "Editor Two", feed.Authors[1].Name)
+
+	require.Len(t, feed.Items, 2)
+	require.Len(t, feed.Items[0].Authors, 2)
+	assert.Equal(t, &gofeed.Person{Name: "Alice Smith"}, feed.Items[0].Authors[0])
+	assert.Equal(t, &gofeed.Person{Name: "Bob Jones", Email: "bob@example.org"}, feed.Items[0].Authors[1])
+	assert.Equal(t, feed.Items[0].Authors[0], feed.Items[0].Author)
+
+	require.Len(t, feed.Items[1].Authors, 2)
+	assert.Equal(t, &gofeed.Person{Name: "Carol", Email: "carol@example.org", URL: "https://carol.example/"}, feed.Items[1].Authors[0])
+	assert.Equal(t, &gofeed.Person{Name: "Dave", URL: "https://dave.example/"}, feed.Items[1].Authors[1])
+	assert.Equal(t, feed.Items[1].Authors[0], feed.Items[1].Author)
+}

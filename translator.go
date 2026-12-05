@@ -91,9 +91,9 @@ func (t *DefaultRSSTranslator) Translate(feed interface{}) (*Feed, error) {
 	result.FeedLink = t.translateFeedFeedLink(rss)
 	result.Links = t.translateFeedLinks(rss)
 
-	if author := t.translateFeedAuthor(rss); author != nil {
-		result.Author = author
-		result.Authors = []*Person{author}
+	if authors := t.translateFeedAuthors(rss); len(authors) > 0 {
+		result.Authors = authors
+		result.Author = authors[0]
 	}
 
 	result.Image = t.translateFeedImage(rss)
@@ -143,9 +143,9 @@ func (t *DefaultRSSTranslator) translateFeedItem(rssItem *rss.Item) *Item {
 	item.Updated = t.translateItemUpdated(rssItem)
 	item.UpdatedParsed = t.translateItemUpdatedParsed(rssItem)
 
-	if author := t.translateItemAuthor(rssItem); author != nil {
-		item.Author = author
-		item.Authors = []*Person{author}
+	if authors := t.translateItemAuthors(rssItem); len(authors) > 0 {
+		item.Authors = authors
+		item.Author = authors[0]
 	}
 
 	if rssItem.GUID != nil {
@@ -214,22 +214,30 @@ func (t *DefaultRSSTranslator) atomExtLinks(exts ext.Extensions) (links []string
 	return
 }
 
-// translateFeedAuthor picks the feed author from the first populated source:
-// managingEditor, webMaster, dc:author, dc:creator, then itunes:author.
-func (t *DefaultRSSTranslator) translateFeedAuthor(rss *rss.Feed) *Person {
-	switch {
-	case rss.ManagingEditor != "":
-		return personFromText(rss.ManagingEditor)
-	case rss.WebMaster != "":
-		return personFromText(rss.WebMaster)
-	case rss.DublinCoreExt != nil && rss.DublinCoreExt.Author != nil:
-		return personFromText(firstString(rss.DublinCoreExt.Author))
-	case rss.DublinCoreExt != nil && rss.DublinCoreExt.Creator != nil:
-		return personFromText(firstString(rss.DublinCoreExt.Creator))
-	case rss.ITunesExt != nil && rss.ITunesExt.Author != "":
-		return personFromText(rss.ITunesExt.Author)
+// translateFeedAuthors picks the feed authors from the first populated source:
+// managingEditor, webMaster, dc:author, dc:creator, itunes:author, then
+// embedded atom:author elements.
+func (t *DefaultRSSTranslator) translateFeedAuthors(rss *rss.Feed) []*Person {
+	if p := personFromText(rss.ManagingEditor); p != nil {
+		return []*Person{p}
 	}
-	return nil
+	if p := personFromText(rss.WebMaster); p != nil {
+		return []*Person{p}
+	}
+	if rss.DublinCoreExt != nil {
+		if ps := personsFromTexts(rss.DublinCoreExt.Author); len(ps) > 0 {
+			return ps
+		}
+		if ps := personsFromTexts(rss.DublinCoreExt.Creator); len(ps) > 0 {
+			return ps
+		}
+	}
+	if rss.ITunesExt != nil {
+		if p := personFromText(rss.ITunesExt.Author); p != nil {
+			return []*Person{p}
+		}
+	}
+	return t.atomExtAuthors(rss.Extensions)
 }
 
 // translateFeedImage picks the feed image from the first populated source:
@@ -375,24 +383,27 @@ func (t *DefaultRSSTranslator) translateItemPublishedParsed(rssItem *rss.Item) (
 	return
 }
 
-// translateItemAuthor picks the item author from the first populated source:
-// author, dc:author, dc:creator, itunes:author, then an embedded atom
-// author's name and email children.
-func (t *DefaultRSSTranslator) translateItemAuthor(rssItem *rss.Item) *Person {
-	switch {
-	case rssItem.Author != "":
-		return personFromText(rssItem.Author)
-	case rssItem.DublinCoreExt != nil && rssItem.DublinCoreExt.Author != nil:
-		return personFromText(firstString(rssItem.DublinCoreExt.Author))
-	case rssItem.DublinCoreExt != nil && rssItem.DublinCoreExt.Creator != nil:
-		return personFromText(firstString(rssItem.DublinCoreExt.Creator))
-	case rssItem.ITunesExt != nil && rssItem.ITunesExt.Author != "":
-		return personFromText(rssItem.ITunesExt.Author)
+// translateItemAuthors picks the item authors from the first populated source:
+// author, dc:author, dc:creator, itunes:author, then embedded atom:author
+// elements.
+func (t *DefaultRSSTranslator) translateItemAuthors(rssItem *rss.Item) []*Person {
+	if p := personFromText(rssItem.Author); p != nil {
+		return []*Person{p}
 	}
-	if name, email := t.atomExtChild(rssItem.Extensions, "author", "name"), t.atomExtChild(rssItem.Extensions, "author", "email"); name != "" || email != "" {
-		return &Person{Name: name, Email: email}
+	if rssItem.DublinCoreExt != nil {
+		if ps := personsFromTexts(rssItem.DublinCoreExt.Author); len(ps) > 0 {
+			return ps
+		}
+		if ps := personsFromTexts(rssItem.DublinCoreExt.Creator); len(ps) > 0 {
+			return ps
+		}
 	}
-	return nil
+	if rssItem.ITunesExt != nil {
+		if p := personFromText(rssItem.ITunesExt.Author); p != nil {
+			return []*Person{p}
+		}
+	}
+	return t.atomExtAuthors(rssItem.Extensions)
 }
 
 // translateItemImage picks the item image from the first populated source:
@@ -501,15 +512,32 @@ func (t *DefaultRSSTranslator) atomExtValue(exts ext.Extensions, name string) st
 	return ""
 }
 
-// atomExtChild returns the text of a child of the first matching Atom element
-// (e.g. author > name).
-func (t *DefaultRSSTranslator) atomExtChild(exts ext.Extensions, parent, child string) string {
+// atomExtAuthors extracts all embedded atom:author elements (name, email, uri)
+// from an RSS channel or item's extensions.
+func (t *DefaultRSSTranslator) atomExtAuthors(exts ext.Extensions) []*Person {
+	var authors []*Person
 	for _, m := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, exts) {
-		if ps, ok := m[parent]; ok && len(ps) > 0 {
-			if cs, ok := ps[0].Children[child]; ok && len(cs) > 0 {
-				return cs[0].Value
+		for _, a := range m["author"] {
+			name := firstExtChildValue(a, "name")
+			email := firstExtChildValue(a, "email")
+			uri := firstExtChildValue(a, "uri")
+			if uri == "" {
+				uri = firstExtChildValue(a, "url")
+			}
+			if uri == "" {
+				uri = firstExtChildValue(a, "homepage")
+			}
+			if name != "" || email != "" || uri != "" {
+				authors = append(authors, &Person{Name: name, Email: email, URL: uri})
 			}
 		}
+	}
+	return authors
+}
+
+func firstExtChildValue(parent ext.Extension, child string) string {
+	if cs, ok := parent.Children[child]; ok && len(cs) > 0 {
+		return cs[0].Value
 	}
 	return ""
 }
@@ -530,6 +558,18 @@ func personFromText(text string) *Person {
 		return nil
 	}
 	return &Person{Name: name, Email: address}
+}
+
+// personsFromTexts converts a slice of free-form author strings into Persons,
+// dropping blank entries.
+func personsFromTexts(entries []string) []*Person {
+	var out []*Person
+	for _, e := range entries {
+		if p := personFromText(e); p != nil {
+			out = append(out, p)
+		}
+	}
+	return out
 }
 
 func firstImageFromHtmlDocument(document string) *Image {
