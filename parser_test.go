@@ -593,3 +593,19 @@ func TestParser_ParseURL_EmptyHTMLChallenge(t *testing.T) {
 	assert.Contains(t, err.Error(), "text/html")
 	assert.Contains(t, err.Error(), "202")
 }
+
+func TestParser_ChannelNamespaceVersion(t *testing.T) {
+	for _, tc := range []struct{ namespace, version string }{
+		{"http://purl.org/rss/1.0/", "1.0"},
+		{"http://channel.netscape.com/rdf/simple/0.9/", "0.9"},
+		{"http://my.netscape.com/rdf/simple/0.9/", "0.9"},
+	} {
+		t.Run(tc.version+tc.namespace, func(t *testing.T) {
+			input := fmt.Sprintf(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel xmlns="%s"><title>Feed</title></channel></rdf:RDF>`, tc.namespace)
+			feed, err := gofeed.NewParser().ParseString(input)
+			require.NoError(t, err)
+			assert.Equal(t, tc.version, feed.FeedVersion)
+			assert.Equal(t, "rss", feed.FeedType)
+		})
+	}
+}

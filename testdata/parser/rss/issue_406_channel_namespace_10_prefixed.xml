@@ -1,0 +1,4 @@
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+  <r:channel xmlns:r="http://purl.org/rss/1.0/"><r:title>Feed</r:title></r:channel>
+  <r:item xmlns:r="http://purl.org/rss/1.0/"><r:title>Entry</r:title></r:item>
+</rdf:RDF>
