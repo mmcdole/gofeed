@@ -1,114 +1,105 @@
+// Package atom parses Atom 0.3 and 1.0 (RFC 4287) XML feeds.
 package atom
 
 import (
-	"encoding/json"
 	"time"
 
-	"github.com/mmcdole/gofeed/extensions"
+	"github.com/mmcdole/gofeed/v2/ext"
 )
 
-// Feed is an Atom Feed
+// Feed represents a parsed Atom feed.
 type Feed struct {
-	Title         string         `json:"title,omitempty"`
-	ID            string         `json:"id,omitempty"`
-	Updated       string         `json:"updated,omitempty"`
-	UpdatedParsed *time.Time     `json:"updatedParsed,omitempty"`
-	Subtitle      string         `json:"subtitle,omitempty"`
-	Links         []*Link        `json:"links,omitempty"`
-	Language      string         `json:"language,omitempty"`
-	Generator     *Generator     `json:"generator,omitempty"`
-	Icon          string         `json:"icon,omitempty"`
-	Logo          string         `json:"logo,omitempty"`
-	Rights        string         `json:"rights,omitempty"`
-	Contributors  []*Person      `json:"contributors,omitempty"`
-	Authors       []*Person      `json:"authors,omitempty"`
-	Categories    []*Category    `json:"categories,omitempty"`
-	Entries       []*Entry       `json:"entries"`
-	Extensions    ext.Extensions `json:"extensions,omitempty"`
-	Version       string         `json:"version"`
+	Title        string         `json:"title,omitzero"`
+	ID           string         `json:"id,omitzero"`
+	Updated      time.Time      `json:"updated,omitzero"`
+	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
+	Subtitle     string         `json:"subtitle,omitzero"`
+	Links        []Link         `json:"links,omitzero"`
+	Language     string         `json:"language,omitzero"`
+	Generator    Generator      `json:"generator,omitzero"`
+	Icon         string         `json:"icon,omitzero"`
+	Logo         string         `json:"logo,omitzero"`
+	Rights       string         `json:"rights,omitzero"`
+	Contributors []Person       `json:"contributors,omitzero"`
+	Authors      []Person       `json:"authors,omitzero"`
+	Categories   []Category     `json:"categories,omitzero"`
+	Entries      []Entry        `json:"entries"`
+	Extensions   ext.Extensions `json:"extensions,omitzero"`
+	Version      string         `json:"version,omitzero"`
 }
 
-func (f Feed) String() string {
-	json, _ := json.MarshalIndent(f, "", "    ")
-	return string(json)
-}
-
-// Entry is an Atom Entry
+// Entry represents an Atom entry element.
 type Entry struct {
-	Title           string         `json:"title,omitempty"`
-	ID              string         `json:"id,omitempty"`
-	Updated         string         `json:"updated,omitempty"`
-	UpdatedParsed   *time.Time     `json:"updatedParsed,omitempty"`
-	Summary         string         `json:"summary,omitempty"`
-	Authors         []*Person      `json:"authors,omitempty"`
-	Contributors    []*Person      `json:"contributors,omitempty"`
-	Categories      []*Category    `json:"categories,omitempty"`
-	Links           []*Link        `json:"links,omitempty"`
-	Rights          string         `json:"rights,omitempty"`
-	Published       string         `json:"published,omitempty"`
-	PublishedParsed *time.Time     `json:"publishedParsed,omitempty"`
-	Source          *Source        `json:"source,omitempty"`
-	Content         *Content       `json:"content,omitempty"`
-	Extensions      ext.Extensions `json:"extensions,omitempty"`
+	Title        string         `json:"title,omitzero"`
+	ID           string         `json:"id,omitzero"`
+	Updated      time.Time      `json:"updated,omitzero"`
+	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
+	Published    time.Time      `json:"published,omitzero"`
+	PublishedRaw string         `json:"publishedRaw,omitzero"`
+	Summary      string         `json:"summary,omitzero"`
+	Language     string         `json:"language,omitzero"`
+	Authors      []Person       `json:"authors,omitzero"`
+	Contributors []Person       `json:"contributors,omitzero"`
+	Categories   []Category     `json:"categories,omitzero"`
+	Links        []Link         `json:"links,omitzero"`
+	Rights       string         `json:"rights,omitzero"`
+	Source       *Source        `json:"source,omitzero"`
+	Content      Content        `json:"content,omitzero"`
+	Extensions   ext.Extensions `json:"extensions,omitzero"`
 }
 
-// Category is category metadata for Feeds and Entries
+// Category represents an Atom category element.
 type Category struct {
-	Term   string `json:"term,omitempty"`
-	Scheme string `json:"scheme,omitempty"`
-	Label  string `json:"label,omitempty"`
+	Term   string `json:"term,omitzero"`
+	Scheme string `json:"scheme,omitzero"`
+	Label  string `json:"label,omitzero"`
 }
 
-// Person represents a person in an Atom feed
-// for things like Authors, Contributors, etc
+// Person represents an Atom person construct (author or contributor).
 type Person struct {
-	Name  string `json:"name,omitempty"`
-	Email string `json:"email,omitempty"`
-	URI   string `json:"uri,omitempty"`
+	Name  string `json:"name,omitzero"`
+	Email string `json:"email,omitzero"`
+	URI   string `json:"uri,omitzero"`
 }
 
-// Link is an Atom link that defines a reference
-// from an entry or feed to a Web resource
+// Link represents an Atom link element.
 type Link struct {
-	Href     string `json:"href,omitempty"`
-	Hreflang string `json:"hreflang,omitempty"`
-	Rel      string `json:"rel,omitempty"`
-	Type     string `json:"type,omitempty"`
-	Title    string `json:"title,omitempty"`
-	Length   string `json:"length,omitempty"`
+	Href     string `json:"href,omitzero"`
+	Hreflang string `json:"hreflang,omitzero"`
+	Rel      string `json:"rel,omitzero"`
+	Type     string `json:"type,omitzero"`
+	Title    string `json:"title,omitzero"`
+	Length   int64  `json:"length,omitzero"`
 }
 
-// Content either contains or links to the content of
-// the entry
+// Content represents an Atom content element.
 type Content struct {
-	Src   string `json:"src,omitempty"`
-	Type  string `json:"type,omitempty"`
-	Value string `json:"value,omitempty"`
+	Src   string `json:"src,omitzero"`
+	Type  string `json:"type,omitzero"`
+	Value string `json:"value,omitzero"`
 }
 
-// Generator identifies the agent used to generate a
-// feed, for debugging and other purposes.
+// Generator represents an Atom generator element.
 type Generator struct {
-	Value   string `json:"value,omitempty"`
-	URI     string `json:"uri,omitempty"`
-	Version string `json:"version,omitempty"`
+	Value   string `json:"value,omitzero"`
+	URI     string `json:"uri,omitzero"`
+	Version string `json:"version,omitzero"`
 }
 
-// Source contains the feed information for another
-// feed if a given entry came from that feed.
+// Source represents an Atom source element inside an entry.
 type Source struct {
-	Title         string         `json:"title,omitempty"`
-	ID            string         `json:"id,omitempty"`
-	Updated       string         `json:"updated,omitempty"`
-	UpdatedParsed *time.Time     `json:"updatedParsed,omitempty"`
-	Subtitle      string         `json:"subtitle,omitempty"`
-	Links         []*Link        `json:"links,omitempty"`
-	Generator     *Generator     `json:"generator,omitempty"`
-	Icon          string         `json:"icon,omitempty"`
-	Logo          string         `json:"logo,omitempty"`
-	Rights        string         `json:"rights,omitempty"`
-	Contributors  []*Person      `json:"contributors,omitempty"`
-	Authors       []*Person      `json:"authors,omitempty"`
-	Categories    []*Category    `json:"categories,omitempty"`
-	Extensions    ext.Extensions `json:"extensions,omitempty"`
+	Title        string         `json:"title,omitzero"`
+	ID           string         `json:"id,omitzero"`
+	Updated      time.Time      `json:"updated,omitzero"`
+	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
+	Subtitle     string         `json:"subtitle,omitzero"`
+	Links        []Link         `json:"links,omitzero"`
+	Generator    Generator      `json:"generator,omitzero"`
+	Icon         string         `json:"icon,omitzero"`
+	Logo         string         `json:"logo,omitzero"`
+	Rights       string         `json:"rights,omitzero"`
+	Contributors []Person       `json:"contributors,omitzero"`
+	Authors      []Person       `json:"authors,omitzero"`
+	Categories   []Category     `json:"categories,omitzero"`
+	Extensions   ext.Extensions `json:"extensions,omitzero"`
 }

@@ -3,660 +3,590 @@ package rss
 import (
 	"fmt"
 	"io"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
-	ext "github.com/mmcdole/gofeed/extensions"
-	"github.com/mmcdole/gofeed/internal/shared"
-	xpp "github.com/mmcdole/goxpp/v2"
+	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 )
 
-// nativeNamespaces identifies the RSS and RDF vocabularies handled directly.
 var nativeNamespaces = []string{
 	"",
-	"rss", // undeclared prefixes are surfaced literally by encoding/xml
+	"rss",
 	"rdf",
-	shared.RDFNamespace,
-	shared.RSS10Namespace,
-	shared.RSS09Namespace,
-	shared.RSS09AltNamespace,
+	xmlutil.RDFNamespace,
+	xmlutil.RSS10Namespace,
+	xmlutil.RSS09Namespace,
+	xmlutil.RSS09AltNamespace,
 }
 
-// Parser is a RSS Parser
-type Parser struct{}
+const contentNamespace = "http://purl.org/rss/1.0/modules/content/"
 
-// Parse parses an xml feed into an rss.Feed
-func (rp *Parser) Parse(feed io.Reader) (*Feed, error) {
-	p := shared.NewXMLParser(feed)
+// Option configures an rss.Parser.
+type Option func(*Parser)
 
-	_, err := shared.FindRoot(p)
+// WithMaxDocumentSize sets the maximum input size in bytes. Zero disables the limit.
+func WithMaxDocumentSize(n int64) Option {
+	return func(p *Parser) {
+		p.maxBytes = n
+		p.maxBytesSet = true
+	}
+}
+
+// WithMaxDepth sets the maximum XML element nesting depth. Zero disables the limit.
+func WithMaxDepth(n int) Option {
+	return func(p *Parser) {
+		p.maxDepth = n
+		p.maxDepthSet = true
+	}
+}
+
+// WithBaseURL sets a fallback base URL used to resolve relative URLs.
+func WithBaseURL(rawURL string) Option {
+	return func(p *Parser) {
+		p.baseURL = xmlutil.ParseBaseURL(rawURL)
+	}
+}
+
+// WithContentType supplies an HTTP Content-Type charset hint.
+func WithContentType(ct string) Option {
+	return func(p *Parser) {
+		p.contentType = ct
+	}
+}
+
+// WithDateParser overrides the function used to parse RSS dates.
+func WithDateParser(fn func(string) (time.Time, error)) Option {
+	return func(p *Parser) {
+		p.dateParser = fn
+	}
+}
+
+// Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. The zero value is ready to
+// use with default limits and is safe for concurrent use.
+type Parser struct {
+	maxBytes    int64
+	maxBytesSet bool
+	maxDepth    int
+	maxDepthSet bool
+	baseURL     *url.URL
+	contentType string
+	dateParser  func(string) (time.Time, error)
+}
+
+// NewParser returns a configured RSS parser.
+func NewParser(opts ...Option) *Parser {
+	p := &Parser{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+func (p *Parser) maxDocumentSize() int64 {
+	if p.maxBytesSet {
+		return p.maxBytes
+	}
+	return xmlutil.DefaultMaxDocumentSize
+}
+
+func (p *Parser) maxElementDepth() int {
+	if p.maxDepthSet {
+		return p.maxDepth
+	}
+	return xmlutil.DefaultMaxDepth
+}
+
+func (p *Parser) parseDate(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	fn := p.dateParser
+	if fn == nil {
+		fn = xmlutil.ParseDate
+	}
+	t, err := fn(raw)
 	if err != nil {
+		return time.Time{}
+	}
+	return t
+}
+
+// Parse parses an RSS XML stream into a *Feed.
+func (p *Parser) Parse(r io.Reader) (*Feed, error) {
+	var lr *xmlutil.LimitedReader
+	if lim := p.maxDocumentSize(); lim > 0 {
+		lr = xmlutil.NewLimitedReader(r, lim)
+		r = lr
+	}
+
+	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
+		ContentType: p.contentType,
+		BaseURL:     p.baseURL,
+		MaxDepth:    p.maxElementDepth(),
+	})
+
+	if err := c.FindRoot(); err != nil {
+		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
+			return nil, xmlutil.ErrDocumentTooLarge
+		}
 		return nil, err
 	}
 
-	return rp.parseRoot(p)
+	feed, err := p.parseRoot(c)
+	if err != nil {
+		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
+			return nil, xmlutil.ErrDocumentTooLarge
+		}
+		return nil, err
+	}
+	return feed, nil
 }
 
-func (rp *Parser) parseRoot(p *xpp.Parser) (*Feed, error) {
-	rssErr := p.Expect(xpp.StartTag, "rss")
-	rdfErr := p.Expect(xpp.StartTag, "rdf")
-	if rssErr != nil && rdfErr != nil {
-		return nil, fmt.Errorf("%s or %s", rssErr.Error(), rdfErr.Error())
+func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
+	rootName := strings.ToLower(c.Name())
+	if rootName != "rss" && rootName != "rdf" {
+		return nil, fmt.Errorf("gofeed: expected <rss> or <rdf> root element, got <%s>", c.Name())
 	}
 
-	// Items found in feed root
-	var channel *Feed
-	var textinput *TextInput
-	var image *Image
-	items := []*Item{}
+	isRDF := rootName == "rdf"
+	ver := p.parseVersion(c, isRDF)
 
-	isRDF := strings.EqualFold(p.Name(), "rdf")
-	ver := rp.parseVersion(p)
-
-	// Some feeds stamp a bogus default namespace on <rss>, which every
-	// unprefixed core element then inherits. Treat the root's own resolved
-	// namespace as native for this parse — unless it is a recognized
-	// extension namespace, which keeps deliberate foreign content (Atom,
-	// Dublin Core, ...) routed through extension handling.
+	// Tolerate a bogus default namespace stamped on <rss> unless it is a
+	// recognized extension namespace.
 	native := nativeNamespaces
-	if space := strings.TrimSpace(p.Space()); space != "" && !shared.IsCanonicalNamespace(space) {
+	if space := c.RawSpace(); space != "" && !ext.IsCanonicalNamespace(space) {
 		native = append([]string{space}, nativeNamespaces...)
 	}
 
-	err := shared.ForEachChild(p, func(name string) error {
-		// Skip any extensions found in the feed root.
-		if shared.IsExtension(p, native...) {
-			return p.Skip()
+	var channel *Feed
+	var rootImage Image
+	var rootTextInput TextInput
+	var rootItems []Item
+	var rootExts ext.Extensions
+
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			rootExts = append(rootExts, el)
+			return nil
 		}
-		var err error
 		switch name {
 		case "channel":
 			if isRDF && ver == "" {
-				ver = rssVersionForNamespace(p.Space())
+				ver = rssVersionForNamespace(c.RawSpace())
 			}
-			channel, err = rp.parseChannel(p, native)
+			ch, err := p.parseChannel(c, native)
+			if err != nil {
+				return err
+			}
+			channel = ch
 		case "item":
-			var item *Item
-			if item, err = rp.parseItem(p, native); err == nil {
-				items = append(items, item)
+			it, err := p.parseItem(c, native)
+			if err != nil {
+				return err
 			}
-		case "textinput":
-			textinput, err = rp.parseTextInput(p)
+			rootItems = append(rootItems, it)
 		case "image":
-			image, err = rp.parseImage(p)
+			img, err := p.parseImage(c, native)
+			if err != nil {
+				return err
+			}
+			rootImage = img
+		case "textinput":
+			ti, err := p.parseTextInput(c, native)
+			if err != nil {
+				return err
+			}
+			rootTextInput = ti
 		default:
-			err = p.Skip()
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			rootExts = append(rootExts, el)
 		}
-		return err
+		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	rssErr = p.Expect(xpp.EndTag, "rss")
-	rdfErr = p.Expect(xpp.EndTag, "rdf")
-	if rssErr != nil && rdfErr != nil {
-		return nil, fmt.Errorf("%s or %s", rssErr.Error(), rdfErr.Error())
-	}
-
 	if channel == nil {
-		channel = &Feed{}
-		channel.Items = []*Item{}
+		channel = &Feed{Items: []Item{}}
 	}
-
-	if len(items) > 0 {
-		channel.Items = append(channel.Items, items...)
+	if len(rootItems) > 0 {
+		channel.Items = append(channel.Items, rootItems...)
 	}
-
-	if textinput != nil {
-		channel.TextInput = textinput
+	if channel.Items == nil {
+		channel.Items = []Item{}
 	}
-
-	if image != nil {
-		channel.Image = image
+	if channel.Image == (Image{}) && rootImage != (Image{}) {
+		channel.Image = rootImage
 	}
-
+	if channel.TextInput == (TextInput{}) && rootTextInput != (TextInput{}) {
+		channel.TextInput = rootTextInput
+	}
+	if len(rootExts) > 0 {
+		channel.Extensions = append(channel.Extensions, rootExts...)
+	}
 	channel.Version = ver
 	return channel, nil
 }
 
-func (rp *Parser) parseChannel(p *xpp.Parser, native []string) (rss *Feed, err error) {
-	if err = p.Expect(xpp.StartTag, "channel"); err != nil {
-		return nil, err
+func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
+	if isRDF {
+		return rssVersionForNamespace(c.RawSpace())
+	}
+	return strings.TrimSpace(c.AttrValue("version"))
+}
+
+func rssVersionForNamespace(space string) string {
+	switch space {
+	case xmlutil.RSS10Namespace:
+		return "1.0"
+	case xmlutil.RSS09Namespace, xmlutil.RSS09AltNamespace:
+		return "0.9"
+	default:
+		return ""
+	}
+}
+
+func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error) {
+	f := &Feed{
+		Items:    []Item{},
+		Language: c.Lang(),
 	}
 
-	rss = &Feed{}
-	rss.Items = []*Item{}
-
-	extensions := ext.Extensions{}
-	categories := []*Category{}
-	links := []string{}
-
-	// parseDate mirrors the historical behavior for pubDate and
-	// lastBuildDate: the raw text is kept even when unparseable, and the
-	// parsed form is normalized to UTC.
-	parseDate := func(text string) *time.Time {
-		if date, err := shared.ParseDate(text); err == nil {
-			utc := date.UTC()
-			return &utc
-		}
-		return nil
-	}
-
-	err = shared.ForEachChild(p, func(name string) error {
-		if shared.IsExtension(p, native...) {
-			extensions, err = shared.ParseExtension(extensions, p)
-			return err
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			f.Extensions = append(f.Extensions, el)
+			return nil
 		}
 		var err error
 		switch name {
 		case "title":
-			rss.Title, err = shared.ParseText(p)
+			f.Title, err = c.ReadText()
 		case "description":
-			rss.Description, err = shared.ParseText(p)
+			xmlBase := c.XMLBase()
+			f.Description, err = c.ReadMarkup()
+			if err == nil && xmlBase != nil {
+				f.Description, _ = xmlutil.ResolveHTML(xmlBase, f.Description)
+			}
 		case "link":
-			if rss.Link, err = rp.parseLink(p); err == nil {
-				links = append(links, rss.Link)
+			link, lerr := c.ReadTextURL()
+			if lerr != nil {
+				return lerr
+			}
+			if link != "" {
+				if f.Link == "" {
+					f.Link = link
+				}
+				f.Links = append(f.Links, link)
 			}
 		case "language":
-			rss.Language, err = shared.ParseText(p)
+			f.Language, err = c.ReadText()
 		case "copyright":
-			rss.Copyright, err = shared.ParseText(p)
+			f.Copyright, err = c.ReadText()
 		case "managingeditor":
-			rss.ManagingEditor, err = shared.ParseText(p)
+			f.ManagingEditor, err = c.ReadText()
 		case "webmaster":
-			rss.WebMaster, err = shared.ParseText(p)
+			f.WebMaster, err = c.ReadText()
 		case "pubdate":
-			if rss.PubDate, err = shared.ParseText(p); err == nil {
-				rss.PubDateParsed = parseDate(rss.PubDate)
+			f.PubDateRaw, err = c.ReadText()
+			if err == nil {
+				f.PubDate = p.parseDate(f.PubDateRaw)
 			}
 		case "lastbuilddate":
-			if rss.LastBuildDate, err = shared.ParseText(p); err == nil {
-				rss.LastBuildDateParsed = parseDate(rss.LastBuildDate)
+			f.LastBuildDateRaw, err = c.ReadText()
+			if err == nil {
+				f.LastBuildDate = p.parseDate(f.LastBuildDateRaw)
 			}
 		case "generator":
-			rss.Generator, err = shared.ParseText(p)
+			f.Generator, err = c.ReadText()
 		case "docs":
-			rss.Docs, err = shared.ParseTextURL(p)
+			f.Docs, err = c.ReadText()
 		case "ttl":
-			rss.TTL, err = shared.ParseText(p)
+			raw, terr := c.ReadText()
+			if terr != nil {
+				return terr
+			}
+			f.TTL, _ = strconv.Atoi(strings.TrimSpace(raw))
 		case "rating":
-			rss.Rating, err = shared.ParseText(p)
+			f.Rating, err = c.ReadText()
 		case "skiphours":
-			rss.SkipHours, err = rp.parseSkipHours(p)
+			f.SkipHours, err = p.parseSkipList(c, "hour")
 		case "skipdays":
-			rss.SkipDays, err = rp.parseSkipDays(p)
-		case "item":
-			var item *Item
-			if item, err = rp.parseItem(p, native); err == nil {
-				rss.Items = append(rss.Items, item)
-			}
-		case "cloud":
-			rss.Cloud, err = rp.parseCloud(p)
+			f.SkipDays, err = p.parseSkipList(c, "day")
 		case "category":
-			var cat *Category
-			if cat, err = rp.parseCategory(p); err == nil {
-				categories = append(categories, cat)
+			cat, cerr := p.parseCategory(c)
+			if cerr != nil {
+				return cerr
 			}
+			f.Categories = append(f.Categories, cat)
+		case "item":
+			it, ierr := p.parseItem(c, native)
+			if ierr != nil {
+				return ierr
+			}
+			f.Items = append(f.Items, it)
 		case "image":
-			rss.Image, err = rp.parseImage(p)
+			f.Image, err = p.parseImage(c, native)
 		case "textinput":
-			rss.TextInput, err = rp.parseTextInput(p)
+			f.TextInput, err = p.parseTextInput(c, native)
+		case "cloud":
+			f.Cloud, err = p.parseCloud(c)
 		default:
-			// Skip element as it isn't an extension and not part of
-			// the spec.
-			err = p.Skip()
+			el, eerr := c.ReadExtension()
+			if eerr != nil {
+				return eerr
+			}
+			f.Extensions = append(f.Extensions, el)
 		}
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	if err = p.Expect(xpp.EndTag, "channel"); err != nil {
-		return nil, err
-	}
-
-	if len(categories) > 0 {
-		rss.Categories = categories
-	}
-
-	if len(links) > 0 {
-		rss.Links = links
-	}
-
-	if len(extensions) > 0 {
-		rss.Extensions = extensions
-
-		if itunes, ok := rss.Extensions["itunes"]; ok {
-			rss.ITunesExt = ext.NewITunesFeedExtension(itunes)
-		}
-
-		if dc, ok := rss.Extensions["dc"]; ok {
-			rss.DublinCoreExt = ext.NewDublinCoreExtension(dc)
-		}
-	}
-
-	return rss, nil
+	return f, nil
 }
 
-func (rp *Parser) parseItem(p *xpp.Parser, native []string) (item *Item, err error) {
-	if err = p.Expect(xpp.StartTag, "item"); err != nil {
-		return nil, err
+func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
+	var it Item
+	var rdfAbout string
+	if about, ok := c.AttrNS(xmlutil.RDFNamespace, "about"); ok {
+		rdfAbout = xmlutil.ResolveURL(c.BaseURL(), about)
+	} else if about, ok := c.AttrNS("rdf", "about"); ok {
+		rdfAbout = xmlutil.ResolveURL(c.BaseURL(), about)
 	}
 
-	item = &Item{}
-	// RSS 1.0 identifies items with rdf:about rather than a <guid> child.
-	if p.Space() == shared.RSS10Namespace {
-		for _, attr := range p.Attrs() {
-			if attr.Name.Space == shared.RDFNamespace && attr.Name.Local == "about" && attr.Value != "" {
-				item.GUID = &GUID{Value: attr.Value}
-				break
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			space, prefix := c.SpaceAndPrefix()
+			if name == "encoded" && (space == contentNamespace || prefix == "content") {
+				xmlBase := c.XMLBase()
+				content, cerr := c.ReadMarkup()
+				if cerr != nil {
+					return cerr
+				}
+				if xmlBase != nil {
+					content, _ = xmlutil.ResolveHTML(xmlBase, content)
+				}
+				it.Content = content
+				return nil
 			}
+			el, eerr := c.ReadExtension()
+			if eerr != nil {
+				return eerr
+			}
+			it.Extensions = append(it.Extensions, el)
+			return nil
 		}
-	}
-	extensions := ext.Extensions{}
-	categories := []*Category{}
-	enclosures := []*Enclosure{}
-	links := []string{}
 
-	err = shared.ForEachChild(p, func(name string) error {
 		var err error
-		// content:encoded is foreign to RSS but maps to item.Content; it must be
-		// claimed here or the extension routing below swallows it.
-		if name == "encoded" && shared.PrefixForNamespace(p.Space(), p) == "content" {
-			item.Content, err = shared.ParseText(p)
-			return err
-		}
-		if shared.IsExtension(p, native...) {
-			extensions, err = shared.ParseExtension(extensions, p)
-			return err
-		}
 		switch name {
 		case "title":
-			item.Title, err = shared.ParseText(p)
+			it.Title, err = c.ReadText()
 		case "description":
-			item.Description, err = shared.ParseText(p)
-		case "encoded":
-			err = rp.parseItemCustom(p, item)
+			xmlBase := c.XMLBase()
+			it.Description, err = c.ReadMarkup()
+			if err == nil && xmlBase != nil {
+				it.Description, _ = xmlutil.ResolveHTML(xmlBase, it.Description)
+			}
 		case "link":
-			if item.Link, err = rp.parseLink(p); err == nil {
-				links = append(links, item.Link)
+			link, lerr := c.ReadTextURL()
+			if lerr != nil {
+				return lerr
+			}
+			if link != "" {
+				if it.Link == "" {
+					it.Link = link
+				}
+				it.Links = append(it.Links, link)
 			}
 		case "author":
-			item.Author, err = shared.ParseText(p)
+			it.Author, err = c.ReadText()
 		case "comments":
-			item.Comments, err = shared.ParseTextURL(p)
+			it.Comments, err = c.ReadText()
 		case "pubdate":
-			if item.PubDate, err = shared.ParseText(p); err == nil {
-				if date, derr := shared.ParseDate(item.PubDate); derr == nil {
-					utc := date.UTC()
-					item.PubDateParsed = &utc
-				}
+			it.PubDateRaw, err = c.ReadText()
+			if err == nil {
+				it.PubDate = p.parseDate(it.PubDateRaw)
 			}
 		case "source":
-			item.Source, err = rp.parseSource(p)
+			srcURL := c.AttrURI("url")
+			title, serr := c.ReadText()
+			if serr != nil {
+				return serr
+			}
+			it.Source = Source{Title: title, URL: srcURL}
 		case "enclosure":
-			var enc *Enclosure
-			if enc, err = rp.parseEnclosure(p); err == nil {
-				item.Enclosure = enc
-				enclosures = append(enclosures, enc)
+			enc, eerr := p.parseEnclosure(c)
+			if eerr != nil {
+				return eerr
 			}
+			it.Enclosures = append(it.Enclosures, enc)
 		case "guid":
-			item.GUID, err = rp.parseGUID(p)
+			it.GUID, err = p.parseGUID(c)
 		case "category":
-			var cat *Category
-			if cat, err = rp.parseCategory(p); err == nil {
-				categories = append(categories, cat)
+			cat, cerr := p.parseCategory(c)
+			if cerr != nil {
+				return cerr
 			}
+			it.Categories = append(it.Categories, cat)
 		default:
-			err = rp.parseItemCustom(p, item)
+			el, eerr := c.ReadExtension()
+			if eerr != nil {
+				return eerr
+			}
+			it.Extensions = append(it.Extensions, el)
 		}
 		return err
 	})
 	if err != nil {
-		return nil, err
+		return Item{}, err
 	}
 
-	if len(enclosures) > 0 {
-		item.Enclosures = enclosures
+	if it.GUID.Value == "" && rdfAbout != "" {
+		it.GUID = GUID{Value: rdfAbout}
 	}
+	return it, nil
+}
 
-	if len(categories) > 0 {
-		item.Categories = categories
+func (p *Parser) parseCategory(c *xmlutil.Cursor) (Category, error) {
+	domain := strings.TrimSpace(c.AttrValue("domain"))
+	val, err := c.ReadText()
+	if err != nil {
+		return Category{}, err
 	}
+	return Category{Domain: domain, Value: val}, nil
+}
 
-	if len(links) > 0 {
-		item.Links = links
+func (p *Parser) parseEnclosure(c *xmlutil.Cursor) (Enclosure, error) {
+	u := c.AttrURI("url")
+	typ := strings.TrimSpace(c.AttrValue("type"))
+	length, _ := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	if err := c.Skip(); err != nil {
+		return Enclosure{}, err
 	}
+	return Enclosure{URL: u, Type: typ, Length: length}, nil
+}
 
-	if len(extensions) > 0 {
-		item.Extensions = extensions
+func (p *Parser) parseGUID(c *xmlutil.Cursor) (GUID, error) {
+	permaAttr, hasPerma := c.Attr("isPermaLink")
+	val, err := c.ReadText()
+	if err != nil {
+		return GUID{}, err
+	}
+	if val == "" {
+		return GUID{}, nil
+	}
+	// RSS 2.0: isPermaLink defaults to true when omitted.
+	isPerma := true
+	if hasPerma {
+		isPerma = !strings.EqualFold(strings.TrimSpace(permaAttr), "false")
+	}
+	return GUID{Value: val, IsPermaLink: isPerma}, nil
+}
 
-		if itunes, ok := item.Extensions["itunes"]; ok {
-			item.ITunesExt = ext.NewITunesItemExtension(itunes)
+func (p *Parser) parseImage(c *xmlutil.Cursor, native []string) (Image, error) {
+	var img Image
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			return c.Skip()
 		}
-
-		if dc, ok := item.Extensions["dc"]; ok {
-			item.DublinCoreExt = ext.NewDublinCoreExtension(dc)
-		}
-	}
-
-	if err = p.Expect(xpp.EndTag, "item"); err != nil {
-		return nil, err
-	}
-
-	return item, nil
-}
-
-// parseItemCustom stores an unrecognized item child in the Custom map,
-// keyed by its original-case name. Duplicate names keep the last value.
-func (rp *Parser) parseItemCustom(p *xpp.Parser, item *Item) error {
-	key := p.Name()
-	result, err := shared.ParseText(p)
-	if err != nil {
-		return err
-	}
-	if item.Custom == nil {
-		item.Custom = make(map[string]string)
-	}
-	item.Custom[key] = result
-	return nil
-}
-
-func (rp *Parser) parseLink(p *xpp.Parser) (url string, err error) {
-	base := p.BaseURL()
-	href := p.Attribute("href")
-	url, err = shared.ParseText(p)
-	if err != nil {
-		return
-	}
-	if url == "" && href != "" {
-		url = href
-	}
-	url = shared.ResolveURLIfBase(base, url)
-	return url, err
-}
-
-func (rp *Parser) parseSource(p *xpp.Parser) (source *Source, err error) {
-	if err = p.Expect(xpp.StartTag, "source"); err != nil {
-		return nil, err
-	}
-
-	source = &Source{}
-	source.URL = p.Attribute("url")
-
-	result, err := shared.ParseText(p)
-	if err != nil {
-		return source, err
-	}
-	source.Title = result
-
-	if err = p.Expect(xpp.EndTag, "source"); err != nil {
-		return nil, err
-	}
-	return source, nil
-}
-
-func (rp *Parser) parseEnclosure(p *xpp.Parser) (enclosure *Enclosure, err error) {
-	if err = p.Expect(xpp.StartTag, "enclosure"); err != nil {
-		return nil, err
-	}
-
-	enclosure = &Enclosure{}
-	enclosure.URL = p.Attribute("url")
-	enclosure.Length = p.Attribute("length")
-	enclosure.Type = p.Attribute("type")
-
-	// The spec defines <enclosure> as an empty element; skip to the
-	// matching end tag so stray children can't desync the parse.
-	if err = p.Skip(); err != nil {
-		return nil, err
-	}
-
-	if err = p.Expect(xpp.EndTag, "enclosure"); err != nil {
-		return nil, err
-	}
-
-	return enclosure, nil
-}
-
-func (rp *Parser) parseImage(p *xpp.Parser) (image *Image, err error) {
-	if err = p.Expect(xpp.StartTag, "image"); err != nil {
-		return nil, err
-	}
-
-	image = &Image{}
-
-	err = shared.ForEachChild(p, func(name string) error {
 		var err error
 		switch name {
 		case "url":
-			image.URL, err = shared.ParseTextURL(p)
+			img.URL, err = c.ReadTextURL()
 		case "title":
-			image.Title, err = shared.ParseText(p)
+			img.Title, err = c.ReadText()
 		case "link":
-			image.Link, err = shared.ParseTextURL(p)
+			img.Link, err = c.ReadTextURL()
 		case "width":
-			image.Width, err = shared.ParseText(p)
+			raw, werr := c.ReadText()
+			if werr != nil {
+				return werr
+			}
+			img.Width, _ = strconv.Atoi(strings.TrimSpace(raw))
 		case "height":
-			image.Height, err = shared.ParseText(p)
+			raw, herr := c.ReadText()
+			if herr != nil {
+				return herr
+			}
+			img.Height, _ = strconv.Atoi(strings.TrimSpace(raw))
 		case "description":
-			image.Description, err = shared.ParseText(p)
+			img.Description, err = c.ReadText()
 		default:
-			err = p.Skip()
+			err = c.Skip()
 		}
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	if err = p.Expect(xpp.EndTag, "image"); err != nil {
-		return nil, err
-	}
-
-	return image, nil
+	return img, err
 }
 
-func (rp *Parser) parseGUID(p *xpp.Parser) (guid *GUID, err error) {
-	if err = p.Expect(xpp.StartTag, "guid"); err != nil {
-		return nil, err
-	}
-
-	guid = &GUID{}
-	// The RSS 2.0 attribute is "isPermaLink" (note the capital L). XML
-	// attribute names are case sensitive, so read that spelling first and fall
-	// back to the lowercase form some feeds use. When absent it defaults to
-	// true per the spec.
-	isPermalink := p.Attribute("isPermaLink")
-	if isPermalink == "" {
-		isPermalink = p.Attribute("isPermalink")
-	}
-	if isPermalink == "" {
-		isPermalink = "true"
-	}
-	guid.IsPermalink = isPermalink
-
-	result, err := shared.ParseText(p)
-	if err != nil {
-		return
-	}
-	guid.Value = result
-
-	if err = p.Expect(xpp.EndTag, "guid"); err != nil {
-		return nil, err
-	}
-
-	return guid, nil
-}
-
-func (rp *Parser) parseCategory(p *xpp.Parser) (cat *Category, err error) {
-	if err = p.Expect(xpp.StartTag, "category"); err != nil {
-		return nil, err
-	}
-
-	cat = &Category{}
-	cat.Domain = p.Attribute("domain")
-
-	result, err := shared.ParseText(p)
-	if err != nil {
-		return nil, err
-	}
-
-	cat.Value = result
-
-	if err = p.Expect(xpp.EndTag, "category"); err != nil {
-		return nil, err
-	}
-	return cat, nil
-}
-
-func (rp *Parser) parseTextInput(p *xpp.Parser) (*TextInput, error) {
-	if err := p.Expect(xpp.StartTag, "textinput"); err != nil {
-		return nil, err
-	}
-
-	ti := &TextInput{}
-
-	err := shared.ForEachChild(p, func(name string) error {
+func (p *Parser) parseTextInput(c *xmlutil.Cursor, native []string) (TextInput, error) {
+	var ti TextInput
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			return c.Skip()
+		}
 		var err error
 		switch name {
 		case "title":
-			ti.Title, err = shared.ParseText(p)
+			ti.Title, err = c.ReadText()
 		case "description":
-			ti.Description, err = shared.ParseText(p)
+			ti.Description, err = c.ReadText()
 		case "name":
-			ti.Name, err = shared.ParseText(p)
+			ti.Name, err = c.ReadText()
 		case "link":
-			ti.Link, err = shared.ParseTextURL(p)
+			ti.Link, err = c.ReadTextURL()
 		default:
-			err = p.Skip()
+			err = c.Skip()
 		}
 		return err
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	if err := p.Expect(xpp.EndTag, "textinput"); err != nil {
-		return nil, err
-	}
-
-	return ti, nil
+	return ti, err
 }
 
-func (rp *Parser) parseSkipHours(p *xpp.Parser) ([]string, error) {
-	if err := p.Expect(xpp.StartTag, "skiphours"); err != nil {
-		return nil, err
+func (p *Parser) parseCloud(c *xmlutil.Cursor) (Cloud, error) {
+	port, _ := strconv.Atoi(strings.TrimSpace(c.AttrValue("port")))
+	cl := Cloud{
+		Domain:            c.AttrValue("domain"),
+		Port:              port,
+		Path:              c.AttrValue("path"),
+		RegisterProcedure: c.AttrValue("registerProcedure"),
+		Protocol:          c.AttrValue("protocol"),
 	}
+	if err := c.Skip(); err != nil {
+		return Cloud{}, err
+	}
+	return cl, nil
+}
 
-	hours := []string{}
-
-	err := shared.ForEachChild(p, func(name string) error {
-		if name != "hour" {
-			return p.Skip()
+func (p *Parser) parseSkipList(c *xmlutil.Cursor, itemTag string) ([]string, error) {
+	var out []string
+	err := c.ForEachChild(func(name string) error {
+		if name != itemTag {
+			return c.Skip()
 		}
-		hour, err := shared.ParseText(p)
-		if err == nil {
-			hours = append(hours, hour)
+		v, err := c.ReadText()
+		if err != nil {
+			return err
 		}
-		return err
+		out = append(out, v)
+		return nil
 	})
-	if err != nil {
-		return nil, err
-	}
-
-	if err := p.Expect(xpp.EndTag, "skiphours"); err != nil {
-		return nil, err
-	}
-
-	return hours, nil
-}
-
-func (rp *Parser) parseSkipDays(p *xpp.Parser) ([]string, error) {
-	if err := p.Expect(xpp.StartTag, "skipdays"); err != nil {
-		return nil, err
-	}
-
-	days := []string{}
-
-	err := shared.ForEachChild(p, func(name string) error {
-		if name != "day" {
-			return p.Skip()
-		}
-		day, err := shared.ParseText(p)
-		if err == nil {
-			days = append(days, day)
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if err := p.Expect(xpp.EndTag, "skipdays"); err != nil {
-		return nil, err
-	}
-
-	return days, nil
-}
-
-func (rp *Parser) parseCloud(p *xpp.Parser) (*Cloud, error) {
-	if err := p.Expect(xpp.StartTag, "cloud"); err != nil {
-		return nil, err
-	}
-
-	cloud := &Cloud{}
-	cloud.Domain = p.Attribute("domain")
-	cloud.Port = p.Attribute("port")
-	cloud.Path = p.Attribute("path")
-	cloud.RegisterProcedure = p.Attribute("registerProcedure")
-	cloud.Protocol = p.Attribute("protocol")
-
-	// The spec defines <cloud> as an empty element, but feeds exist with text
-	// or child elements inside it. Skip to the matching end tag rather than
-	// assuming the next tag is it.
-	if err := p.Skip(); err != nil {
-		return nil, err
-	}
-
-	if err := p.Expect(xpp.EndTag, "cloud"); err != nil {
-		return nil, err
-	}
-
-	return cloud, nil
-}
-
-func rssVersionForNamespace(ns string) string {
-	switch strings.TrimSpace(ns) {
-	case shared.RSS10Namespace:
-		return "1.0"
-	case shared.RSS09Namespace, shared.RSS09AltNamespace:
-		return "0.9"
-	}
-	return ""
-}
-
-func (rp *Parser) parseVersion(p *xpp.Parser) (ver string) {
-	name := strings.ToLower(p.Name())
-	if name == "rss" {
-		ver = p.Attribute("version")
-	} else if name == "rdf" {
-		// RSS 0.9 and 1.0 are RDF vocabularies. Their namespace may use
-		// either the default binding or any document-defined prefix.
-		namespaces := p.Namespaces()
-		if v := rssVersionForNamespace(namespaces[""]); v != "" {
-			return v
-		}
-		// Prefer RSS 1.0 over 0.9 if both prefixes are declared on <rdf:RDF>.
-		for _, candidate := range []string{shared.RSS10Namespace, shared.RSS09Namespace, shared.RSS09AltNamespace} {
-			for prefix, namespace := range namespaces {
-				if prefix != "" && strings.TrimSpace(namespace) == candidate {
-					return rssVersionForNamespace(candidate)
-				}
-			}
-		}
-	}
-	return
+	return out, err
 }

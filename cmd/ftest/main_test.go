@@ -16,10 +16,10 @@ func TestRun(t *testing.T) {
 	const rssFeed = `<rss version="2.0"><channel><title>Example</title></channel></rss>`
 	const atomFeed = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Example</title></feed>`
 	for _, tt := range []struct {
-		name     string
-		args     []string
-		input    string
-		feedType string
+		name   string
+		args   []string
+		input  string
+		format string
 	}{
 		{"default", nil, rssFeed, "rss"},
 		{"long flag", []string{"--type", "rss"}, rssFeed, ""},
@@ -41,14 +41,14 @@ func TestRun(t *testing.T) {
 				t.Fatal(err)
 			}
 			var got struct {
-				Title    string `json:"title"`
-				FeedType string `json:"feedType"`
+				Title  string `json:"title"`
+				Format string `json:"format"`
 			}
 			if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 				t.Fatalf("invalid output: %v\n%s", err, out.String())
 			}
-			if got.Title != "Example" || got.FeedType != tt.feedType {
-				t.Fatalf("got title=%q feedType=%q, want Example and %q", got.Title, got.FeedType, tt.feedType)
+			if got.Title != "Example" || got.Format != tt.format {
+				t.Fatalf("got title=%q format=%q, want Example and %q", got.Title, got.Format, tt.format)
 			}
 		})
 	}

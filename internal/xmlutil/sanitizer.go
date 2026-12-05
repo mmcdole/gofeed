@@ -1,4 +1,4 @@
-package shared
+package xmlutil
 
 import (
 	"io"
@@ -20,13 +20,13 @@ func newXMLSanitizerReader(r io.Reader) io.Reader {
 
 type xmlSanitizer struct {
 	r       io.Reader
-	pending [utf8.UTFMax]byte // trailing incomplete UTF-8 bytes carried across Read calls
+	pending [utf8.UTFMax]byte
 	pendLen int
 	inBuf   []byte
 	out     []byte
 	outOff  int
 	eof     bool
-	err     error // deferred non-EOF error from r, surfaced after out is drained
+	err     error
 }
 
 func (s *xmlSanitizer) Read(p []byte) (int, error) {
@@ -72,7 +72,6 @@ func (s *xmlSanitizer) Read(p []byte) (int, error) {
 
 func (s *xmlSanitizer) sanitize(data []byte, atEnd bool) {
 	for i := 0; i < len(data); {
-		// Fast path: copy runs of legal ASCII bytes verbatim without rune decoding.
 		start := i
 		for i < len(data) {
 			b := data[i]
@@ -89,13 +88,11 @@ func (s *xmlSanitizer) sanitize(data []byte, atEnd bool) {
 			break
 		}
 
-		// Illegal C0 control byte (< 0x20 other than \t, \n, \r): drop.
 		if data[i] < utf8.RuneSelf {
 			i++
 			continue
 		}
 
-		// Multi-byte UTF-8 sequence.
 		rem := data[i:]
 		if !atEnd && len(rem) < utf8.UTFMax && !utf8.FullRune(rem) {
 			s.pendLen = copy(s.pending[:], rem)

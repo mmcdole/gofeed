@@ -1,4 +1,4 @@
-package shared
+package xmlutil
 
 import (
 	"bytes"
@@ -287,13 +287,13 @@ func TestNewXMLParser_UTF16AndISO2022JP(t *testing.T) {
 	// UTF-16LE with encoding="UTF-16" must not double-decode inside encoding/xml.
 	utf16Doc := mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.UseBOM),
 		`<?xml version="1.0" encoding="UTF-16"?><root>café 🚀</root>`)
-	p := NewXMLParser(bytes.NewReader(utf16Doc))
-	if _, err := FindRoot(p); err != nil {
+	c := NewCursor(bytes.NewReader(utf16Doc), CursorConfig{})
+	if err := c.FindRoot(); err != nil {
 		t.Fatalf("UTF-16 FindRoot failed: %v", err)
 	}
-	text, err := p.NextText()
+	text, err := c.ReadText()
 	if err != nil {
-		t.Fatalf("UTF-16 NextText failed: %v", err)
+		t.Fatalf("UTF-16 ReadText failed: %v", err)
 	}
 	if text != "café 🚀" {
 		t.Errorf("UTF-16 text = %q, want %q", text, "café 🚀")
@@ -302,13 +302,13 @@ func TestNewXMLParser_UTF16AndISO2022JP(t *testing.T) {
 	// ISO-2022-JP must not have ESC (0x1B) bytes stripped before decoding.
 	jpDoc := mustEncode(t, japanese.ISO2022JP,
 		`<?xml version="1.0" encoding="ISO-2022-JP"?><root>日本語</root>`)
-	p2 := NewXMLParser(bytes.NewReader(jpDoc))
-	if _, err := FindRoot(p2); err != nil {
+	c2 := NewCursor(bytes.NewReader(jpDoc), CursorConfig{})
+	if err := c2.FindRoot(); err != nil {
 		t.Fatalf("ISO-2022-JP FindRoot failed: %v", err)
 	}
-	text, err = p2.NextText()
+	text, err = c2.ReadText()
 	if err != nil {
-		t.Fatalf("ISO-2022-JP NextText failed: %v", err)
+		t.Fatalf("ISO-2022-JP ReadText failed: %v", err)
 	}
 	if text != "日本語" {
 		t.Errorf("ISO-2022-JP text = %q, want %q", text, "日本語")

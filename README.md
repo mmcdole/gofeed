@@ -1,241 +1,106 @@
-# gofeed
+# gofeed v2
 
-[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml) [![codecov](https://codecov.io/gh/mmcdole/gofeed/branch/master/graph/badge.svg)](https://codecov.io/gh/mmcdole/gofeed) [![Go Reference](https://pkg.go.dev/badge/github.com/mmcdole/gofeed.svg)](https://pkg.go.dev/github.com/mmcdole/gofeed) [![License](http://img.shields.io/:license-mit-blue.svg)](http://doge.mit-license.org)
+[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml)
+[![Go Reference](https://pkg.go.dev/badge/github.com/mmcdole/gofeed/v2.svg)](https://pkg.go.dev/github.com/mmcdole/gofeed/v2)
 
-# Gofeed: A Robust Feed Parser for Golang
+`gofeed/v2` parses **RSS** (0.9, 1.0/RDF, 2.0), **Atom** (0.3, 1.0), and **JSON Feed** (1.0, 1.1) documents into a single universal `gofeed.Feed` representation — accurate on valid feeds, resilient on messy real-world feeds, with minimal dependencies.
 
-<img src="https://github.com/mmcdole/gofeed/assets/3767096/ab4e7b0e-1472-4249-880c-c6784000ed31" width="150" height="150"> 
-<br /><br />
+> **Branch note:** `v2` is active development for `github.com/mmcdole/gofeed/v2`. For the stable `v1` release, see the `master` branch.
 
-`gofeed` is a powerful and flexible library designed for parsing **RSS**, **Atom**, and **JSON** feeds across various formats and versions. It effectively manages non-standard elements and known extensions, and demonstrates resilience against common feed issues.
+## Install
 
-## Table of Contents
-- [Features](#features)
-- [Overview](#overview)
-- [Basic Usage](#basic-usage)
-- [Advanced Usage](#advanced-usage)
-- [Dependencies](#dependencies)
-- [License](#license)
-- [Credits](#credits)
-
-## Features
-
-### Comprehensive Feed Support
-- RSS (0.90 to 2.0)
-- Atom (0.3, 1.0)
-- JSON (1.0, 1.1)
-
-### Handling Invalid Feeds
-`gofeed` takes a best-effort approach to deal with broken or invalid XML feeds, capable of handling issues like:
-- Unescaped markup
-- Undeclared namespace prefixes
-- Missing or illegal tags
-- Incorrect date formats
-- ...and more.
-
-### Extension Support
-
-`gofeed` treats elements outside the feed's default namespace as extensions, storing them in tree-like structures under Feed.Extensions and Item.Extensions. This feature allows you to access custom extension elements easily.
-
-Built-In Support for Popular Extensions
-For added convenience, gofeed includes native support for parsing certain well-known extensions into dedicated structs. Currently, it supports:
-
-- Dublin Core: Accessible via `Feed.DublinCoreExt` and `Item.DublinCoreExt`
-- Apple iTunes: Accessible via `Feed.ITunesExt` and `Item.ITunesExt`
-  
-## Overview
-
-In `gofeed`, you have two primary choices for feed parsing: a universal parser for handling multiple feed types seamlessly, and specialized parsers for more granular control over individual feed types.
-
-
-### Universal Feed Parser 
-
-The universal `gofeed.Parser` is designed to make it easy to work with various types of feeds—RSS, Atom, JSON—by converting them into a unified `gofeed.Feed` model. This is especially useful when you're dealing with multiple feed formats and you want to treat them the same way.
-
-The universal parser uses built-in translators like `DefaultRSSTranslator`, `DefaultAtomTranslator`, and `DefaultJSONTranslator` to convert between the specific feed types and the universal feed. Not happy with the defaults? Implement your own `gofeed.Translator` to tailor the translation process to your needs.
-
-### Specialized Feed Parsers: RSS, Atom, JSON
-
-Alternatively, if your focus is on a single feed type, then using a specialized parser offers advantages in terms of performance and granularity. For example, if you're interested solely in RSS feeds, you can use `rss.Parser` directly. These feed-specific parsers map fields to their corresponding models, ensuring names and structures that match the feed type exactly.
-
-## Basic Usage
-
-### Universal Feed Parser
-
-Here's how to parse feeds using `gofeed.Parser`:
-
-#### From a URL
-```go
-fp := gofeed.NewParser()
-feed, _ := fp.ParseURL("http://feeds.twit.tv/twit.xml")
-fmt.Println(feed.Title)
+```sh
+go get github.com/mmcdole/gofeed/v2
 ```
 
-#### From a String
+## Quick Start
 
 ```go
-feedData := `<rss version="2.0">
-<channel>
-<title>Sample Feed</title>
-</channel>
-</rss>`
-fp := gofeed.NewParser()
-feed, _ := fp.ParseString(feedData)
-fmt.Println(feed.Title)
-```
+package main
 
-#### From an io.Reader
+import (
+	"context"
+	"fmt"
+	"log"
 
-```go
-file, _ := os.Open("/path/to/a/file.xml")
-defer file.Close()
-fp := gofeed.NewParser()
-feed, _ := fp.Parse(file)
-fmt.Println(feed.Title)
-```
+	"github.com/mmcdole/gofeed/v2"
+)
 
-#### From a URL with a 60s Timeout
-
-```go
-ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
-defer cancel()
-fp := gofeed.NewParser()
-feed, _ := fp.ParseURLWithContext("http://feeds.twit.tv/twit.xml", ctx)
-fmt.Println(feed.Title)
-```
-
-#### From a URL with a Custom User-Agent
-
-```go
-fp := gofeed.NewParser()
-fp.UserAgent = "MyCustomAgent 1.0"
-feed, _ := fp.ParseURL("http://feeds.twit.tv/twit.xml")
-fmt.Println(feed.Title)
-```
-
-### Feed Specific Parsers
-
-If you have a usage scenario that requires a specialized parser:
-
-#### RSS Feed
-
-```go
-feedData := `<rss version="2.0">
-<channel>
-<webMaster>example@site.com (Example Name)</webMaster>
-</channel>
-</rss>`
-fp := rss.Parser{}
-rssFeed, _ := fp.Parse(strings.NewReader(feedData))
-fmt.Println(rssFeed.WebMaster)
-```
-
-#### Atom Feed
-
-```go
-feedData := `<feed xmlns="http://www.w3.org/2005/Atom">
-<subtitle>Example Atom</subtitle>
-</feed>`
-fp := atom.Parser{}
-atomFeed, _ := fp.Parse(strings.NewReader(feedData))
-fmt.Println(atomFeed.Subtitle)
-```
-
-#### JSON Feed
-
-```go
-feedData := `{"version":"1.0", "home_page_url": "https://daringfireball.net"}`
-fp := json.Parser{}
-jsonFeed, _ := fp.Parse(strings.NewReader(feedData))
-fmt.Println(jsonFeed.HomePageURL)
-```
-
-## Advanced Usage
-
-#### With Basic Authentication
-
-```go
-fp := gofeed.NewParser()
-fp.AuthConfig = &gofeed.Auth{
-  Username: "foo",
-  Password: "bar",
+func main() {
+	feed, err := gofeed.ParseURL(context.Background(), "https://example.org/feed.xml")
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(feed.Title, feed.Format, len(feed.Items))
 }
 ```
 
-#### Using Custom Translators for Advanced Parsing
+### Using Your Own `net/http` Client (`ParseResponse`)
 
-If you need more control over how fields are parsed and prioritized, you can specify your own custom translator. Below is an example that shows how to create a custom translator to give the `/rss/channel/itunes:author` field higher precedence than the `/rss/channel/managingEditor` field in RSS feeds.
-
-##### Step 1: Define Your Custom Translator
-
-First, we'll create a new type that embeds the default RSS translator provided by the library. We'll override its Translate method to implement our custom logic.
+For production crawlers and aggregators that manage their own `ETag`/`If-Modified-Since`, redirects, retries, or SSRF guards, pass `*http.Response` directly to `ParseResponse`:
 
 ```go
-type MyCustomTranslator struct {
-  defaultTranslator *gofeed.DefaultRSSTranslator
+resp, err := myClient.Do(req)
+if err != nil {
+	return err
 }
+defer resp.Body.Close()
 
-func NewMyCustomTranslator() *MyCustomTranslator {
-  t := &MyCustomTranslator{}
-  t.defaultTranslator = &gofeed.DefaultRSSTranslator{}
-  return t
-}
-
-func (ct *MyCustomTranslator) Translate(feed interface{}) (*gofeed.Feed, error) {
-  rss, found := feed.(*rss.Feed)
-  if !found {
-    return nil, fmt.Errorf("Feed did not match expected type of *rss.Feed")
-  }
-
-  f, err := ct.defaultTranslator.Translate(rss)
-  if err != nil {
-    return nil, err
-  }
-
-  // Custom logic to prioritize iTunes Author over Managing Editor
-  if rss.ITunesExt != nil && rss.ITunesExt.Author != "" {
-    f.Author = rss.ITunesExt.Author
-  } else {
-    f.Author = rss.ManagingEditor
-  }
-  
-  return f, nil
-}
+feed, err := gofeed.ParseResponse(resp)
 ```
 
-##### Step 2: Use Your Custom Translator
+`ParseResponse` reads from `resp.Body` (without closing it), returns `*gofeed.HTTPError` for non-2xx statuses, and automatically picks up `Content-Type` (charset) and `resp.Request.URL` (fallback base URL).
 
-Once your custom translator is defined, you can tell gofeed.Parser to use it instead of the default one.
+### Configuring an Immutable, Concurrency-Safe `Parser`
 
 ```go
-feedData := `<rss version="2.0">
-<channel>
-<managingEditor>Ender Wiggin</managingEditor>
-<itunes:author>Valentine Wiggin</itunes:author>
-</channel>
-</rss>`
+p := gofeed.NewParser(
+	gofeed.WithMaxDocumentSize(16<<20),
+	gofeed.WithMaxDepth(128),
+	gofeed.WithContentImageScan(false), // default false in v2
+	gofeed.WithKeepSource(true),
+)
 
-fp := gofeed.NewParser()
-fp.RSSTranslator = NewMyCustomTranslator()
-feed, _ := fp.ParseString(feedData)
-fmt.Println(feed.Author) // Valentine Wiggin
+// Safe to share across goroutines; pass per-document hints via ParseOption:
+feed, err := p.Parse(r,
+	gofeed.WithBaseURL("https://example.org/feed.xml"),
+	gofeed.WithContentType("application/rss+xml; charset=ISO-8859-1"),
+)
 ```
 
-## Dependencies
+### Extensions & On-Demand Typed Decoders
 
-* [goxpp](https://github.com/mmcdole/goxpp) - XML pull parser
-* [x/net](https://pkg.go.dev/golang.org/x/net) - charset conversion and HTML parsing
-* [testify](https://github.com/stretchr/testify) - unit test enhancements
+All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. Decode popular namespaces on demand:
 
-## License
+```go
+import (
+	"github.com/mmcdole/gofeed/v2/ext/dc"
+	"github.com/mmcdole/gofeed/v2/ext/itunes"
+	"github.com/mmcdole/gofeed/v2/ext/media"
+)
 
-This project is licensed under the [MIT License](https://raw.githubusercontent.com/mmcdole/gofeed/master/LICENSE)
+if show, ok := itunes.DecodeFeed(feed.Extensions); ok {
+	fmt.Println(show.Author, show.Image)
+}
+if ep, ok := itunes.DecodeItem(item.Extensions); ok {
+	fmt.Println(ep.Duration, ep.Season, ep.Episode)
+}
+if m, ok := media.Decode(item.Extensions); ok {
+	url, w, h := m.FirstImage()
+	fmt.Println(url, w, h)
+}
+if d, ok := dc.Decode(item.Extensions); ok {
+	fmt.Println(d.Creator)
+}
 
-## Credits
+// Or query any namespace URI, canonical prefix, declared prefix, or plain tag:
+custom := item.Extensions.CustomValue("myTag")
+```
 
-* [cristoper](https://github.com/cristoper) for his work on implementing xml:base relative URI handling.
-* [Mark Pilgrim](https://en.wikipedia.org/wiki/Mark_Pilgrim) and [Kurt McKee](http://kurtmckee.org) for their work on the excellent [Universal Feed Parser](https://github.com/kurtmckee/feedparser) Python library. This library was the inspiration for the `gofeed` library.
-* [Dan MacTough](http://blog.mact.me) for his work on [node-feedparser](https://github.com/danmactough/node-feedparser). It provided inspiration for the set of fields that should be covered in the hybrid `gofeed.Feed` model.
-* [Matt Jibson](https://mattjibson.com/) for his date parsing function in the [goread](https://github.com/mjibson/goread) project.
-* [Jim Teeuwen](https://github.com/jteeuwen) for his method of representing arbitrary feed extensions in the [go-pkg-rss](https://github.com/jteeuwen/go-pkg-rss) library.
-* [Sudhanshu Raheja](https://revolt.ist) for supporting JSON Feed parser
+### Packages
+
+- `github.com/mmcdole/gofeed/v2` — universal `Feed`/`Item` model, `Parser`, `Parse*`, `Detect`, `ParseDate`
+- `github.com/mmcdole/gofeed/v2/rss` — standalone RSS 0.9 / 1.0 (RDF) / 2.0 parser
+- `github.com/mmcdole/gofeed/v2/atom` — standalone Atom 0.3 / 1.0 parser
+- `github.com/mmcdole/gofeed/v2/jsonfeed` — standalone JSON Feed 1.0 / 1.1 parser
+- `github.com/mmcdole/gofeed/v2/ext` (+ `ext/itunes`, `ext/dc`, `ext/media`) — ordered extension tree & on-demand decoders

@@ -1,4 +1,4 @@
-package shared
+package xmlutil
 
 import (
 	"bytes"
@@ -7,7 +7,6 @@ import (
 	"mime"
 	"strings"
 
-	xpp "github.com/mmcdole/goxpp/v2"
 	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/unicode"
@@ -35,9 +34,7 @@ var (
 //  4. Optional HTTP Content-Type charset parameter
 //  5. UTF-8 default (XML 1.0 §4.3.3)
 //
-// Calling NewXMLReader on a reader already returned by NewXMLReader is a
-// no-op, so callers that supply an HTTP Content-Type hint can pass the result
-// directly into format parsers without double-decoding.
+// Calling NewXMLReader on a reader already returned by NewXMLReader is a no-op.
 func NewXMLReader(r io.Reader, contentType string) io.Reader {
 	if _, ok := r.(*xmlReader); ok {
 		return r
@@ -48,16 +45,15 @@ func NewXMLReader(r io.Reader, contentType string) io.Reader {
 	}
 }
 
-// NewXMLParser returns a pull parser configured for gofeed: input is decoded
-// to clean UTF-8 up front via NewXMLReader, tokenization is non-strict with
-// HTML entity definitions enabled, and CharsetReader is a no-op so
-// encoding/xml never decodes a non-UTF-8 prolog declaration a second time.
-func NewXMLParser(r io.Reader) *xpp.Parser {
-	d := xml.NewDecoder(NewXMLReader(r, ""))
+// NewXMLDecoder constructs an encoding/xml.Decoder over a decoded, sanitized
+// UTF-8 stream with Strict=false, HTML entity definitions enabled, and a no-op
+// CharsetReader so non-UTF-8 prolog declarations are never decoded twice.
+func NewXMLDecoder(r io.Reader, contentType string) *xml.Decoder {
+	d := xml.NewDecoder(NewXMLReader(r, contentType))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = noopCharsetReader
-	return xpp.New(d)
+	return d
 }
 
 func noopCharsetReader(_ string, input io.Reader) (io.Reader, error) {
@@ -127,11 +123,7 @@ func (e errReader) Read([]byte) (int, error) {
 	return 0, e.err
 }
 
-// sniffXMLEncoding determines the character encoding and leading BOM length
-// from the initial bytes of an XML stream and an optional HTTP Content-Type
-// header. A nil Encoding means UTF-8.
 func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) {
-	// 1. BOM is authoritative per WHATWG Encoding Standard and RFC 7303 §3.3.
 	switch {
 	case bytes.HasPrefix(head, utf8BOM):
 		return nil, len(utf8BOM)
@@ -141,33 +133,25 @@ func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) 
 		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM), len(utf16LEBOM)
 	}
 
-	// 2. BOM-less UTF-16 autodetection (XML 1.0 Appendix F.1).
 	if enc := sniffUTF16WithoutBOM(head); enc != nil {
 		return enc, 0
 	}
 
-	// 3. XML declaration encoding="..." pseudo-attribute.
 	if label := parseXMLDeclEncoding(head); label != "" {
 		if enc, ok := lookupASCIIEncoding(label); ok {
 			return enc, 0
 		}
 	}
 
-	// 4. Optional HTTP Content-Type charset parameter.
 	if label := parseContentTypeCharset(contentType); label != "" {
 		if enc, ok := lookupASCIIEncoding(label); ok {
 			return enc, 0
 		}
 	}
 
-	// 5. XML 1.0 §4.3.3 default: UTF-8.
 	return nil, 0
 }
 
-// sniffUTF16WithoutBOM detects BOM-less UTF-16 XML streams by checking the
-// null-byte pattern of the first two 16-bit code units. Checking two code
-// units avoids misclassifying a corrupt single-byte stream that starts with a
-// stray NUL byte.
 func sniffUTF16WithoutBOM(head []byte) encoding.Encoding {
 	if len(head) < 4 {
 		return nil
@@ -193,15 +177,12 @@ func isASCIIPrintableOrWS(b byte) bool {
 	return (b >= 0x20 && b <= 0x7E) || isXMLSpace(b)
 }
 
-// parseXMLDeclEncoding extracts the encoding pseudo-attribute from a leading
-// XML declaration (<?xml ... encoding="..."?>), returning "" if absent.
 func parseXMLDeclEncoding(head []byte) string {
 	s := bytes.TrimLeft(head, " \t\r\n")
 	if !bytes.HasPrefix(s, []byte("<?xml")) {
 		return ""
 	}
 	s = s[len("<?xml"):]
-	// Require whitespace after "<?xml" so <?xml-stylesheet ...?> does not match.
 	if len(s) == 0 || !isXMLSpace(s[0]) {
 		return ""
 	}
@@ -270,10 +251,6 @@ func parseContentTypeCharset(contentType string) string {
 	return strings.TrimSpace(params["charset"])
 }
 
-// lookupASCIIEncoding resolves a charset label for a stream whose leading
-// bytes are ASCII-compatible. Returns (nil, true) for UTF-8 (including
-// misdeclared UTF-16/UTF-32 labels on 8-bit streams), (enc, true) for a valid
-// non-UTF-8 encoding, and (nil, false) for unrecognized labels.
 func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {
 	label = strings.TrimSpace(label)
 	if label == "" {

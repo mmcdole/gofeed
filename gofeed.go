@@ -1,0 +1,181 @@
+// Package gofeed parses RSS, Atom, and JSON Feed documents into a single
+// universal Feed representation.
+package gofeed
+
+import (
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/mmcdole/gofeed/v2/atom"
+	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
+	"github.com/mmcdole/gofeed/v2/jsonfeed"
+	"github.com/mmcdole/gofeed/v2/rss"
+)
+
+// Format identifies a feed's wire format.
+type Format string
+
+const (
+	FormatUnknown Format = ""
+	FormatRSS     Format = "rss"
+	FormatAtom    Format = "atom"
+	FormatJSON    Format = "json"
+)
+
+var (
+	// ErrUnknownFormat is returned when input is not a recognized RSS, Atom,
+	// or JSON Feed document.
+	ErrUnknownFormat = errors.New("gofeed: unknown feed format")
+
+	// ErrHTMLDocument is returned when input appears to be an HTML document
+	// rather than a feed. It wraps ErrUnknownFormat so errors.Is(err,
+	// ErrUnknownFormat) is also true.
+	ErrHTMLDocument = fmt.Errorf("%w: got HTML document, not a feed", ErrUnknownFormat)
+
+	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
+	// document size.
+	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
+
+	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
+	// maximum element depth.
+	ErrMaxDepthExceeded = xmlutil.ErrMaxDepthExceeded
+)
+
+// HTTPError is returned by ParseResponse and ParseURL when an HTTP server
+// responds with a non-2xx status code.
+type HTTPError struct {
+	StatusCode int
+	Status     string
+	URL        string
+}
+
+func (e *HTTPError) Error() string {
+	if e.Status != "" {
+		return fmt.Sprintf("gofeed: http error: %s", e.Status)
+	}
+	return fmt.Sprintf("gofeed: http error: status %d", e.StatusCode)
+}
+
+// ParseDate parses a feed date string using gofeed's built-in date parser
+// (RFC 5322, RFC 3339, W3CDTF, and common feed layouts), preserving the parsed
+// timezone offset. Exported so callers using WithDateParser can compose with
+// the built-in parser.
+func ParseDate(s string) (time.Time, error) {
+	return xmlutil.ParseDate(s)
+}
+
+// Feed is the universal representation of an RSS, Atom, or JSON Feed.
+type Feed struct {
+	ID           string         `json:"id,omitzero"`
+	Title        string         `json:"title,omitzero"`
+	Description  string         `json:"description,omitzero"`
+	Link         string         `json:"link,omitzero"`
+	FeedLink     string         `json:"feedLink,omitzero"`
+	Links        []Link         `json:"links,omitzero"`
+	Updated      time.Time      `json:"updated,omitzero"`
+	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
+	Published    time.Time      `json:"published,omitzero"`
+	PublishedRaw string         `json:"publishedRaw,omitzero"`
+	Authors      []Person       `json:"authors,omitzero"`
+	Language     string         `json:"language,omitzero"`
+	Image        Image          `json:"image,omitzero"`
+	Copyright    string         `json:"copyright,omitzero"`
+	Generator    string         `json:"generator,omitzero"`
+	Categories   []Category     `json:"categories,omitzero"`
+	Extensions   ext.Extensions `json:"extensions,omitzero"`
+	Items        []Item         `json:"items"`
+	Format       Format         `json:"format"`
+	Version      string         `json:"version,omitzero"`
+
+	source any
+}
+
+// RSS returns the underlying *rss.Feed if this Feed was parsed from RSS with
+// WithKeepSource(true).
+func (f *Feed) RSS() (*rss.Feed, bool) {
+	if f == nil {
+		return nil, false
+	}
+	rf, ok := f.source.(*rss.Feed)
+	return rf, ok
+}
+
+// Atom returns the underlying *atom.Feed if this Feed was parsed from Atom
+// with WithKeepSource(true).
+func (f *Feed) Atom() (*atom.Feed, bool) {
+	if f == nil {
+		return nil, false
+	}
+	af, ok := f.source.(*atom.Feed)
+	return af, ok
+}
+
+// JSONFeed returns the underlying *jsonfeed.Feed if this Feed was parsed from
+// JSON Feed with WithKeepSource(true).
+func (f *Feed) JSONFeed() (*jsonfeed.Feed, bool) {
+	if f == nil {
+		return nil, false
+	}
+	jf, ok := f.source.(*jsonfeed.Feed)
+	return jf, ok
+}
+
+// Item is a single entry in a Feed.
+type Item struct {
+	ID           string         `json:"id,omitzero"`
+	Title        string         `json:"title,omitzero"`
+	Description  string         `json:"description,omitzero"`
+	Content      string         `json:"content,omitzero"`
+	Link         string         `json:"link,omitzero"`
+	Links        []Link         `json:"links,omitzero"`
+	Updated      time.Time      `json:"updated,omitzero"`
+	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
+	Published    time.Time      `json:"published,omitzero"`
+	PublishedRaw string         `json:"publishedRaw,omitzero"`
+	Authors      []Person       `json:"authors,omitzero"`
+	Image        Image          `json:"image,omitzero"`
+	Categories   []Category     `json:"categories,omitzero"`
+	Enclosures   []Enclosure    `json:"enclosures,omitzero"`
+	Extensions   ext.Extensions `json:"extensions,omitzero"`
+}
+
+// Person represents an author or contributor on a Feed or Item.
+type Person struct {
+	Name   string `json:"name,omitzero"`
+	Email  string `json:"email,omitzero"`
+	URI    string `json:"uri,omitzero"`
+	Avatar string `json:"avatar,omitzero"`
+}
+
+// Image represents artwork associated with a Feed or Item.
+type Image struct {
+	URL    string `json:"url,omitzero"`
+	Title  string `json:"title,omitzero"`
+	Width  int    `json:"width,omitzero"`
+	Height int    `json:"height,omitzero"`
+}
+
+// Link represents a web link associated with a Feed or Item.
+type Link struct {
+	Href     string `json:"href,omitzero"`
+	Rel      string `json:"rel,omitzero"`
+	Type     string `json:"type,omitzero"`
+	Title    string `json:"title,omitzero"`
+	Hreflang string `json:"hreflang,omitzero"`
+}
+
+// Category represents a category or tag on a Feed or Item.
+type Category struct {
+	Term   string `json:"term,omitzero"`
+	Label  string `json:"label,omitzero"`
+	Scheme string `json:"scheme,omitzero"` // Atom scheme or RSS domain
+}
+
+// Enclosure represents a media attachment on an Item.
+type Enclosure struct {
+	URL    string `json:"url,omitzero"`
+	Type   string `json:"type,omitzero"`
+	Length int64  `json:"length,omitzero"`
+}
