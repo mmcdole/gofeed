@@ -1,6 +1,7 @@
 package atom_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -8,6 +9,7 @@ import (
 	"github.com/mmcdole/gofeed/internal/testutil"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/unicode"
 )
 
 func TestParser_Parse(t *testing.T) {
@@ -110,4 +112,16 @@ func TestParser_Parse_AtomXHTMLConformance(t *testing.T) {
 	assert.Equal(t, `<p><a href="https://example.org/blog/post.html">Read</a></p>`, f.Entries[0].Content.Value)
 	assert.Equal(t, `<p>5 &lt; 10 and a &lt; b</p>`, f.Entries[1].Content.Value)
 	assert.Equal(t, `<a id="top"></a><p>Hello</p>`, f.Entries[2].Content.Value)
+}
+
+// Standalone atom.Parser.Parse must handle UTF-16 feeds directly without going
+// through gofeed.Parser (issue #285).
+func TestParser_Parse_UTF16(t *testing.T) {
+	raw, err := unicode.UTF16(unicode.BigEndian, unicode.UseBOM).NewEncoder().Bytes(
+		[]byte(`<?xml version="1.0" encoding="UTF-16"?><feed xmlns="http://www.w3.org/2005/Atom"><title>日本語 🚀</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated></feed>`),
+	)
+	require.NoError(t, err)
+	f, err := (&atom.Parser{}).Parse(bytes.NewReader(raw))
+	require.NoError(t, err)
+	assert.Equal(t, "日本語 🚀", f.Title)
 }
