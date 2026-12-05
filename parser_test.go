@@ -760,3 +760,21 @@ func TestParser_ParseURL_ContentTypeCharset(t *testing.T) {
 		assert.Equal(t, "Café 日本語", feed.Title)
 	})
 }
+
+// ParseURL sends a feed-aware Accept header for content-negotiated endpoints
+// (issue #418).
+func TestParser_ParseURL_SendsAcceptHeader(t *testing.T) {
+	var gotAccept string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotAccept = r.Header.Get("Accept")
+		io.WriteString(w, `<rss version="2.0"><channel><title>OK</title></channel></rss>`)
+	}))
+	defer srv.Close()
+
+	feed, err := gofeed.NewParser().ParseURL(srv.URL)
+	require.NoError(t, err)
+	assert.Equal(t, "OK", feed.Title)
+	assert.Contains(t, gotAccept, "application/rss+xml")
+	assert.Contains(t, gotAccept, "application/atom+xml")
+	assert.Contains(t, gotAccept, "application/feed+json")
+}

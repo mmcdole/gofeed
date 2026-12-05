@@ -665,7 +665,7 @@ type xhtmlNode struct {
 // prefix), resolving xml:base on <div> and descendants, preserving CDATA/XML
 // character escaping, and honoring XML self-closing elements.
 func (ap *Parser) parseXHTML(p *xpp.Parser) (string, error) {
-	nodes, err := readXHTMLChildren(p)
+	nodes, err := readXHTMLChildren(p, 1)
 	if err != nil {
 		return "", err
 	}
@@ -698,7 +698,10 @@ func (ap *Parser) parseXHTML(p *xpp.Parser) (string, error) {
 	return strings.TrimSpace(buf.String()), nil
 }
 
-func readXHTMLChildren(p *xpp.Parser) ([]*xhtmlNode, error) {
+func readXHTMLChildren(p *xpp.Parser, depth int) ([]*xhtmlNode, error) {
+	if depth > shared.MaxXMLDepth {
+		return nil, shared.ErrMaxXMLDepth
+	}
 	var nodes []*xhtmlNode
 	for {
 		tok, err := p.Next()
@@ -728,7 +731,7 @@ func readXHTMLChildren(p *xpp.Parser) ([]*xhtmlNode, error) {
 				}
 				elem.attrs = append(elem.attrs, attr)
 			}
-			children, err := readXHTMLChildren(p)
+			children, err := readXHTMLChildren(p, depth+1)
 			if err != nil {
 				return nil, err
 			}

@@ -1,6 +1,7 @@
 package shared
 
 import (
+	"errors"
 	"strconv"
 	"strings"
 	"testing"
@@ -125,6 +126,39 @@ func TestParseExtensionXMLNSDoesNotClobberAttr(t *testing.T) {
 	}
 	if got := content.Attrs["url"]; got != "https://example.org/pic.jpg" {
 		t.Errorf("Attrs[\"url\"] = %q, want https://example.org/pic.jpg", got)
+	}
+}
+
+// Default xmlns="..." declarations must not leak into Extension.Attrs (issue #413).
+func TestParseExtensionDefaultXMLNSSkipped(t *testing.T) {
+	doc := `<rss><channel><item><foo xmlns="urn:example" id="1">val</foo></item></channel></rss>`
+	p := parserOn(t, doc, "foo")
+	extensions, err := ParseExtension(ext.Extensions{}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	foo := extensions["urn:example"]["foo"][0]
+	if _, leaked := foo.Attrs["xmlns"]; leaked {
+		t.Errorf("default xmlns leaked into Attrs: %v", foo.Attrs)
+	}
+	if foo.Attrs["id"] != "1" || foo.Value != "val" {
+		t.Errorf("unexpected foo: %+v", foo)
+	}
+}
+
+// Deeply nested extension elements must fail with ErrMaxXMLDepth rather than
+// overflowing the stack (issue #417).
+func TestParseExtensionMaxDepth(t *testing.T) {
+	depth := MaxXMLDepth + 10
+	doc := `<rss><channel><item>` +
+		`<x:n xmlns:x="urn:example">` +
+		strings.Repeat(`<x:n>`, depth) +
+		strings.Repeat(`</x:n>`, depth) +
+		`</x:n></item></channel></rss>`
+	p := parserOn(t, doc, "n")
+	_, err := ParseExtension(ext.Extensions{}, p)
+	if !errors.Is(err, ErrMaxXMLDepth) {
+		t.Fatalf("err = %v, want ErrMaxXMLDepth", err)
 	}
 }
 
