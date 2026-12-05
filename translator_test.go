@@ -367,3 +367,61 @@ func TestAtomEntryAuthorInheritance(t *testing.T) {
 	feed.Items[2].Authors[0].Name = "Changed"
 	assert.Equal(t, "Feed Author", feed.Authors[0].Name)
 }
+
+// Per RFC 4287 §4.2.7.2, full IANA relation IRIs are equivalent to their short
+// names in both Atom feeds and embedded RSS atom:link elements (issue #395).
+func TestAtomLinkIANARelationIRIs(t *testing.T) {
+	t.Run("Atom feed", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom">
+			<title>Example</title>
+			<id>urn:uuid:1</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/"/>
+			<link rel="http://www.iana.org/assignments/relation/self" href="https://example.org/feed.xml"/>
+			<entry>
+				<title>Post</title>
+				<id>urn:uuid:2</id>
+				<updated>2026-01-01T00:00:00Z</updated>
+				<link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/post"/>
+				<link rel="http://www.iana.org/assignments/relation/enclosure" href="https://example.org/ep.mp3" type="audio/mpeg" length="1234"/>
+			</entry>
+		</feed>`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.org/", feed.Link)
+		assert.Equal(t, "https://example.org/feed.xml", feed.FeedLink)
+		assert.Equal(t, []string{"https://example.org/", "https://example.org/feed.xml"}, feed.Links)
+
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "https://example.org/post", feed.Items[0].Link)
+		assert.Equal(t, []string{"https://example.org/post"}, feed.Items[0].Links)
+		require.Len(t, feed.Items[0].Enclosures, 1)
+		assert.Equal(t, "https://example.org/ep.mp3", feed.Items[0].Enclosures[0].URL)
+		assert.Equal(t, "audio/mpeg", feed.Items[0].Enclosures[0].Type)
+		assert.Equal(t, "1234", feed.Items[0].Enclosures[0].Length)
+	})
+
+	t.Run("RSS embedded atom:link", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+			<channel>
+				<title>t</title>
+				<atom:link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/"/>
+				<atom:link rel="http://www.iana.org/assignments/relation/self" href="https://example.org/rss.xml"/>
+				<item>
+					<title>i</title>
+					<atom:link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/1"/>
+				</item>
+			</channel>
+		</rss>`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.org/", feed.Link)
+		assert.Equal(t, "https://example.org/rss.xml", feed.FeedLink)
+		assert.Equal(t, []string{"https://example.org/", "https://example.org/rss.xml"}, feed.Links)
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "https://example.org/1", feed.Items[0].Link)
+		assert.Equal(t, []string{"https://example.org/1"}, feed.Items[0].Links)
+	})
+}

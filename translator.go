@@ -170,7 +170,7 @@ func (t *DefaultRSSTranslator) translateFeedFeedLink(rss *rss.Feed) (link string
 	for _, ex := range atomExtensions {
 		if links, ok := ex["link"]; ok {
 			for _, l := range links {
-				if l.Attrs["rel"] == "self" {
+				if canonicalAtomRel(l.Attrs["rel"]) == "self" {
 					link = l.Attrs["href"]
 				}
 			}
@@ -191,7 +191,8 @@ func (t *DefaultRSSTranslator) translateFeedLinks(rss *rss.Feed) (links []string
 func (t *DefaultRSSTranslator) atomExtAlternateLink(exts ext.Extensions) string {
 	for _, ex := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, exts) {
 		for _, l := range ex["link"] {
-			if (l.Attrs["rel"] == "" || l.Attrs["rel"] == "alternate") && l.Attrs["href"] != "" {
+			rel := canonicalAtomRel(l.Attrs["rel"])
+			if (rel == "" || rel == "alternate") && l.Attrs["href"] != "" {
 				return l.Attrs["href"]
 			}
 		}
@@ -204,7 +205,7 @@ func (t *DefaultRSSTranslator) atomExtAlternateLink(exts ext.Extensions) string 
 func (t *DefaultRSSTranslator) atomExtLinks(exts ext.Extensions) (links []string) {
 	for _, ex := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, exts) {
 		for _, l := range ex["link"] {
-			rel := l.Attrs["rel"]
+			rel := canonicalAtomRel(l.Attrs["rel"])
 			if (rel == "" || rel == "alternate" || rel == "self") && l.Attrs["href"] != "" {
 				links = append(links, l.Attrs["href"])
 			}
@@ -599,7 +600,8 @@ func (t *DefaultAtomTranslator) Translate(feed interface{}) (*Feed, error) {
 		result.FeedLink = l.Href
 	}
 	for _, l := range atomFeed.Links {
-		if l.Rel == "" || l.Rel == "alternate" || l.Rel == "self" {
+		rel := canonicalAtomRel(l.Rel)
+		if rel == "" || rel == "alternate" || rel == "self" {
 			result.Links = append(result.Links, l.Href)
 		}
 	}
@@ -654,7 +656,8 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors
 		item.Link = l.Href
 	}
 	for _, l := range entry.Links {
-		if l.Rel == "" || l.Rel == "alternate" || l.Rel == "self" {
+		rel := canonicalAtomRel(l.Rel)
+		if rel == "" || rel == "alternate" || rel == "self" {
 			item.Links = append(item.Links, l.Href)
 		}
 	}
@@ -686,7 +689,7 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors
 	item.Categories = atomCategories(entry.Categories)
 
 	for _, l := range entry.Links {
-		if l.Rel == "enclosure" {
+		if canonicalAtomRel(l.Rel) == "enclosure" {
 			item.Enclosures = append(item.Enclosures, &Enclosure{
 				URL:    l.Href,
 				Length: l.Length,
@@ -698,10 +701,18 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors
 	return item
 }
 
+const ianaRelationPrefix = "http://www.iana.org/assignments/relation/"
+
+// canonicalAtomRel normalizes a full IANA relation IRI to its short name per
+// RFC 4287 §4.2.7.2, leaving other relation values unchanged.
+func canonicalAtomRel(rel string) string {
+	return strings.TrimPrefix(rel, ianaRelationPrefix)
+}
+
 // firstLinkWithRel returns the first link carrying the given rel, or nil.
 func firstLinkWithRel(rel string, links []*atom.Link) *atom.Link {
 	for _, link := range links {
-		if link.Rel == rel {
+		if canonicalAtomRel(link.Rel) == rel {
 			return link
 		}
 	}
