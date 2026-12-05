@@ -357,198 +357,8 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			t.Errorf("itunes item = (%+v, %v)", it, ok)
 		}
 	})
-}
 
-type trackingCloser struct {
-	io.Reader
-	closed bool
-}
-
-func (tc *trackingCloser) Close() error {
-	tc.closed = true
-	return nil
-}
-
-func TestParseResponseAndParseURL(t *testing.T) {
-	t.Run("ParseResponse does not close body, resolves charset and base URL, handles nil Request", func(t *testing.T) {
-		body := &trackingCloser{Reader: strings.NewReader("<rss version=\"2.0\"><channel><title>Caf\xe9</title><link>/home</link></channel></rss>")}
-		resp := &http.Response{
-			StatusCode: http.StatusOK,
-			Status:     "200 OK",
-			Header:     http.Header{"Content-Type": {"application/rss+xml; charset=ISO-8859-1"}},
-			Body:       body,
-			Request:    nil, // synthetic cached response
-		}
-		f, err := gofeed.ParseResponse(resp, gofeed.WithBaseURL("https://example.org/feed.xml"))
-		if err != nil {
-			t.Fatalf("ParseResponse error: %v", err)
-		}
-		if body.closed {
-			t.Error("ParseResponse must not close resp.Body")
-		}
-		if f.Title != "Café" || f.Link != "https://example.org/home" {
-			t.Errorf("title=%q link=%q", f.Title, f.Link)
-		}
-	})
-
-	t.Run("ParseResponse returns *HTTPError on non-2xx", func(t *testing.T) {
-		resp := &http.Response{
-			StatusCode: http.StatusNotFound,
-			Status:     "404 Not Found",
-			Body:       io.NopCloser(strings.NewReader("<html>404</html>")),
-		}
-		_, err := gofeed.ParseResponse(resp)
-		var httpErr *gofeed.HTTPError
-		if !errors.As(err, &httpErr) || httpErr.StatusCode != 404 {
-			t.Fatalf("err = %v, want *HTTPError(404)", err)
-		}
-	})
-
-	t.Run("ParseURL sends Accept and User-Agent, handles HTML error and context timeout", func(t *testing.T) {
-		var gotUA, gotAccept string
-		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-			gotUA = r.Header.Get("User-Agent")
-			gotAccept = r.Header.Get("Accept")
-			switch r.URL.Path {
-			case "/feed":
-				w.Header().Set("Content-Type", "application/rss+xml")
-				io.WriteString(w, `<rss version="2.0"><channel><title>OK</title><link>/post</link></channel></rss>`)
-			case "/html":
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				io.WriteString(w, `<!DOCTYPE html><html><body>Login</body></html>`)
-			case "/empty-html":
-				w.Header().Set("Content-Type", "text/html; charset=utf-8")
-				w.WriteHeader(http.StatusAccepted)
-			case "/slow":
-				time.Sleep(time.Second)
-			}
-		}))
-		defer srv.Close()
-
-		f, err := gofeed.ParseURL(context.Background(), srv.URL+"/feed")
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f.Title != "OK" || f.Link != srv.URL+"/post" {
-			t.Errorf("title=%q link=%q", f.Title, f.Link)
-		}
-		if gotUA != "Gofeed/2" || !strings.Contains(gotAccept, "application/rss+xml") {
-			t.Errorf("UA=%q Accept=%q", gotUA, gotAccept)
-		}
-
-		// Empty User-Agent option omits header.
-		pNoUA := gofeed.NewParser(gofeed.WithUserAgent(""))
-		if _, err := pNoUA.ParseURL(context.Background(), srv.URL+"/feed"); err != nil {
-			t.Fatal(err)
-		}
-		if gotUA != "" {
-			t.Errorf("expected empty UA, got %q", gotUA)
-		}
-
-		// HTML body & empty 202 text/html both match ErrHTMLDocument and ErrUnknownFormat.
-		for _, path := range []string{"/html", "/empty-html"} {
-			_, err := gofeed.ParseURL(context.Background(), srv.URL+path)
-			if !errors.Is(err, gofeed.ErrHTMLDocument) || !errors.Is(err, gofeed.ErrUnknownFormat) {
-				t.Errorf("%s: err = %v, want ErrHTMLDocument wrapping ErrUnknownFormat", path, err)
-			}
-		}
-
-		// Context deadline respected.
-		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
-		defer cancel()
-		if _, err := gofeed.ParseURL(ctx, srv.URL+"/slow"); !errors.Is(err, context.DeadlineExceeded) {
-			t.Errorf("slow err = %v, want DeadlineExceeded", err)
-		}
-	})
-}
-
-func TestParse_UTF16AndHTMLDetection(t *testing.T) {
-	// Large UTF-16LE feed (> 4 KB detection window).
-	var sb strings.Builder
-	sb.WriteString(`<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>Big UTF-16</title>`)
-	for i := 0; i < 250; i++ {
-		fmt.Fprintf(&sb, `<item><title>Item %d café</title><guid>g-%d</guid></item>`, i, i)
-	}
-	sb.WriteString(`</channel></rss>`)
-	raw, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes([]byte(sb.String()))
-	if err != nil {
-		t.Fatal(err)
-	}
-	f, err := gofeed.Parse(bytes.NewReader(raw))
-	if err != nil {
-		t.Fatalf("large UTF-16 parse failed: %v", err)
-	}
-	if len(f.Items) != 250 || f.Items[249].Title != "Item 249 café" {
-		t.Errorf("items len=%d last=%q", len(f.Items), f.Items[len(f.Items)-1].Title)
-	}
-
-	// UTF-16 HTML page reports ErrHTMLDocument.
-	htmlUTF16, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes(
-		[]byte(`<!DOCTYPE html><html><body>Blocked</body></html>`),
-	)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := gofeed.Parse(bytes.NewReader(htmlUTF16)); !errors.Is(err, gofeed.ErrHTMLDocument) {
-		t.Errorf("UTF-16 HTML err = %v, want ErrHTMLDocument", err)
-	}
-}
-
-// TestCorpusSmoke parses every valid RSS, Atom, and JSON Feed fixture in
-// testdata/ to guard against regressions across the full historical corpus.
-func TestCorpusSmoke(t *testing.T) {
-	patterns := []string{
-		"testdata/parser/rss/*.xml",
-		"testdata/parser/atom/*.xml",
-		"testdata/parser/json/*.json",
-		"testdata/translator/rss/*.xml",
-		"testdata/translator/atom/*.xml",
-		"testdata/translator/json/*.json",
-		"testdata/extensions/dublincore/*.xml",
-		"testdata/extensions/itunes/*.xml",
-		"testdata/extensions/media/*.xml",
-	}
-	p := gofeed.NewParser()
-	count := 0
-	for _, pat := range patterns {
-		files, err := filepath.Glob(pat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, path := range files {
-			count++
-			data := mustReadFile(t, path)
-			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
-				t.Errorf("Parse(%s): %v", path, err)
-			}
-		}
-	}
-	if count < 500 {
-		t.Fatalf("expected full corpus (>500 feeds), only parsed %d", count)
-	}
-}
-
-func TestAuditRegressionsAndEdgeCases(t *testing.T) {
-	t.Run("XHTML with XML prolog reports ErrHTMLDocument", func(t *testing.T) {
-		doc := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body>Hi</body></html>`
-		if _, err := gofeed.ParseString(doc); !errors.Is(err, gofeed.ErrHTMLDocument) {
-			t.Errorf("err = %v, want ErrHTMLDocument", err)
-		}
-	})
-
-	t.Run("ParseResponse respects WithContentType override over broken text/html header", func(t *testing.T) {
-		resp := &http.Response{
-			StatusCode: http.StatusOK,
-			Header:     http.Header{"Content-Type": {"text/html"}},
-			Body:       io.NopCloser(strings.NewReader("")),
-		}
-		_, err := gofeed.ParseResponse(resp, gofeed.WithContentType("application/rss+xml"))
-		if !errors.Is(err, gofeed.ErrUnknownFormat) || errors.Is(err, gofeed.ErrHTMLDocument) {
-			t.Errorf("err = %v, want plain ErrUnknownFormat (not ErrHTMLDocument)", err)
-		}
-	})
-
-	t.Run("JSON Feed honors WithContentImageScan and image attachments and filters empty tags", func(t *testing.T) {
+	t.Run("JSON Feed honors WithContentImageScan, image attachments, and filters empty tags", func(t *testing.T) {
 		in := `{
 			"version": "http://jsonfeed.org/version/1.1",
 			"title": "J",
@@ -603,38 +413,6 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 		}
 		if f.Items[1].Published.Month() != time.March {
 			t.Errorf("empty dc:date should fall through to atom:published, got %v", f.Items[1].Published)
-		}
-	})
-
-	t.Run("large malformed JSON returns *json.SyntaxError, >4KB comment and late-version JSON parse, >64KB comment fails", func(t *testing.T) {
-		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
-		_, err := gofeed.ParseString(badJSON)
-		var synErr *json.SyntaxError
-		if !errors.As(err, &synErr) {
-			t.Errorf("err = %v, want *json.SyntaxError", err)
-		}
-
-		// Non-feed JSON object still maps to ErrUnknownFormat.
-		if _, err := gofeed.ParseString(`{"name":"pkg","version":"1.0.0"}`); !errors.Is(err, gofeed.ErrUnknownFormat) {
-			t.Errorf("package.json err = %v, want ErrUnknownFormat", err)
-		}
-
-		// JSON Feed whose "version" and "items" appear after >4 KB of other keys parses cleanly.
-		lateJSON := `{"description":"` + strings.Repeat("a", 8192) + `","version":"https://jsonfeed.org/version/1.1","title":"Late","items":[{"id":"1"}]}`
-		if jf, err := gofeed.ParseString(lateJSON); err != nil || jf.Title != "Late" || len(jf.Items) != 1 {
-			t.Errorf("late JSON feed = (%+v, %v)", jf, err)
-		}
-
-		// XML feed with an 8 KB leading license comment parses cleanly.
-		commentedRSS := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel><title>Banner</title></channel></rss>"
-		if rf, err := gofeed.ParseString(commentedRSS); err != nil || rf.Title != "Banner" {
-			t.Errorf("8KB commented RSS = (%+v, %v)", rf, err)
-		}
-
-		// XML feed with root beyond 64 KB bounded sniff window fails cleanly.
-		farRoot := "<!-- " + strings.Repeat("x", 70*1024) + " --><rss version=\"2.0\"><channel/></rss>"
-		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
-			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
 		}
 	})
 
@@ -742,26 +520,232 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 			t.Errorf("JSON contentTypes = %q, %q", jf.Items[0].ContentType, jf.Items[1].ContentType)
 		}
 	})
+}
 
-	t.Run("ParseError wraps format parse failures and HTTPError preserves Header", func(t *testing.T) {
-		_, err := gofeed.ParseString(`<rss version="2.0"><channel><title>truncated`)
-		var pe *gofeed.ParseError
-		if !errors.As(err, &pe) || pe.Format != gofeed.FormatRSS || !strings.Contains(err.Error(), "parse rss") {
-			t.Fatalf("err = %v, want *ParseError{Format: rss}", err)
+type trackingCloser struct {
+	io.Reader
+	closed bool
+}
+
+func (tc *trackingCloser) Close() error {
+	tc.closed = true
+	return nil
+}
+
+func TestParseResponseAndParseURL(t *testing.T) {
+	t.Run("ParseResponse does not close body, resolves charset and base URL, handles nil Request", func(t *testing.T) {
+		body := &trackingCloser{Reader: strings.NewReader("<rss version=\"2.0\"><channel><title>Caf\xe9</title><link>/home</link></channel></rss>")}
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Status:     "200 OK",
+			Header:     http.Header{"Content-Type": {"application/rss+xml; charset=ISO-8859-1"}},
+			Body:       body,
+			Request:    nil, // synthetic cached response
 		}
+		f, err := gofeed.ParseResponse(resp, gofeed.WithBaseURL("https://example.org/feed.xml"))
+		if err != nil {
+			t.Fatalf("ParseResponse error: %v", err)
+		}
+		if body.closed {
+			t.Error("ParseResponse must not close resp.Body")
+		}
+		if f.Title != "Café" || f.Link != "https://example.org/home" {
+			t.Errorf("title=%q link=%q", f.Title, f.Link)
+		}
+	})
 
+	t.Run("ParseResponse returns *HTTPError with headers on non-2xx", func(t *testing.T) {
 		resp := &http.Response{
 			StatusCode: http.StatusTooManyRequests,
 			Status:     "429 Too Many Requests",
 			Header:     http.Header{"Retry-After": {"120"}},
-			Body:       io.NopCloser(strings.NewReader("")),
+			Body:       io.NopCloser(strings.NewReader("<html>429</html>")),
 		}
-		_, err = gofeed.ParseResponse(resp)
-		var he *gofeed.HTTPError
-		if !errors.As(err, &he) || he.Header.Get("Retry-After") != "120" {
-			t.Fatalf("err = %v, want *HTTPError with Retry-After=120", err)
+		_, err := gofeed.ParseResponse(resp)
+		var httpErr *gofeed.HTTPError
+		if !errors.As(err, &httpErr) || httpErr.StatusCode != 429 || httpErr.Header.Get("Retry-After") != "120" {
+			t.Fatalf("err = %v, want *HTTPError(429) with Retry-After=120", err)
 		}
 	})
+
+	t.Run("ParseResponse respects WithContentType override over text/html header", func(t *testing.T) {
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"text/html"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}
+		_, err := gofeed.ParseResponse(resp, gofeed.WithContentType("application/rss+xml"))
+		if !errors.Is(err, gofeed.ErrUnknownFormat) || errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("err = %v, want plain ErrUnknownFormat (not ErrHTMLDocument)", err)
+		}
+	})
+
+	t.Run("ParseURL sends Accept and User-Agent, handles HTML error and context timeout", func(t *testing.T) {
+		var gotUA, gotAccept string
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			gotUA = r.Header.Get("User-Agent")
+			gotAccept = r.Header.Get("Accept")
+			switch r.URL.Path {
+			case "/feed":
+				w.Header().Set("Content-Type", "application/rss+xml")
+				io.WriteString(w, `<rss version="2.0"><channel><title>OK</title><link>/post</link></channel></rss>`)
+			case "/html":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				io.WriteString(w, `<!DOCTYPE html><html><body>Login</body></html>`)
+			case "/empty-html":
+				w.Header().Set("Content-Type", "text/html; charset=utf-8")
+				w.WriteHeader(http.StatusAccepted)
+			case "/slow":
+				time.Sleep(time.Second)
+			}
+		}))
+		defer srv.Close()
+
+		f, err := gofeed.ParseURL(context.Background(), srv.URL+"/feed")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Title != "OK" || f.Link != srv.URL+"/post" {
+			t.Errorf("title=%q link=%q", f.Title, f.Link)
+		}
+		if gotUA != "Gofeed/2" || !strings.Contains(gotAccept, "application/rss+xml") {
+			t.Errorf("UA=%q Accept=%q", gotUA, gotAccept)
+		}
+
+		// Empty User-Agent option omits header.
+		pNoUA := gofeed.NewParser(gofeed.WithUserAgent(""))
+		if _, err := pNoUA.ParseURL(context.Background(), srv.URL+"/feed"); err != nil {
+			t.Fatal(err)
+		}
+		if gotUA != "" {
+			t.Errorf("expected empty UA, got %q", gotUA)
+		}
+
+		// HTML body & empty 202 text/html both match ErrHTMLDocument and ErrUnknownFormat.
+		for _, path := range []string{"/html", "/empty-html"} {
+			_, err := gofeed.ParseURL(context.Background(), srv.URL+path)
+			if !errors.Is(err, gofeed.ErrHTMLDocument) || !errors.Is(err, gofeed.ErrUnknownFormat) {
+				t.Errorf("%s: err = %v, want ErrHTMLDocument wrapping ErrUnknownFormat", path, err)
+			}
+		}
+
+		// Context deadline respected.
+		ctx, cancel := context.WithTimeout(context.Background(), 50*time.Millisecond)
+		defer cancel()
+		if _, err := gofeed.ParseURL(ctx, srv.URL+"/slow"); !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("slow err = %v, want DeadlineExceeded", err)
+		}
+	})
+}
+
+func TestParse_DetectionCharsetsAndErrors(t *testing.T) {
+	t.Run("UTF-16 feed and UTF-16/XHTML HTML detection", func(t *testing.T) {
+		// Large UTF-16LE feed (> 4 KB detection window).
+		var sb strings.Builder
+		sb.WriteString(`<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>Big UTF-16</title>`)
+		for i := 0; i < 250; i++ {
+			fmt.Fprintf(&sb, `<item><title>Item %d café</title><guid>g-%d</guid></item>`, i, i)
+		}
+		sb.WriteString(`</channel></rss>`)
+		raw, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes([]byte(sb.String()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		f, err := gofeed.Parse(bytes.NewReader(raw))
+		if err != nil {
+			t.Fatalf("large UTF-16 parse failed: %v", err)
+		}
+		if len(f.Items) != 250 || f.Items[249].Title != "Item 249 café" {
+			t.Errorf("items len=%d last=%q", len(f.Items), f.Items[len(f.Items)-1].Title)
+		}
+
+		htmlUTF16, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes(
+			[]byte(`<!DOCTYPE html><html><body>Blocked</body></html>`),
+		)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := gofeed.Parse(bytes.NewReader(htmlUTF16)); !errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("UTF-16 HTML err = %v, want ErrHTMLDocument", err)
+		}
+
+		xhtml := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body>Hi</body></html>`
+		if _, err := gofeed.ParseString(xhtml); !errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("XHTML err = %v, want ErrHTMLDocument", err)
+		}
+	})
+
+	t.Run("detection window bounds, non-feed JSON, and *ParseError wrapping", func(t *testing.T) {
+		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
+		_, err := gofeed.ParseString(badJSON)
+		var synErr *json.SyntaxError
+		if !errors.As(err, &synErr) {
+			t.Errorf("err = %v, want *json.SyntaxError", err)
+		}
+
+		if _, err := gofeed.ParseString(`{"name":"pkg","version":"1.0.0"}`); !errors.Is(err, gofeed.ErrUnknownFormat) {
+			t.Errorf("package.json err = %v, want ErrUnknownFormat", err)
+		}
+
+		// JSON Feed whose "version" and "items" appear after >4 KB of other keys parses cleanly.
+		lateJSON := `{"description":"` + strings.Repeat("a", 8192) + `","version":"https://jsonfeed.org/version/1.1","title":"Late","items":[{"id":"1"}]}`
+		if jf, err := gofeed.ParseString(lateJSON); err != nil || jf.Title != "Late" || len(jf.Items) != 1 {
+			t.Errorf("late JSON feed = (%+v, %v)", jf, err)
+		}
+
+		// XML feed with an 8 KB leading license comment parses cleanly.
+		commentedRSS := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel><title>Banner</title></channel></rss>"
+		if rf, err := gofeed.ParseString(commentedRSS); err != nil || rf.Title != "Banner" {
+			t.Errorf("8KB commented RSS = (%+v, %v)", rf, err)
+		}
+
+		// XML feed with root beyond 64 KB bounded sniff window fails cleanly.
+		farRoot := "<!-- " + strings.Repeat("x", 70*1024) + " --><rss version=\"2.0\"><channel/></rss>"
+		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
+			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
+		}
+
+		// Truncated RSS returns *ParseError identifying FormatRSS.
+		_, err = gofeed.ParseString(`<rss version="2.0"><channel><title>truncated`)
+		var pe *gofeed.ParseError
+		if !errors.As(err, &pe) || pe.Format != gofeed.FormatRSS || !strings.Contains(err.Error(), "parse rss") {
+			t.Fatalf("err = %v, want *ParseError{Format: rss}", err)
+		}
+	})
+}
+
+// TestCorpusSmoke parses every valid RSS, Atom, and JSON Feed fixture in
+// testdata/ to guard against regressions across the full historical corpus.
+func TestCorpusSmoke(t *testing.T) {
+	patterns := []string{
+		"testdata/parser/rss/*.xml",
+		"testdata/parser/atom/*.xml",
+		"testdata/parser/json/*.json",
+		"testdata/translator/rss/*.xml",
+		"testdata/translator/atom/*.xml",
+		"testdata/translator/json/*.json",
+		"testdata/extensions/dublincore/*.xml",
+		"testdata/extensions/itunes/*.xml",
+		"testdata/extensions/media/*.xml",
+	}
+	p := gofeed.NewParser()
+	count := 0
+	for _, pat := range patterns {
+		files, err := filepath.Glob(pat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range files {
+			count++
+			data := mustReadFile(t, path)
+			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
+				t.Errorf("Parse(%s): %v", path, err)
+			}
+		}
+	}
+	if count < 500 {
+		t.Fatalf("expected full corpus (>500 feeds), only parsed %d", count)
+	}
 }
 
 // --- Curated Real-World Sample Feeds ---
