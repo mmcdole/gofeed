@@ -21,9 +21,10 @@ import (
 )
 
 const (
-	detectionPeekSize   = 4096
-	defaultUserAgent    = "Gofeed/2.0"
-	defaultAcceptHeader = "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8"
+	detectionPeekSize    = 4096
+	maxDetectionPeekSize = 64 << 10
+	defaultUserAgent     = "Gofeed/2.0"
+	defaultAcceptHeader  = "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8"
 )
 
 // Option configures a Parser constructed via NewParser.
@@ -300,14 +301,38 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		return nil, peekErr
 	}
 
-	var (
-		feed   *Feed
-		err    error
+	var src io.Reader = br
+	var format Format
+	if startsWithJSONObject(prefix) {
+		format = FormatJSON
+	} else {
 		format = detectFormat(prefix, cfg.contentType)
+		// If the initial 4 KB window filled without finding an XML root tag
+		// (for example due to a large license comment or DOCTYPE banner),
+		// extend sniffing up to maxDetectionPeekSize without allocating on
+		// the common path.
+		if format == FormatUnknown && len(prefix) == detectionPeekSize && !looksLikeHTML(prefix, cfg.contentType) {
+			head := make([]byte, maxDetectionPeekSize)
+			n, rerr := io.ReadFull(br, head)
+			if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
+				if lr != nil && lr.Err() == ErrDocumentTooLarge {
+					return nil, ErrDocumentTooLarge
+				}
+				return nil, rerr
+			}
+			prefix = head[:n]
+			src = io.MultiReader(bytes.NewReader(prefix), br)
+			format = detectFormat(prefix, cfg.contentType)
+		}
+	}
+
+	var (
+		feed *Feed
+		err  error
 	)
 	switch format {
 	case FormatRSS:
-		rf, perr := p.rssParser().Parse(br,
+		rf, perr := p.rssParser().Parse(src,
 			rss.WithBaseURL(cfg.baseURL),
 			rss.WithContentType(cfg.contentType),
 		)
@@ -320,7 +345,7 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 			}
 		}
 	case FormatAtom:
-		af, perr := p.atomParser().Parse(br,
+		af, perr := p.atomParser().Parse(src,
 			atom.WithBaseURL(cfg.baseURL),
 			atom.WithContentType(cfg.contentType),
 		)
@@ -333,8 +358,11 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 			}
 		}
 	case FormatJSON:
-		jf, perr := p.jsonParser().Parse(br, jsonfeed.WithBaseURL(cfg.baseURL))
+		jf, perr := p.jsonParser().Parse(src, jsonfeed.WithBaseURL(cfg.baseURL))
 		if perr != nil {
+			if errors.Is(perr, jsonfeed.ErrNotJSONFeed) {
+				return nil, ErrUnknownFormat
+			}
 			err = perr
 		} else {
 			feed = p.translateJSONFeed(jf)
@@ -478,6 +506,12 @@ func detectFormat(data []byte, contentType string) Format {
 			return FormatUnknown
 		}
 	}
+}
+
+func startsWithJSONObject(data []byte) bool {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	data = bytes.TrimLeft(data, " \r\n\t")
+	return len(data) > 0 && data[0] == '{'
 }
 
 // looksLikeJSONFeed reports whether data begins with a JSON object carrying a

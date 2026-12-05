@@ -6,17 +6,13 @@
   "links": [
     {
       "href": "https://changelog.com/gotime",
-      "rel": "alternate"
+      "rel": "alternate",
+      "type": "text/html"
     },
     {
       "href": "https://changelog.com/gotime/feed",
       "rel": "self",
       "type": "application/rss+xml"
-    },
-    {
-      "href": "https://changelog.com/gotime",
-      "rel": "alternate",
-      "type": "text/html"
     }
   ],
   "authors": [

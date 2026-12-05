@@ -583,7 +583,7 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 		}
 	})
 
-	t.Run("large malformed JSON returns *json.SyntaxError, root beyond 4KB returns ErrUnknownFormat", func(t *testing.T) {
+	t.Run("large malformed JSON returns *json.SyntaxError, >4KB comment and late-version JSON parse, >64KB comment fails", func(t *testing.T) {
 		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
 		_, err := gofeed.ParseString(badJSON)
 		var synErr *json.SyntaxError
@@ -591,9 +591,50 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 			t.Errorf("err = %v, want *json.SyntaxError", err)
 		}
 
-		farRoot := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel/></rss>"
+		// Non-feed JSON object still maps to ErrUnknownFormat.
+		if _, err := gofeed.ParseString(`{"name":"pkg","version":"1.0.0"}`); !errors.Is(err, gofeed.ErrUnknownFormat) {
+			t.Errorf("package.json err = %v, want ErrUnknownFormat", err)
+		}
+
+		// JSON Feed whose "version" and "items" appear after >4 KB of other keys parses cleanly.
+		lateJSON := `{"description":"` + strings.Repeat("a", 8192) + `","version":"https://jsonfeed.org/version/1.1","title":"Late","items":[{"id":"1"}]}`
+		if jf, err := gofeed.ParseString(lateJSON); err != nil || jf.Title != "Late" || len(jf.Items) != 1 {
+			t.Errorf("late JSON feed = (%+v, %v)", jf, err)
+		}
+
+		// XML feed with an 8 KB leading license comment parses cleanly.
+		commentedRSS := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel><title>Banner</title></channel></rss>"
+		if rf, err := gofeed.ParseString(commentedRSS); err != nil || rf.Title != "Banner" {
+			t.Errorf("8KB commented RSS = (%+v, %v)", rf, err)
+		}
+
+		// XML feed with root beyond 64 KB bounded sniff window fails cleanly.
+		farRoot := "<!-- " + strings.Repeat("x", 70*1024) + " --><rss version=\"2.0\"><channel/></rss>"
 		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
 			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
+		}
+	})
+
+	t.Run("RSS link deduplication merges richer atom:link metadata without collapsing distinct types", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+			<title>T</title>
+			<link>https://example.org/</link>
+			<atom:link rel="alternate" type="text/html" title="Web" href="https://example.org/"/>
+			<atom:link rel="alternate" type="application/pdf" href="https://example.org/"/>
+			<atom:link rel="self" type="application/rss+xml" href="https://example.org/feed.xml"/>
+		</channel></rss>`
+		f, err := gofeed.ParseString(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(f.Links) != 3 {
+			t.Fatalf("len(Links) = %d, want 3: %+v", len(f.Links), f.Links)
+		}
+		if f.Links[0].Type != "text/html" || f.Links[0].Title != "Web" {
+			t.Errorf("first link should merge atom:link metadata: %+v", f.Links[0])
+		}
+		if f.Links[1].Type != "application/pdf" || f.Links[2].Rel != "self" {
+			t.Errorf("distinct type & self link = %+v", f.Links[1:])
 		}
 	})
 

@@ -179,7 +179,26 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 			Title:    el.AttrValue("title"),
 			Hreflang: el.AttrValue("hreflang"),
 		}
-		links = append(links, l)
+		merged := false
+		for i := range links {
+			if links[i].Href == l.Href && links[i].Rel == l.Rel &&
+				(links[i].Type == "" || l.Type == "" || links[i].Type == l.Type) {
+				if links[i].Type == "" {
+					links[i].Type = l.Type
+				}
+				if links[i].Title == "" {
+					links[i].Title = l.Title
+				}
+				if links[i].Hreflang == "" {
+					links[i].Hreflang = l.Hreflang
+				}
+				merged = true
+				break
+			}
+		}
+		if !merged {
+			links = append(links, l)
+		}
 		switch rel {
 		case "", "alternate":
 			if link == "" {
