@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2"
 	"github.com/mmcdole/gofeed/v2/atom"
@@ -53,21 +54,16 @@ func run(args []string, out io.Writer) error {
 	var feed any
 	var err error
 	if strings.HasPrefix(target, "http://") || strings.HasPrefix(target, "https://") {
-		if strings.ToLower(feedType) == "universal" || feedType == "" {
-			feed, err = gofeed.ParseURL(context.Background(), target)
-		} else {
-			var body string
-			body, err = fetchURL(target)
-			if err == nil {
-				feed, err = parseByType(feedType, body)
-			}
-		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		feed, err = parseURL(ctx, feedType, target)
 	} else {
-		var data []byte
-		data, err = os.ReadFile(target)
-		if err == nil {
-			feed, err = parseByType(feedType, string(data))
+		f, ferr := os.Open(target)
+		if ferr != nil {
+			return ferr
 		}
+		defer f.Close()
+		feed, err = parseReader(feedType, f, "", "")
 	}
 	if err != nil {
 		return err
@@ -78,28 +74,39 @@ func run(args []string, out io.Writer) error {
 	return enc.Encode(feed)
 }
 
-func parseByType(feedType, content string) (any, error) {
-	switch strings.ToLower(feedType) {
-	case "rss", "r":
-		return rss.NewParser().Parse(strings.NewReader(content))
-	case "atom", "a":
-		return atom.NewParser().Parse(strings.NewReader(content))
-	case "json", "j":
-		return jsonfeed.NewParser().Parse(strings.NewReader(content))
-	default:
-		return gofeed.ParseString(content)
+func parseURL(ctx context.Context, feedType, rawURL string) (any, error) {
+	if t := strings.ToLower(feedType); t == "" || t == "universal" {
+		return gofeed.ParseURL(ctx, rawURL)
 	}
-}
-
-func fetchURL(rawURL string) (string, error) {
-	resp, err := http.Get(rawURL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
-		return "", err
+		return nil, err
+	}
+	req.Header.Set("User-Agent", "Gofeed/2.0")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return nil, err
 	}
 	defer resp.Body.Close()
-	data, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return "", err
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, &gofeed.HTTPError{StatusCode: resp.StatusCode, Status: resp.Status, URL: rawURL}
 	}
-	return string(data), nil
+	baseURL := rawURL
+	if resp.Request != nil && resp.Request.URL != nil {
+		baseURL = resp.Request.URL.String()
+	}
+	return parseReader(feedType, resp.Body, baseURL, resp.Header.Get("Content-Type"))
+}
+
+func parseReader(feedType string, r io.Reader, baseURL, contentType string) (any, error) {
+	switch strings.ToLower(feedType) {
+	case "rss", "r":
+		return rss.NewParser().Parse(r, rss.WithBaseURL(baseURL), rss.WithContentType(contentType))
+	case "atom", "a":
+		return atom.NewParser().Parse(r, atom.WithBaseURL(baseURL), atom.WithContentType(contentType))
+	case "json", "j":
+		return jsonfeed.NewParser().Parse(r, jsonfeed.WithBaseURL(baseURL))
+	default:
+		return gofeed.Parse(r, gofeed.WithBaseURL(baseURL), gofeed.WithContentType(contentType))
+	}
 }

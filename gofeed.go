@@ -68,26 +68,29 @@ func ParseDate(s string) (time.Time, error) {
 
 // Feed is the universal representation of an RSS, Atom, or JSON Feed.
 type Feed struct {
-	ID           string         `json:"id,omitzero"`
-	Title        string         `json:"title,omitzero"`
-	Description  string         `json:"description,omitzero"`
-	Link         string         `json:"link,omitzero"`
-	FeedLink     string         `json:"feedLink,omitzero"`
-	Links        []Link         `json:"links,omitzero"`
-	Updated      time.Time      `json:"updated,omitzero"`
-	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
-	Published    time.Time      `json:"published,omitzero"`
-	PublishedRaw string         `json:"publishedRaw,omitzero"`
-	Authors      []Person       `json:"authors,omitzero"`
-	Language     string         `json:"language,omitzero"`
-	Image        Image          `json:"image,omitzero"`
-	Copyright    string         `json:"copyright,omitzero"`
-	Generator    string         `json:"generator,omitzero"`
-	Categories   []Category     `json:"categories,omitzero"`
-	Extensions   ext.Extensions `json:"extensions,omitzero"`
-	Items        []Item         `json:"items"`
-	Format       Format         `json:"format"`
-	Version      string         `json:"version,omitzero"`
+	ID           string     `json:"id,omitzero"`
+	Title        string     `json:"title,omitzero"`
+	Description  string     `json:"description,omitzero"`
+	Link         string     `json:"link,omitzero"`
+	FeedLink     string     `json:"feedLink,omitzero"`
+	Links        []Link     `json:"links,omitzero"`
+	Updated      time.Time  `json:"updated,omitzero"`
+	UpdatedRaw   string     `json:"updatedRaw,omitzero"`
+	Published    time.Time  `json:"published,omitzero"`
+	PublishedRaw string     `json:"publishedRaw,omitzero"`
+	Authors      []Person   `json:"authors,omitzero"`
+	Language     string     `json:"language,omitzero"`
+	Image        Image      `json:"image,omitzero"`
+	Copyright    string     `json:"copyright,omitzero"`
+	Generator    string     `json:"generator,omitzero"`
+	Categories   []Category `json:"categories,omitzero"`
+	// Extensions holds non-schema XML elements (namespaced and plain) in
+	// document order. Always nil for JSON Feeds; access JSON Feed "_"
+	// extensions via WithKeepSource(true) and Feed.JSONFeed().
+	Extensions ext.Extensions `json:"extensions,omitzero"`
+	Items      []Item         `json:"items"`
+	Format     Format         `json:"format"`
+	Version    string         `json:"version,omitzero"`
 
 	source any
 }
@@ -124,21 +127,24 @@ func (f *Feed) JSONFeed() (*jsonfeed.Feed, bool) {
 
 // Item is a single entry in a Feed.
 type Item struct {
-	ID           string         `json:"id,omitzero"`
-	Title        string         `json:"title,omitzero"`
-	Description  string         `json:"description,omitzero"`
-	Content      string         `json:"content,omitzero"`
-	Link         string         `json:"link,omitzero"`
-	Links        []Link         `json:"links,omitzero"`
-	Updated      time.Time      `json:"updated,omitzero"`
-	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
-	Published    time.Time      `json:"published,omitzero"`
-	PublishedRaw string         `json:"publishedRaw,omitzero"`
-	Authors      []Person       `json:"authors,omitzero"`
-	Image        Image          `json:"image,omitzero"`
-	Categories   []Category     `json:"categories,omitzero"`
-	Enclosures   []Enclosure    `json:"enclosures,omitzero"`
-	Extensions   ext.Extensions `json:"extensions,omitzero"`
+	ID           string      `json:"id,omitzero"`
+	Title        string      `json:"title,omitzero"`
+	Description  string      `json:"description,omitzero"`
+	Content      string      `json:"content,omitzero"`
+	Link         string      `json:"link,omitzero"`
+	Links        []Link      `json:"links,omitzero"`
+	Updated      time.Time   `json:"updated,omitzero"`
+	UpdatedRaw   string      `json:"updatedRaw,omitzero"`
+	Published    time.Time   `json:"published,omitzero"`
+	PublishedRaw string      `json:"publishedRaw,omitzero"`
+	Authors      []Person    `json:"authors,omitzero"`
+	Image        Image       `json:"image,omitzero"`
+	Categories   []Category  `json:"categories,omitzero"`
+	Enclosures   []Enclosure `json:"enclosures,omitzero"`
+	// Extensions holds non-schema XML elements (namespaced and plain) in
+	// document order. Always nil for JSON Feeds; access JSON Feed "_"
+	// extensions via WithKeepSource(true) and Feed.JSONFeed().
+	Extensions ext.Extensions `json:"extensions,omitzero"`
 }
 
 // Person represents an author or contributor on a Feed or Item.

@@ -3,6 +3,7 @@
 package itunes
 
 import (
+	"math"
 	"strconv"
 	"strings"
 	"time"
@@ -67,7 +68,7 @@ func DecodeFeed(exts ext.Extensions) (Feed, bool) {
 			continue
 		}
 		found = true
-		switch el.Name {
+		switch strings.ToLower(el.Name) {
 		case "author":
 			if f.Author == "" {
 				f.Author = el.Value
@@ -127,7 +128,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 			continue
 		}
 		found = true
-		switch el.Name {
+		switch strings.ToLower(el.Name) {
 		case "title":
 			if it.Title == "" {
 				it.Title = el.Value
@@ -163,7 +164,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 			if it.Image == "" {
 				it.Image = el.AttrValue("href")
 			}
-		case "isClosedCaptioned":
+		case "isclosedcaptioned":
 			if !it.IsClosedCaptioned {
 				it.IsClosedCaptioned = parseYesNo(el.Value)
 			}
@@ -179,7 +180,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 			if it.Order == 0 {
 				it.Order, _ = strconv.Atoi(strings.TrimSpace(el.Value))
 			}
-		case "episodeType":
+		case "episodetype":
 			if it.EpisodeType == "" {
 				it.EpisodeType = el.Value
 			}
@@ -191,7 +192,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 func decodeOwner(el ext.Element) Owner {
 	var o Owner
 	for _, c := range el.Children {
-		switch c.Name {
+		switch strings.ToLower(c.Name) {
 		case "name":
 			if o.Name == "" {
 				o.Name = c.Value
@@ -208,7 +209,7 @@ func decodeOwner(el ext.Element) Owner {
 func decodeCategory(el ext.Element) Category {
 	c := Category{Text: el.AttrValue("text")}
 	for _, sub := range el.Children {
-		if sub.Name == "category" {
+		if strings.EqualFold(sub.Name, "category") {
 			c.Subcategories = append(c.Subcategories, decodeCategory(sub))
 		}
 	}
@@ -245,37 +246,45 @@ func parseExplicit(s string) *bool {
 	return nil
 }
 
+const maxDurationSeconds = float64(math.MaxInt64 / int64(time.Second))
+
 // parseDuration parses Apple Podcasts durations in "SS", "MM:SS", or "HH:MM:SS"
-// form, returning 0 if malformed.
+// form (with optional fractional seconds), returning 0 if malformed or out of
+// time.Duration range.
 func parseDuration(s string) time.Duration {
 	s = strings.TrimSpace(s)
 	if s == "" {
 		return 0
 	}
 	parts := strings.Split(s, ":")
+	var totalSec float64
 	switch len(parts) {
 	case 1:
-		sec, err := strconv.ParseInt(parts[0], 10, 64)
-		if err != nil || sec < 0 {
+		sec, err := strconv.ParseFloat(parts[0], 64)
+		if err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 {
 			return 0
 		}
-		return time.Duration(sec) * time.Second
+		totalSec = sec
 	case 2:
 		min, err1 := strconv.ParseInt(parts[0], 10, 64)
-		sec, err2 := strconv.ParseInt(parts[1], 10, 64)
-		if err1 != nil || err2 != nil || min < 0 || sec < 0 {
+		sec, err2 := strconv.ParseFloat(parts[1], 64)
+		if err1 != nil || err2 != nil || min < 0 || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 {
 			return 0
 		}
-		return time.Duration(min)*time.Minute + time.Duration(sec)*time.Second
+		totalSec = float64(min)*60 + sec
 	case 3:
 		hr, err1 := strconv.ParseInt(parts[0], 10, 64)
 		min, err2 := strconv.ParseInt(parts[1], 10, 64)
-		sec, err3 := strconv.ParseInt(parts[2], 10, 64)
-		if err1 != nil || err2 != nil || err3 != nil || hr < 0 || min < 0 || sec < 0 {
+		sec, err3 := strconv.ParseFloat(parts[2], 64)
+		if err1 != nil || err2 != nil || err3 != nil || hr < 0 || min < 0 || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 {
 			return 0
 		}
-		return time.Duration(hr)*time.Hour + time.Duration(min)*time.Minute + time.Duration(sec)*time.Second
+		totalSec = float64(hr)*3600 + float64(min)*60 + sec
 	default:
 		return 0
 	}
+	if totalSec >= maxDurationSeconds {
+		return 0
+	}
+	return time.Duration(math.Round(totalSec * float64(time.Second)))
 }

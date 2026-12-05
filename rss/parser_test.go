@@ -46,8 +46,8 @@ func TestParser_RSS20AndExtensions(t *testing.T) {
 		</channel>
 	</rss>`
 
-	p := rss.NewParser(rss.WithBaseURL("https://example.org/feed.xml"))
-	f, err := p.Parse(strings.NewReader(in))
+	p := rss.NewParser()
+	f, err := p.Parse(strings.NewReader(in), rss.WithBaseURL("https://example.org/feed.xml"))
 	if err != nil {
 		t.Fatalf("Parse error: %v", err)
 	}

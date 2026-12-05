@@ -15,6 +15,7 @@ import (
 const (
 	// Common feed XML namespaces.
 	Atom10Namespace   = "http://www.w3.org/2005/Atom"
+	Atom10AltNS       = "http://www.w3.org/2005/Atom/"
 	Atom03Namespace   = "http://purl.org/atom/ns#"
 	RDFNamespace      = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 	RSS10Namespace    = "http://purl.org/rss/1.0/"
@@ -25,7 +26,7 @@ const (
 )
 
 // extURIAttrs lists attribute local names on extension elements that hold URI
-// references and should resolve against the active BaseURL.
+// references and should resolve against the active BaseURL when non-empty.
 var extURIAttrs = map[string]bool{
 	"href": true,
 	"src":  true,
@@ -101,11 +102,19 @@ func (c *Cursor) pushScope() {
 		switch a.Name.Local {
 		case "base":
 			raw := strings.Trim(a.Value, xmlWhitespace)
-			if rel, err := url.Parse(raw); err == nil {
-				parent := curXMLBase
-				if parent == nil {
-					parent = c.docBase
+			parent := curXMLBase
+			if parent == nil {
+				parent = c.docBase
+			}
+			if raw == "" {
+				// Empty xml:base="" refers to the parent base (if any); with no
+				// parent base, leave curXMLBase nil to avoid needless HTML rewrites.
+				if parent != nil {
+					curXMLBase = parent
 				}
+				continue
+			}
+			if rel, err := url.Parse(raw); err == nil {
 				if parent != nil {
 					curXMLBase = parent.ResolveReference(rel)
 				} else {
@@ -168,11 +177,6 @@ func (c *Cursor) SpaceAndPrefix() (space, prefix string) {
 	}
 	if pfx, ok := c.p.PrefixForURI(raw); ok {
 		return raw, pfx
-	}
-	for pfx, uri := range c.p.Namespaces() {
-		if strings.TrimSpace(uri) == raw {
-			return raw, pfx
-		}
 	}
 	return "", raw
 }
@@ -254,7 +258,19 @@ func (c *Cursor) AttrNS(space, name string) (string, bool) {
 	return "", false
 }
 
-// AttrURI returns the named URI attribute trimmed and resolved against BaseURL.
+// AttrURL returns the named URL attribute trimmed and resolved against BaseURL
+// only when non-empty (keeping empty attributes empty).
+func (c *Cursor) AttrURL(name string) string {
+	v, ok := c.Attr(name)
+	if !ok {
+		return ""
+	}
+	return ResolveURL(c.BaseURL(), v)
+}
+
+// AttrURI returns the named URI reference attribute trimmed and resolved
+// against BaseURL, including resolving an empty reference "" to BaseURL per
+// RFC 3986 §4.4 (used for Atom <link href=""/>).
 func (c *Cursor) AttrURI(name string) string {
 	v, ok := c.Attr(name)
 	if !ok {
@@ -312,8 +328,7 @@ func (c *Cursor) Skip() error {
 }
 
 // ReadText consumes the current element and returns its concatenated, trimmed
-// character data using encoding/xml's native token stream (handling comments,
-// PIs, CDATA, and entities without innerxml re-parsing).
+// character data using encoding/xml's native token stream.
 func (c *Cursor) ReadText() (string, error) {
 	var buf strings.Builder
 	targetDepth := c.depth - 1
@@ -356,43 +371,128 @@ func (c *Cursor) ReadTextIRI() (string, error) {
 
 // ReadMarkup consumes the current element and returns its text/markup content.
 //
-// When the element contains only character data (escaped HTML or CDATA, the
-// 99.9% case), it returns the decoded character data directly with no string
-// re-parsing. When broken feeds embed raw unescaped HTML/XML tags directly as
-// child elements (e.g. <description><p>Hello <b>world</b></p></description>),
-// those child tags are cleanly serialized into HTML.
+// Fast path: when the element contains only character data (escaped HTML or
+// CDATA, the 99.9% case), text is accumulated directly into a strings.Builder
+// with zero intermediate node allocations. When broken feeds embed raw
+// unescaped HTML tags directly as child elements, those tags are serialized
+// cleanly into HTML.
 func (c *Cursor) ReadMarkup() (string, error) {
-	nodes, hasElem, err := c.readMarkupNodes(nil)
-	if err != nil {
-		return "", err
-	}
-	var buf strings.Builder
-	if !hasElem {
-		for _, n := range nodes {
-			buf.WriteString(n.text)
+	var textBuf strings.Builder
+	for {
+		ev, err := c.Next()
+		if err != nil {
+			return "", err
 		}
-		return strings.TrimSpace(buf.String()), nil
+		switch ev {
+		case xpp.EndTag:
+			return strings.TrimSpace(textBuf.String()), nil
+		case xpp.EndDocument:
+			return "", io.ErrUnexpectedEOF
+		case xpp.Text:
+			textBuf.WriteString(c.Text())
+		case xpp.StartTag:
+			// Slow path: child element encountered; serialize as HTML markup.
+			var out strings.Builder
+			if textBuf.Len() > 0 {
+				writeEscapedHTMLText(&out, textBuf.String())
+			}
+			first, err := c.readMarkupElement(nil)
+			if err != nil {
+				return "", err
+			}
+			renderMarkupNode(&out, first)
+			rest, err := c.readMarkupNodes(nil)
+			if err != nil {
+				return "", err
+			}
+			for _, n := range rest {
+				renderMarkupNode(&out, n)
+			}
+			return strings.TrimSpace(out.String()), nil
+		}
 	}
-	for _, n := range nodes {
-		renderMarkupNode(&buf, n)
+}
+
+// ReadXMLMarkup consumes the current element and serializes its child content
+// as well-formed XML (preserving xmlns declarations, element/attribute
+// prefixes, xml:base, character-data escaping, and self-closing empty tags)
+// per RFC 4287 §4.1.3.3 rule 4.
+func (c *Cursor) ReadXMLMarkup() (string, error) {
+	var buf strings.Builder
+	if err := c.writeXMLChildren(&buf); err != nil {
+		return "", err
 	}
 	return strings.TrimSpace(buf.String()), nil
 }
 
-// ReadXMLMarkup consumes the current element and serializes its child XML
-// markup, always escaping special characters in character-data nodes so XML
-// media types (RFC 4287 §4.1.3.3 rule 4) keep entities intact even when no
-// child elements are present.
-func (c *Cursor) ReadXMLMarkup() (string, error) {
-	nodes, _, err := c.readMarkupNodes(nil)
-	if err != nil {
-		return "", err
+func (c *Cursor) writeXMLChildren(buf *strings.Builder) error {
+	for {
+		ev, err := c.Next()
+		if err != nil {
+			return err
+		}
+		switch ev {
+		case xpp.EndTag:
+			return nil
+		case xpp.EndDocument:
+			return io.ErrUnexpectedEOF
+		case xpp.Text:
+			writeEscapedHTMLText(buf, c.Text())
+		case xpp.StartTag:
+			if err := c.writeXMLElement(buf); err != nil {
+				return err
+			}
+		}
 	}
-	var buf strings.Builder
-	for _, n := range nodes {
-		renderMarkupNode(&buf, n)
+}
+
+func (c *Cursor) writeXMLElement(buf *strings.Builder) error {
+	_, pfx := c.SpaceAndPrefix()
+	qname := c.Name()
+	if pfx != "" {
+		qname = pfx + ":" + qname
 	}
-	return strings.TrimSpace(buf.String()), nil
+	buf.WriteByte('<')
+	buf.WriteString(qname)
+	for _, a := range c.p.Attrs() {
+		buf.WriteByte(' ')
+		buf.WriteString(c.formatXMLAttrName(a.Name))
+		buf.WriteString(`="`)
+		writeEscapedHTMLAttr(buf, a.Value)
+		buf.WriteByte('"')
+	}
+
+	var inner strings.Builder
+	if err := c.writeXMLChildren(&inner); err != nil {
+		return err
+	}
+	if inner.Len() == 0 {
+		buf.WriteString("/>")
+		return nil
+	}
+	buf.WriteByte('>')
+	buf.WriteString(inner.String())
+	buf.WriteString("</")
+	buf.WriteString(qname)
+	buf.WriteByte('>')
+	return nil
+}
+
+func (c *Cursor) formatXMLAttrName(name xml.Name) string {
+	space := strings.TrimSpace(name.Space)
+	if space == "" {
+		return name.Local
+	}
+	if space == "xmlns" {
+		return "xmlns:" + name.Local
+	}
+	if space == XMLNamespace || space == "xml" {
+		return "xml:" + name.Local
+	}
+	if pfx, ok := c.p.PrefixForURI(space); ok && pfx != "" {
+		return pfx + ":" + name.Local
+	}
+	return name.Local
 }
 
 // ReadXHTML consumes an Atom XHTML element per RFC 4287 §3.1.1.3: walks child
@@ -401,7 +501,7 @@ func (c *Cursor) ReadXMLMarkup() (string, error) {
 // preserves CDATA/entity escaping, and renders empty non-void elements as
 // explicit open+close tags.
 func (c *Cursor) ReadXHTML() (string, error) {
-	nodes, _, err := c.readMarkupNodes(c.XMLBase)
+	nodes, err := c.readMarkupNodes(c.XMLBase)
 	if err != nil {
 		return "", err
 	}
@@ -442,48 +542,54 @@ type markupNode struct {
 	children []*markupNode
 }
 
-func (c *Cursor) readMarkupNodes(baseFn func() *url.URL) ([]*markupNode, bool, error) {
+func (c *Cursor) readMarkupElement(baseFn func() *url.URL) (*markupNode, error) {
+	var base *url.URL
+	if baseFn != nil {
+		base = baseFn()
+	}
+	elem := &markupNode{
+		name:  c.Name(),
+		space: c.RawSpace(),
+	}
+	for _, a := range c.p.Attrs() {
+		if isXMLNSAttr(a) {
+			continue
+		}
+		if (a.Name.Space == XMLNamespace || a.Name.Space == "xml") && a.Name.Local == "base" {
+			continue
+		}
+		if base != nil && a.Name.Space == "" {
+			a.Value = ResolveHTMLAttr(base, a.Name.Local, a.Value)
+		}
+		elem.attrs = append(elem.attrs, a)
+	}
+	children, err := c.readMarkupNodes(baseFn)
+	if err != nil {
+		return nil, err
+	}
+	elem.children = children
+	return elem, nil
+}
+
+func (c *Cursor) readMarkupNodes(baseFn func() *url.URL) ([]*markupNode, error) {
 	var nodes []*markupNode
-	hasElem := false
 	for {
 		ev, err := c.Next()
 		if err != nil {
-			return nil, false, err
+			return nil, err
 		}
 		switch ev {
 		case xpp.EndTag:
-			return nodes, hasElem, nil
+			return nodes, nil
 		case xpp.EndDocument:
-			return nil, false, io.ErrUnexpectedEOF
+			return nil, io.ErrUnexpectedEOF
 		case xpp.Text:
 			nodes = append(nodes, &markupNode{text: c.Text()})
 		case xpp.StartTag:
-			hasElem = true
-			var base *url.URL
-			if baseFn != nil {
-				base = baseFn()
-			}
-			elem := &markupNode{
-				name:  c.Name(),
-				space: c.RawSpace(),
-			}
-			for _, a := range c.p.Attrs() {
-				if isXMLNSAttr(a) {
-					continue
-				}
-				if (a.Name.Space == XMLNamespace || a.Name.Space == "xml") && a.Name.Local == "base" {
-					continue
-				}
-				if base != nil && a.Name.Space == "" {
-					a.Value = ResolveHTMLAttr(base, a.Name.Local, a.Value)
-				}
-				elem.attrs = append(elem.attrs, a)
-			}
-			children, _, err := c.readMarkupNodes(baseFn)
+			elem, err := c.readMarkupElement(baseFn)
 			if err != nil {
-				return nil, false, err
+				return nil, err
 			}
-			elem.children = children
 			nodes = append(nodes, elem)
 		}
 	}
@@ -571,7 +677,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 		}
 		val := a.Value
 		if extURIAttrs[strings.ToLower(a.Name.Local)] {
-			val = ResolveRef(base, val)
+			val = ResolveURL(base, val)
 		}
 		el.Attrs = append(el.Attrs, ext.Attr{
 			Space: strings.TrimSpace(a.Name.Space),

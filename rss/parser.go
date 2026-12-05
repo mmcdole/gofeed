@@ -12,6 +12,16 @@ import (
 	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 )
 
+var (
+	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
+	// document size.
+	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
+
+	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
+	// maximum element depth.
+	ErrMaxDepthExceeded = xmlutil.ErrMaxDepthExceeded
+)
+
 var nativeNamespaces = []string{
 	"",
 	"rss",
@@ -22,38 +32,33 @@ var nativeNamespaces = []string{
 	xmlutil.RSS09AltNamespace,
 }
 
-const contentNamespace = "http://purl.org/rss/1.0/modules/content/"
+const (
+	contentNamespace      = "http://purl.org/rss/1.0/modules/content/"
+	contentNamespaceHTTPS = "https://purl.org/rss/1.0/modules/content/"
+)
 
-// Option configures an rss.Parser.
+// Option configures an rss.Parser constructed via NewParser.
 type Option func(*Parser)
 
-// WithMaxDocumentSize sets the maximum input size in bytes. Zero disables the limit.
+// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
 		p.maxBytes = n
 		p.maxBytesSet = true
 	}
 }
 
-// WithMaxDepth sets the maximum XML element nesting depth. Zero disables the limit.
+// WithMaxDepth sets the maximum XML element nesting depth. Pass 0 to disable.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
 		p.maxDepth = n
 		p.maxDepthSet = true
-	}
-}
-
-// WithBaseURL sets a fallback base URL used to resolve relative URLs.
-func WithBaseURL(rawURL string) Option {
-	return func(p *Parser) {
-		p.baseURL = xmlutil.ParseBaseURL(rawURL)
-	}
-}
-
-// WithContentType supplies an HTTP Content-Type charset hint.
-func WithContentType(ct string) Option {
-	return func(p *Parser) {
-		p.contentType = ct
 	}
 }
 
@@ -64,19 +69,40 @@ func WithDateParser(fn func(string) (time.Time, error)) Option {
 	}
 }
 
-// Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. The zero value is ready to
-// use with default limits and is safe for concurrent use.
+// ParseOption provides per-document metadata to Parser.Parse.
+type ParseOption func(*parseConfig)
+
+type parseConfig struct {
+	baseURL     *url.URL
+	contentType string
+}
+
+// WithBaseURL sets a fallback base URL used to resolve relative URLs.
+func WithBaseURL(rawURL string) ParseOption {
+	return func(c *parseConfig) {
+		c.baseURL = xmlutil.ParseBaseURL(rawURL)
+	}
+}
+
+// WithContentType supplies an HTTP Content-Type charset hint.
+func WithContentType(ct string) ParseOption {
+	return func(c *parseConfig) {
+		c.contentType = ct
+	}
+}
+
+// Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
 type Parser struct {
 	maxBytes    int64
 	maxBytesSet bool
 	maxDepth    int
 	maxDepthSet bool
-	baseURL     *url.URL
-	contentType string
 	dateParser  func(string) (time.Time, error)
 }
 
-// NewParser returns a configured RSS parser.
+// NewParser returns a configured immutable RSS parser.
 func NewParser(opts ...Option) *Parser {
 	p := &Parser{}
 	for _, opt := range opts {
@@ -117,7 +143,14 @@ func (p *Parser) parseDate(raw string) time.Time {
 }
 
 // Parse parses an RSS XML stream into a *Feed.
-func (p *Parser) Parse(r io.Reader) (*Feed, error) {
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
 	var lr *xmlutil.LimitedReader
 	if lim := p.maxDocumentSize(); lim > 0 {
 		lr = xmlutil.NewLimitedReader(r, lim)
@@ -125,23 +158,23 @@ func (p *Parser) Parse(r io.Reader) (*Feed, error) {
 	}
 
 	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
-		ContentType: p.contentType,
-		BaseURL:     p.baseURL,
+		ContentType: cfg.contentType,
+		BaseURL:     cfg.baseURL,
 		MaxDepth:    p.maxElementDepth(),
 	})
 
 	if err := c.FindRoot(); err != nil {
-		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
-			return nil, xmlutil.ErrDocumentTooLarge
+		if lr != nil && lr.Err() == ErrDocumentTooLarge {
+			return nil, ErrDocumentTooLarge
 		}
 		return nil, err
 	}
 
 	feed, err := p.parseRoot(c)
+	if lr != nil && lr.Err() == ErrDocumentTooLarge {
+		return nil, ErrDocumentTooLarge
+	}
 	if err != nil {
-		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
-			return nil, xmlutil.ErrDocumentTooLarge
-		}
 		return nil, err
 	}
 	return feed, nil
@@ -299,7 +332,13 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 				f.Links = append(f.Links, link)
 			}
 		case "language":
-			f.Language, err = c.ReadText()
+			lang, lerr := c.ReadText()
+			if lerr != nil {
+				return lerr
+			}
+			if lang != "" {
+				f.Language = lang
+			}
 		case "copyright":
 			f.Copyright, err = c.ReadText()
 		case "managingeditor":
@@ -377,7 +416,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
 			space, prefix := c.SpaceAndPrefix()
-			if name == "encoded" && (space == contentNamespace || prefix == "content") {
+			if name == "encoded" && (space == contentNamespace || space == contentNamespaceHTTPS || (space == "" && prefix == "content")) {
 				xmlBase := c.XMLBase()
 				content, cerr := c.ReadMarkup()
 				if cerr != nil {
@@ -419,7 +458,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 				it.Links = append(it.Links, link)
 			}
 		case "author":
-			it.Author, err = c.ReadMarkup()
+			it.Author, err = c.ReadText()
 		case "comments":
 			it.Comments, err = c.ReadText()
 		case "pubdate":
@@ -428,7 +467,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 				it.PubDate = p.parseDate(it.PubDateRaw)
 			}
 		case "source":
-			srcURL := c.AttrURI("url")
+			srcURL := c.AttrURL("url")
 			title, serr := c.ReadText()
 			if serr != nil {
 				return serr
@@ -477,7 +516,7 @@ func (p *Parser) parseCategory(c *xmlutil.Cursor) (Category, error) {
 }
 
 func (p *Parser) parseEnclosure(c *xmlutil.Cursor) (Enclosure, error) {
-	u := c.AttrURI("url")
+	u := c.AttrURL("url")
 	typ := strings.TrimSpace(c.AttrValue("type"))
 	length, _ := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
 	if err := c.Skip(); err != nil {
@@ -495,7 +534,6 @@ func (p *Parser) parseGUID(c *xmlutil.Cursor) (GUID, error) {
 	if val == "" {
 		return GUID{}, nil
 	}
-	// RSS 2.0: isPermaLink defaults to true when omitted.
 	isPerma := true
 	if hasPerma {
 		isPerma = !strings.EqualFold(strings.TrimSpace(permaAttr), "false")

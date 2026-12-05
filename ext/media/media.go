@@ -3,8 +3,10 @@
 package media
 
 import (
+	"math"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext"
 )
@@ -23,16 +25,19 @@ type Extension struct {
 	Player      Player      `json:"player,omitzero"`
 }
 
-// Content represents a media:content element.
+// Content represents a media:content element and its common nested metadata.
 type Content struct {
-	URL       string `json:"url,omitzero"`
-	Type      string `json:"type,omitzero"`
-	Medium    string `json:"medium,omitzero"`
-	FileSize  int64  `json:"fileSize,omitzero"`
-	Width     int    `json:"width,omitzero"`
-	Height    int    `json:"height,omitzero"`
-	Duration  int    `json:"duration,omitzero"`
-	IsDefault bool   `json:"isDefault,omitzero"`
+	URL         string        `json:"url,omitzero"`
+	Type        string        `json:"type,omitzero"`
+	Medium      string        `json:"medium,omitzero"`
+	FileSize    int64         `json:"fileSize,omitzero"`
+	Width       int           `json:"width,omitzero"`
+	Height      int           `json:"height,omitzero"`
+	Duration    time.Duration `json:"duration,omitzero"`
+	IsDefault   bool          `json:"isDefault,omitzero"`
+	Title       string        `json:"title,omitzero"`
+	Description string        `json:"description,omitzero"`
+	Thumbnails  []Thumbnail   `json:"thumbnails,omitzero"`
 }
 
 // Thumbnail represents a media:thumbnail element.
@@ -88,7 +93,7 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 			continue
 		}
 		found = true
-		switch el.Name {
+		switch strings.ToLower(el.Name) {
 		case "content":
 			m.Content = append(m.Content, decodeContent(el))
 		case "thumbnail":
@@ -140,8 +145,8 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 }
 
 // FirstImage returns the URL and optional dimensions of the first image found
-// across direct media:content (image type/medium), direct media:thumbnail, and
-// nested media:group elements.
+// across direct media:content (image type/medium or nested media:thumbnail),
+// direct media:thumbnail, and nested media:group elements.
 func (m Extension) FirstImage() (url string, width, height int) {
 	if u, w, h := firstImageFrom(m.Content, m.Thumbnails); u != "" {
 		return u, w, h
@@ -156,8 +161,13 @@ func (m Extension) FirstImage() (url string, width, height int) {
 
 func firstImageFrom(contents []Content, thumbs []Thumbnail) (string, int, int) {
 	for _, c := range contents {
-		if c.URL != "" && (strings.Contains(c.Type, "image") || strings.Contains(c.Medium, "image")) {
+		if c.URL != "" && (containsImage(c.Type) || containsImage(c.Medium)) {
 			return c.URL, c.Width, c.Height
+		}
+		for _, th := range c.Thumbnails {
+			if th.URL != "" {
+				return th.URL, th.Width, th.Height
+			}
 		}
 	}
 	for _, th := range thumbs {
@@ -168,18 +178,37 @@ func firstImageFrom(contents []Content, thumbs []Thumbnail) (string, int, int) {
 	return "", 0, 0
 }
 
+func containsImage(s string) bool {
+	return strings.Contains(strings.ToLower(s), "image")
+}
+
 func decodeContent(el ext.Element) Content {
 	fs, _ := strconv.ParseInt(strings.TrimSpace(el.AttrValue("fileSize")), 10, 64)
-	return Content{
+	c := Content{
 		URL:       el.AttrValue("url"),
 		Type:      el.AttrValue("type"),
 		Medium:    el.AttrValue("medium"),
 		FileSize:  fs,
 		Width:     parseInt(el.AttrValue("width")),
 		Height:    parseInt(el.AttrValue("height")),
-		Duration:  parseInt(el.AttrValue("duration")),
+		Duration:  parseSeconds(el.AttrValue("duration")),
 		IsDefault: strings.EqualFold(strings.TrimSpace(el.AttrValue("isDefault")), "true"),
 	}
+	for _, child := range el.Children {
+		switch strings.ToLower(child.Name) {
+		case "thumbnail":
+			c.Thumbnails = append(c.Thumbnails, decodeThumbnail(child))
+		case "title":
+			if c.Title == "" {
+				c.Title = child.Value
+			}
+		case "description":
+			if c.Description == "" {
+				c.Description = child.Value
+			}
+		}
+	}
+	return c
 }
 
 func decodeThumbnail(el ext.Element) Thumbnail {
@@ -194,7 +223,7 @@ func decodeThumbnail(el ext.Element) Thumbnail {
 func decodeGroup(el ext.Element) Group {
 	var g Group
 	for _, c := range el.Children {
-		switch c.Name {
+		switch strings.ToLower(c.Name) {
 		case "content":
 			g.Content = append(g.Content, decodeContent(c))
 		case "thumbnail":
@@ -210,6 +239,20 @@ func decodeGroup(el ext.Element) Group {
 		}
 	}
 	return g
+}
+
+const maxSeconds = float64(math.MaxInt64 / int64(time.Second))
+
+func parseSeconds(s string) time.Duration {
+	s = strings.TrimSpace(s)
+	if s == "" {
+		return 0
+	}
+	sec, err := strconv.ParseFloat(s, 64)
+	if err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 || sec >= maxSeconds {
+		return 0
+	}
+	return time.Duration(math.Round(sec * float64(time.Second)))
 }
 
 func parseInt(s string) int {

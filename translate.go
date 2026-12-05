@@ -21,6 +21,10 @@ func canonicalAtomRel(rel string) string {
 	return strings.TrimPrefix(rel, ianaRelationPrefix)
 }
 
+func hasImageMIME(typ string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(typ)), "image/")
+}
+
 // --- RSS Translation ---
 
 func (p *Parser) translateRSS(rf *rss.Feed) *Feed {
@@ -42,27 +46,27 @@ func (p *Parser) translateRSS(rf *rss.Feed) *Feed {
 	}
 
 	if f.Title == "" && hasDC {
-		f.Title = firstString(d.Title)
+		f.Title = firstNonEmpty(d.Title)
 	}
 	if f.Description == "" && hasIT {
 		f.Description = it.Summary
 	}
 	if f.Description == "" && hasDC {
-		f.Description = firstString(d.Description)
+		f.Description = firstNonEmpty(d.Description)
 	}
 	if f.Language == "" && hasDC {
-		f.Language = firstString(d.Language)
+		f.Language = firstNonEmpty(d.Language)
 	}
 	if f.Copyright == "" && hasDC {
-		f.Copyright = firstString(d.Rights)
+		f.Copyright = firstNonEmpty(d.Rights)
 	}
 
 	if rf.LastBuildDateRaw != "" {
 		f.Updated = rf.LastBuildDate
 		f.UpdatedRaw = rf.LastBuildDateRaw
-	} else if hasDC && len(d.Date) > 0 {
-		f.UpdatedRaw = d.Date[0]
-		f.Updated = p.parseDate(f.UpdatedRaw)
+	} else if raw := firstNonEmpty(d.Date); hasDC && raw != "" {
+		f.UpdatedRaw = raw
+		f.Updated = p.parseDate(raw)
 	}
 
 	f.Link, f.FeedLink, f.Links = translateRSSLinks(rf.Link, rf.Links, rf.Extensions)
@@ -89,10 +93,10 @@ func (p *Parser) translateRSSItem(ri *rss.Item) Item {
 	}
 
 	if item.Title == "" && hasDC {
-		item.Title = firstString(d.Title)
+		item.Title = firstNonEmpty(d.Title)
 	}
 	if item.Description == "" && hasDC {
-		item.Description = firstString(d.Description)
+		item.Description = firstNonEmpty(d.Description)
 	}
 	if item.Description == "" && hasIT {
 		item.Description = it.Summary
@@ -101,23 +105,29 @@ func (p *Parser) translateRSSItem(ri *rss.Item) Item {
 		item.Content = atomExtValue(ri.Extensions, "content")
 	}
 
+	dcDate := ""
+	if hasDC {
+		dcDate = firstNonEmpty(d.Date)
+	}
+
 	if ri.PubDateRaw != "" {
 		item.Published = ri.PubDate
 		item.PublishedRaw = ri.PubDateRaw
-	} else if hasDC && len(d.Date) > 0 {
-		item.PublishedRaw = d.Date[0]
-		item.Published = p.parseDate(item.PublishedRaw)
+	} else if dcDate != "" {
+		item.PublishedRaw = dcDate
+		item.Published = p.parseDate(dcDate)
 	} else if raw := atomExtValue(ri.Extensions, "published"); raw != "" {
 		item.PublishedRaw = raw
 		item.Published = p.parseDate(raw)
 	}
 
-	if hasDC && len(d.Date) > 0 && ri.PubDateRaw != "" {
-		item.UpdatedRaw = d.Date[0]
-		item.Updated = p.parseDate(item.UpdatedRaw)
-	} else if raw := atomExtValue(ri.Extensions, "updated"); raw != "" {
+	// Prefer explicit atom:updated over dc:date for Updated.
+	if raw := atomExtValue(ri.Extensions, "updated"); raw != "" {
 		item.UpdatedRaw = raw
 		item.Updated = p.parseDate(raw)
+	} else if dcDate != "" && ri.PubDateRaw != "" {
+		item.UpdatedRaw = dcDate
+		item.Updated = p.parseDate(dcDate)
 	}
 
 	item.Link, _, item.Links = translateRSSLinks(ri.Link, ri.Links, ri.Extensions)
@@ -242,7 +252,7 @@ func (p *Parser) translateRSSItemImage(ri *rss.Item, it itunes.Item, hasIT bool)
 		return img
 	}
 	for _, enc := range ri.Enclosures {
-		if enc.URL != "" && strings.HasPrefix(enc.Type, "image/") {
+		if enc.URL != "" && hasImageMIME(enc.Type) {
 			return Image{URL: enc.URL}
 		}
 	}
@@ -394,7 +404,7 @@ func (p *Parser) translateAtomEntryImage(e *atom.Entry, enclosures []Enclosure) 
 		return img
 	}
 	for _, enc := range enclosures {
-		if enc.URL != "" && strings.HasPrefix(enc.Type, "image/") {
+		if enc.URL != "" && hasImageMIME(enc.Type) {
 			return Image{URL: enc.URL}
 		}
 	}
@@ -529,22 +539,15 @@ func (p *Parser) translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item
 		item.Links = append(item.Links, Link{Href: ji.ExternalURL, Rel: "related"})
 	}
 
-	if ji.Image != "" {
-		item.Image = Image{URL: ji.Image}
-	} else if ji.BannerImage != "" {
-		item.Image = Image{URL: ji.BannerImage}
-	}
-
 	authors := translateJSONAuthors(ji.Authors, ji.Author)
 	if len(authors) == 0 && len(feedAuthors) > 0 {
 		authors = slices.Clone(feedAuthors)
 	}
 	item.Authors = authors
 
-	if len(ji.Tags) > 0 {
-		item.Categories = make([]Category, len(ji.Tags))
-		for i, tag := range ji.Tags {
-			item.Categories[i] = Category{Term: tag}
+	for _, tag := range ji.Tags {
+		if tag = strings.TrimSpace(tag); tag != "" {
+			item.Categories = append(item.Categories, Category{Term: tag})
 		}
 	}
 
@@ -558,7 +561,27 @@ func (p *Parser) translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item
 			}
 		}
 	}
+
+	item.Image = p.translateJSONItemImage(ji, item.Enclosures)
 	return item
+}
+
+func (p *Parser) translateJSONItemImage(ji *jsonfeed.Item, enclosures []Enclosure) Image {
+	if ji.Image != "" {
+		return Image{URL: ji.Image}
+	}
+	if ji.BannerImage != "" {
+		return Image{URL: ji.BannerImage}
+	}
+	for _, enc := range enclosures {
+		if enc.URL != "" && hasImageMIME(enc.Type) {
+			return Image{URL: enc.URL}
+		}
+	}
+	if !p.contentImageScan {
+		return Image{}
+	}
+	return firstImageFromHTML(ji.ContentHTML)
 }
 
 func translateJSONAuthors(authors []jsonfeed.Author, single jsonfeed.Author) []Person {
@@ -576,10 +599,11 @@ func translateJSONAuthors(authors []jsonfeed.Author, single jsonfeed.Author) []P
 }
 
 func normalizeJSONFeedVersion(raw string) string {
-	switch strings.TrimRight(strings.TrimSpace(raw), "/") {
-	case "https://jsonfeed.org/version/1", "https://jsonfeed.org/version/1.0":
+	switch strings.ToLower(strings.TrimRight(strings.TrimSpace(raw), "/")) {
+	case "https://jsonfeed.org/version/1", "https://jsonfeed.org/version/1.0",
+		"http://jsonfeed.org/version/1", "http://jsonfeed.org/version/1.0":
 		return "1.0"
-	case "https://jsonfeed.org/version/1.1":
+	case "https://jsonfeed.org/version/1.1", "http://jsonfeed.org/version/1.1":
 		return "1.1"
 	default:
 		return raw
@@ -588,11 +612,13 @@ func normalizeJSONFeedVersion(raw string) string {
 
 // --- Shared Translation Helpers ---
 
-func firstString(ss []string) string {
-	if len(ss) == 0 {
-		return ""
+func firstNonEmpty(ss []string) string {
+	for _, s := range ss {
+		if s != "" {
+			return s
+		}
 	}
-	return ss[0]
+	return ""
 }
 
 func personFromText(raw string) (Person, bool) {
@@ -676,7 +702,7 @@ func firstImageFromHTML(doc string) Image {
 			for _, a := range n.Attr {
 				switch a.Key {
 				case "src":
-					src = a.Val
+					src = strings.TrimSpace(a.Val)
 				case "alt":
 					alt = a.Val
 				}

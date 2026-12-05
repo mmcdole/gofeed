@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/mmcdole/gofeed/v2/atom"
-	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 	"golang.org/x/text/encoding/unicode"
 )
 
@@ -38,8 +37,8 @@ func TestParser_Atom10Conformance(t *testing.T) {
 		</entry>
 	</feed>`
 
-	p := atom.NewParser(atom.WithBaseURL("https://example.org/feeds/atom.xml"))
-	f, err := p.Parse(strings.NewReader(in))
+	p := atom.NewParser()
+	f, err := p.Parse(strings.NewReader(in), atom.WithBaseURL("https://example.org/feeds/atom.xml"))
 	if err != nil {
 		t.Fatalf("Parse error: %v", err)
 	}
@@ -100,7 +99,7 @@ func TestParser_UTF16AndMaxDepth(t *testing.T) {
 		strings.Repeat("<div>", 150) + "x" + strings.Repeat("</div>", 150) +
 		`</div></content></entry></feed>`
 	_, err = atom.NewParser(atom.WithMaxDepth(64)).Parse(strings.NewReader(deep))
-	if !errors.Is(err, xmlutil.ErrMaxDepthExceeded) {
-		t.Fatalf("err = %v, want ErrMaxDepthExceeded", err)
+	if !errors.Is(err, atom.ErrMaxDepthExceeded) {
+		t.Fatalf("err = %v, want atom.ErrMaxDepthExceeded", err)
 	}
 }

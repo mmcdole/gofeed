@@ -13,42 +13,46 @@ import (
 	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 )
 
+var (
+	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
+	// document size.
+	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
+
+	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
+	// maximum element depth.
+	ErrMaxDepthExceeded = xmlutil.ErrMaxDepthExceeded
+)
+
 var nativeNamespaces = []string{
 	"",
 	xmlutil.Atom10Namespace,
+	xmlutil.Atom10AltNS,
+	"https://www.w3.org/2005/Atom",
 	xmlutil.Atom03Namespace,
 }
 
-// Option configures an atom.Parser.
+// Option configures an atom.Parser constructed via NewParser.
 type Option func(*Parser)
 
-// WithMaxDocumentSize sets the maximum input size in bytes. Zero disables the limit.
+// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
 		p.maxBytes = n
 		p.maxBytesSet = true
 	}
 }
 
-// WithMaxDepth sets the maximum XML element nesting depth. Zero disables the limit.
+// WithMaxDepth sets the maximum XML element nesting depth. Pass 0 to disable.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
 		p.maxDepth = n
 		p.maxDepthSet = true
-	}
-}
-
-// WithBaseURL sets a fallback base URL used to resolve relative URLs.
-func WithBaseURL(rawURL string) Option {
-	return func(p *Parser) {
-		p.baseURL = xmlutil.ParseBaseURL(rawURL)
-	}
-}
-
-// WithContentType supplies an HTTP Content-Type charset hint.
-func WithContentType(ct string) Option {
-	return func(p *Parser) {
-		p.contentType = ct
 	}
 }
 
@@ -59,19 +63,40 @@ func WithDateParser(fn func(string) (time.Time, error)) Option {
 	}
 }
 
-// Parser parses Atom 0.3 and 1.0 feeds. The zero value is ready to use with
-// default limits and is safe for concurrent use.
+// ParseOption provides per-document metadata to Parser.Parse.
+type ParseOption func(*parseConfig)
+
+type parseConfig struct {
+	baseURL     *url.URL
+	contentType string
+}
+
+// WithBaseURL sets a fallback base URL used to resolve relative URLs.
+func WithBaseURL(rawURL string) ParseOption {
+	return func(c *parseConfig) {
+		c.baseURL = xmlutil.ParseBaseURL(rawURL)
+	}
+}
+
+// WithContentType supplies an HTTP Content-Type charset hint.
+func WithContentType(ct string) ParseOption {
+	return func(c *parseConfig) {
+		c.contentType = ct
+	}
+}
+
+// Parser parses Atom 0.3 and 1.0 feeds. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
 type Parser struct {
 	maxBytes    int64
 	maxBytesSet bool
 	maxDepth    int
 	maxDepthSet bool
-	baseURL     *url.URL
-	contentType string
 	dateParser  func(string) (time.Time, error)
 }
 
-// NewParser returns a configured Atom parser.
+// NewParser returns a configured immutable Atom parser.
 func NewParser(opts ...Option) *Parser {
 	p := &Parser{}
 	for _, opt := range opts {
@@ -112,7 +137,14 @@ func (p *Parser) parseDate(raw string) time.Time {
 }
 
 // Parse parses an Atom XML stream into a *Feed.
-func (p *Parser) Parse(r io.Reader) (*Feed, error) {
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
 	var lr *xmlutil.LimitedReader
 	if lim := p.maxDocumentSize(); lim > 0 {
 		lr = xmlutil.NewLimitedReader(r, lim)
@@ -120,23 +152,23 @@ func (p *Parser) Parse(r io.Reader) (*Feed, error) {
 	}
 
 	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
-		ContentType: p.contentType,
-		BaseURL:     p.baseURL,
+		ContentType: cfg.contentType,
+		BaseURL:     cfg.baseURL,
 		MaxDepth:    p.maxElementDepth(),
 	})
 
 	if err := c.FindRoot(); err != nil {
-		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
-			return nil, xmlutil.ErrDocumentTooLarge
+		if lr != nil && lr.Err() == ErrDocumentTooLarge {
+			return nil, ErrDocumentTooLarge
 		}
 		return nil, err
 	}
 
 	feed, err := p.parseRoot(c)
+	if lr != nil && lr.Err() == ErrDocumentTooLarge {
+		return nil, ErrDocumentTooLarge
+	}
 	if err != nil {
-		if lr != nil && lr.Err() == xmlutil.ErrDocumentTooLarge {
-			return nil, xmlutil.ErrDocumentTooLarge
-		}
 		return nil, err
 	}
 	return feed, nil
@@ -165,7 +197,7 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 		var err error
 		switch name {
 		case "title":
-			f.Title, err = parseTextConstruct(c, false)
+			f.Title, err = p.parseTextConstruct(c, false)
 		case "id":
 			f.ID, err = c.ReadTextIRI()
 		case "updated", "modified":
@@ -174,9 +206,9 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 				f.Updated = p.parseDate(f.UpdatedRaw)
 			}
 		case "subtitle", "tagline":
-			f.Subtitle, err = parseTextConstruct(c, false)
+			f.Subtitle, err = p.parseTextConstruct(c, false)
 		case "rights", "copyright":
-			f.Rights, err = parseTextConstruct(c, false)
+			f.Rights, err = p.parseTextConstruct(c, false)
 		case "icon":
 			f.Icon, err = c.ReadTextURL()
 		case "logo":
@@ -243,7 +275,7 @@ func (p *Parser) parseEntry(c *xmlutil.Cursor) (Entry, error) {
 		var err error
 		switch name {
 		case "title":
-			e.Title, err = parseTextConstruct(c, false)
+			e.Title, err = p.parseTextConstruct(c, false)
 		case "id":
 			e.ID, err = c.ReadTextIRI()
 		case "updated", "modified":
@@ -261,9 +293,9 @@ func (p *Parser) parseEntry(c *xmlutil.Cursor) (Entry, error) {
 				err = c.Skip()
 			}
 		case "summary":
-			e.Summary, err = parseTextConstruct(c, false)
+			e.Summary, err = p.parseTextConstruct(c, false)
 		case "rights", "copyright":
-			e.Rights, err = parseTextConstruct(c, false)
+			e.Rights, err = p.parseTextConstruct(c, false)
 		case "link":
 			l, lerr := parseLink(c)
 			if lerr != nil {
@@ -289,7 +321,7 @@ func (p *Parser) parseEntry(c *xmlutil.Cursor) (Entry, error) {
 			}
 			e.Categories = append(e.Categories, cat)
 		case "content":
-			e.Content, err = parseContent(c)
+			e.Content, err = p.parseContent(c)
 		case "source":
 			src, serr := p.parseSource(c)
 			if serr != nil {
@@ -322,7 +354,7 @@ func (p *Parser) parseSource(c *xmlutil.Cursor) (*Source, error) {
 		var err error
 		switch name {
 		case "title":
-			s.Title, err = parseTextConstruct(c, false)
+			s.Title, err = p.parseTextConstruct(c, false)
 		case "id":
 			s.ID, err = c.ReadTextIRI()
 		case "updated", "modified":
@@ -331,9 +363,9 @@ func (p *Parser) parseSource(c *xmlutil.Cursor) (*Source, error) {
 				s.Updated = p.parseDate(s.UpdatedRaw)
 			}
 		case "subtitle", "tagline":
-			s.Subtitle, err = parseTextConstruct(c, false)
+			s.Subtitle, err = p.parseTextConstruct(c, false)
 		case "rights", "copyright":
-			s.Rights, err = parseTextConstruct(c, false)
+			s.Rights, err = p.parseTextConstruct(c, false)
 		case "icon":
 			s.Icon, err = c.ReadTextURL()
 		case "logo":
@@ -384,8 +416,6 @@ func parseVersion(c *xmlutil.Cursor) string {
 		return v
 	}
 	switch c.RawSpace() {
-	case xmlutil.Atom10Namespace:
-		return "1.0"
 	case xmlutil.Atom03Namespace:
 		return "0.3"
 	default:
@@ -412,6 +442,9 @@ func parseLink(c *xmlutil.Cursor) (Link, error) {
 func parsePerson(c *xmlutil.Cursor) (Person, error) {
 	var person Person
 	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(nativeNamespaces...) {
+			return c.Skip()
+		}
 		var err error
 		switch name {
 		case "name":
@@ -441,9 +474,9 @@ func parseCategory(c *xmlutil.Cursor) (Category, error) {
 }
 
 func parseGenerator(c *xmlutil.Cursor) (Generator, error) {
-	uri := c.AttrURI("uri")
+	uri := c.AttrURL("uri")
 	if uri == "" {
-		uri = c.AttrURI("url") // Atom 0.3
+		uri = c.AttrURL("url") // Atom 0.3
 	}
 	version := strings.TrimSpace(c.AttrValue("version"))
 	val, err := c.ReadText()
@@ -453,17 +486,17 @@ func parseGenerator(c *xmlutil.Cursor) (Generator, error) {
 	return Generator{Value: val, URI: uri, Version: version}, nil
 }
 
-func parseContent(c *xmlutil.Cursor) (Content, error) {
-	src := c.AttrURI("src")
+func (p *Parser) parseContent(c *xmlutil.Cursor) (Content, error) {
+	src := c.AttrURL("src")
 	typ := strings.TrimSpace(c.AttrValue("type"))
-	val, err := parseTextConstruct(c, true)
+	val, err := p.parseTextConstruct(c, true)
 	if err != nil {
 		return Content{}, err
 	}
 	return Content{Src: src, Type: typ, Value: val}, nil
 }
 
-func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
+func (p *Parser) parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 	lowerType := normalizeMediaType(c.AttrValue("type"))
 	lowerMode := strings.ToLower(strings.TrimSpace(c.AttrValue("mode")))
 	xmlBase := c.XMLBase()
@@ -474,8 +507,8 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if decoded, derr := base64.StdEncoding.DecodeString(raw); derr == nil {
-			return string(decoded), nil
+		if decoded, ok := decodeBase64Lenient(raw); ok {
+			return decoded, nil
 		}
 		return raw, nil
 	}
@@ -485,8 +518,8 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		return c.ReadXHTML()
 	}
 
-	// Escaped XHTML (Atom 0.3 mode="escaped"): unescape, then unwrap a single
-	// XHTML <div> and resolve relative HTML URI attributes against xml:base.
+	// Escaped XHTML (Atom 0.3 mode="escaped"): unescape, unwrap single XHTML
+	// <div>, and resolve HTML URI attributes against xmlBase once.
 	if strings.Contains(lowerType, "xhtml") {
 		raw, err := c.ReadText()
 		if err != nil {
@@ -494,11 +527,18 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		}
 		sub := xmlutil.NewCursor(strings.NewReader("<_>"+raw+"</_>"), xmlutil.CursorConfig{
 			BaseURL:  xmlBase,
-			MaxDepth: xmlutil.DefaultMaxDepth,
+			MaxDepth: p.maxElementDepth(),
 		})
 		if err := sub.FindRoot(); err == nil {
 			if unwrapped, uerr := sub.ReadXHTML(); uerr == nil {
-				raw = unwrapped
+				// sub.ReadXHTML resolves inner xml:base attrs; resolve outer
+				// xmlBase if sub had no inner xml:base attribute on <_>.
+				if xmlBase != nil {
+					unwrapped, _ = xmlutil.ResolveHTML(xmlBase, unwrapped)
+				}
+				return unwrapped, nil
+			} else if uerr == ErrMaxDepthExceeded {
+				return "", ErrMaxDepthExceeded
 			}
 		}
 		if xmlBase != nil {
@@ -542,13 +582,27 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		if err != nil {
 			return "", err
 		}
-		if decoded, derr := base64.StdEncoding.DecodeString(raw); derr == nil {
-			return string(decoded), nil
+		if decoded, ok := decodeBase64Lenient(raw); ok {
+			return decoded, nil
 		}
 		return raw, nil
 	}
 
 	return c.ReadMarkup()
+}
+
+func decodeBase64Lenient(raw string) (string, bool) {
+	cleaned := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, raw)
+	decoded, err := base64.StdEncoding.DecodeString(cleaned)
+	if err != nil {
+		return "", false
+	}
+	return string(decoded), true
 }
 
 func normalizeMediaType(raw string) string {
