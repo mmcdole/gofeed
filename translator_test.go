@@ -318,3 +318,156 @@ func TestRSSItemAtomLinkFallback(t *testing.T) {
 	assert.Equal(t, "", feed.Items[3].Link)
 	assert.Equal(t, []string{"https://example.com/4-self"}, feed.Items[3].Links)
 }
+
+// Per RFC 4287 §4.1.2 / §4.2.1, an Atom entry without its own authors inherits
+// from atom:source, then from the containing atom:feed (issue #394).
+func TestAtomEntryAuthorInheritance(t *testing.T) {
+	in := `<feed xmlns="http://www.w3.org/2005/Atom">
+		<title>Example Feed</title>
+		<id>urn:uuid:1</id>
+		<updated>2026-01-01T00:00:00Z</updated>
+		<author><name>Feed Author</name><uri>https://example.org/feed</uri></author>
+		<entry>
+			<title>Own author</title>
+			<id>urn:uuid:2</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<author><name>Entry Author</name></author>
+		</entry>
+		<entry>
+			<title>Source author</title>
+			<id>urn:uuid:3</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<source>
+				<id>urn:uuid:src</id>
+				<author><name>Source Author</name></author>
+			</source>
+		</entry>
+		<entry>
+			<title>Feed fallback</title>
+			<id>urn:uuid:4</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+		</entry>
+	</feed>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	require.Len(t, feed.Items, 3)
+
+	require.Len(t, feed.Items[0].Authors, 1)
+	assert.Equal(t, "Entry Author", feed.Items[0].Author.Name)
+
+	require.Len(t, feed.Items[1].Authors, 1)
+	assert.Equal(t, "Source Author", feed.Items[1].Author.Name)
+
+	require.Len(t, feed.Items[2].Authors, 1)
+	assert.Equal(t, "Feed Author", feed.Items[2].Author.Name)
+	assert.Equal(t, "https://example.org/feed", feed.Items[2].Author.URL)
+
+	// Inherited authors must not alias the feed's Person structs.
+	feed.Items[2].Authors[0].Name = "Changed"
+	assert.Equal(t, "Feed Author", feed.Authors[0].Name)
+}
+
+// Per RFC 4287 §4.2.7.2, full IANA relation IRIs are equivalent to their short
+// names in both Atom feeds and embedded RSS atom:link elements (issue #395).
+func TestAtomLinkIANARelationIRIs(t *testing.T) {
+	t.Run("Atom feed", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom">
+			<title>Example</title>
+			<id>urn:uuid:1</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/"/>
+			<link rel="http://www.iana.org/assignments/relation/self" href="https://example.org/feed.xml"/>
+			<entry>
+				<title>Post</title>
+				<id>urn:uuid:2</id>
+				<updated>2026-01-01T00:00:00Z</updated>
+				<link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/post"/>
+				<link rel="http://www.iana.org/assignments/relation/enclosure" href="https://example.org/ep.mp3" type="audio/mpeg" length="1234"/>
+			</entry>
+		</feed>`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.org/", feed.Link)
+		assert.Equal(t, "https://example.org/feed.xml", feed.FeedLink)
+		assert.Equal(t, []string{"https://example.org/", "https://example.org/feed.xml"}, feed.Links)
+
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "https://example.org/post", feed.Items[0].Link)
+		assert.Equal(t, []string{"https://example.org/post"}, feed.Items[0].Links)
+		require.Len(t, feed.Items[0].Enclosures, 1)
+		assert.Equal(t, "https://example.org/ep.mp3", feed.Items[0].Enclosures[0].URL)
+		assert.Equal(t, "audio/mpeg", feed.Items[0].Enclosures[0].Type)
+		assert.Equal(t, "1234", feed.Items[0].Enclosures[0].Length)
+	})
+
+	t.Run("RSS embedded atom:link", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+			<channel>
+				<title>t</title>
+				<atom:link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/"/>
+				<atom:link rel="http://www.iana.org/assignments/relation/self" href="https://example.org/rss.xml"/>
+				<item>
+					<title>i</title>
+					<atom:link rel="http://www.iana.org/assignments/relation/alternate" href="https://example.org/1"/>
+				</item>
+			</channel>
+		</rss>`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		assert.Equal(t, "https://example.org/", feed.Link)
+		assert.Equal(t, "https://example.org/rss.xml", feed.FeedLink)
+		assert.Equal(t, []string{"https://example.org/", "https://example.org/rss.xml"}, feed.Links)
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "https://example.org/1", feed.Items[0].Link)
+		assert.Equal(t, []string{"https://example.org/1"}, feed.Items[0].Links)
+	})
+}
+
+// Repeatable dc:creator / dc:author / embedded atom:author elements must all
+// be preserved in Authors, including atom:uri -> Person.URL (issue #402).
+func TestRSSRepeatableAuthors(t *testing.T) {
+	in := `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:atom="http://www.w3.org/2005/Atom">
+		<channel>
+			<title>Journal</title>
+			<dc:creator>Editor One</dc:creator>
+			<dc:creator>Editor Two</dc:creator>
+			<item>
+				<title>Multi dc:creator</title>
+				<dc:creator>Alice Smith</dc:creator>
+				<dc:creator>Bob Jones &lt;bob@example.org&gt;</dc:creator>
+			</item>
+			<item>
+				<title>Multi atom:author with uri</title>
+				<atom:author>
+					<atom:name>Carol</atom:name>
+					<atom:email>carol@example.org</atom:email>
+					<atom:uri>https://carol.example/</atom:uri>
+				</atom:author>
+				<atom:author>
+					<atom:name>Dave</atom:name>
+					<atom:uri>https://dave.example/</atom:uri>
+				</atom:author>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	require.Len(t, feed.Authors, 2)
+	assert.Equal(t, "Editor One", feed.Author.Name)
+	assert.Equal(t, "Editor Two", feed.Authors[1].Name)
+
+	require.Len(t, feed.Items, 2)
+	require.Len(t, feed.Items[0].Authors, 2)
+	assert.Equal(t, &gofeed.Person{Name: "Alice Smith"}, feed.Items[0].Authors[0])
+	assert.Equal(t, &gofeed.Person{Name: "Bob Jones", Email: "bob@example.org"}, feed.Items[0].Authors[1])
+	assert.Equal(t, feed.Items[0].Authors[0], feed.Items[0].Author)
+
+	require.Len(t, feed.Items[1].Authors, 2)
+	assert.Equal(t, &gofeed.Person{Name: "Carol", Email: "carol@example.org", URL: "https://carol.example/"}, feed.Items[1].Authors[0])
+	assert.Equal(t, &gofeed.Person{Name: "Dave", URL: "https://dave.example/"}, feed.Items[1].Authors[1])
+	assert.Equal(t, feed.Items[1].Authors[0], feed.Items[1].Author)
+}
