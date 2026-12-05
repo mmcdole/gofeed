@@ -1,0 +1,54 @@
+{
+  "title": "Hacker News",
+  "description": "Links for the intellectually curious, ranked by readers.",
+  "link": "https://news.ycombinator.com/",
+  "links": [
+    {
+      "href": "https://news.ycombinator.com/",
+      "rel": "alternate"
+    }
+  ],
+  "items": [
+    {
+      "title": "My OpenAI Dot made a discovery without me asking",
+      "description": "\u003ca href=\"https://news.ycombinator.com/item?id=50768834\"\u003eComments\u003c/a\u003e",
+      "link": "https://echo.ls/dots-cwc/",
+      "links": [
+        {
+          "href": "https://echo.ls/dots-cwc/",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-05T00:32:42Z",
+      "publishedRaw": "Sat, 05 Dec 2026 00:32:42 +0000"
+    },
+    {
+      "title": "What broke when I enabled PQC for Git and SSH",
+      "description": "\u003ca href=\"https://news.ycombinator.com/item?id=50770294\"\u003eComments\u003c/a\u003e",
+      "link": "https://nordlenord.github.io/my-shared-notes/?id=f86ed9e6f4ac17225617717a5a14255f",
+      "links": [
+        {
+          "href": "https://nordlenord.github.io/my-shared-notes/?id=f86ed9e6f4ac17225617717a5a14255f",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-05T04:34:53Z",
+      "publishedRaw": "Sat, 05 Dec 2026 04:34:53 +0000"
+    },
+    {
+      "title": "BetterSPICE is a free, open-source SPICE circuit simulator",
+      "description": "\u003ca href=\"https://news.ycombinator.com/item?id=50770393\"\u003eComments\u003c/a\u003e",
+      "link": "https://bspicesim.com/",
+      "links": [
+        {
+          "href": "https://bspicesim.com/",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-05T04:52:49Z",
+      "publishedRaw": "Sat, 05 Dec 2026 04:52:49 +0000"
+    }
+  ],
+  "format": "rss",
+  "version": "2.0"
+}

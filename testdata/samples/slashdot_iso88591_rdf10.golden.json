@@ -1,0 +1,256 @@
+{
+  "title": "Slashdot",
+  "description": "News for nerds, stuff that matters",
+  "link": "https://slashdot.org/",
+  "links": [
+    {
+      "href": "https://slashdot.org/",
+      "rel": "alternate"
+    }
+  ],
+  "updated": "2026-12-05T07:51:18Z",
+  "updatedRaw": "2026-12-05T07:51:18+00:00",
+  "authors": [
+    {
+      "email": "feedback@slashdot.org"
+    }
+  ],
+  "language": "en-us",
+  "image": {
+    "url": "https://a.fsdn.com/sd/topics/topicslashdot.gif",
+    "title": "Slashdot"
+  },
+  "copyright": "Copyright Slashdot Media. All Rights Reserved.",
+  "categories": [
+    {
+      "term": "Technology"
+    }
+  ],
+  "extensions": [
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "language",
+      "value": "en-us"
+    },
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "rights",
+      "value": "Copyright Slashdot Media. All Rights Reserved."
+    },
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "date",
+      "value": "2026-12-05T07:51:18+00:00"
+    },
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "publisher",
+      "value": "Slashdot Media"
+    },
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "creator",
+      "value": "feedback@slashdot.org"
+    },
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "subject",
+      "value": "Technology"
+    },
+    {
+      "space": "http://purl.org/rss/1.0/modules/syndication/",
+      "prefix": "syn",
+      "name": "updateBase",
+      "value": "1970-01-01T00:00+00:00"
+    },
+    {
+      "space": "http://purl.org/rss/1.0/modules/syndication/",
+      "prefix": "syn",
+      "name": "updateFrequency",
+      "value": "1"
+    },
+    {
+      "space": "http://purl.org/rss/1.0/modules/syndication/",
+      "prefix": "syn",
+      "name": "updatePeriod",
+      "value": "hourly"
+    },
+    {
+      "space": "http://purl.org/rss/1.0/",
+      "name": "items",
+      "children": [
+        {
+          "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+          "prefix": "rdf",
+          "name": "Seq",
+          "children": [
+            {
+              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+              "prefix": "rdf",
+              "name": "li",
+              "attrs": [
+                {
+                  "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+                  "name": "resource",
+                  "value": "https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed"
+                }
+              ]
+            },
+            {
+              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+              "prefix": "rdf",
+              "name": "li",
+              "attrs": [
+                {
+                  "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
+                  "name": "resource",
+                  "value": "https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+      "title": "GameStop's Game Informer Vault Auction Hits eBay's $100 Million Limit",
+      "description": "eBay has pulled the plug on GameStop's auction of more than 14,000 video games and collectibles amassed over Game Informer's 33-year run after bidding reached the platform's $100 million limit. \"We have been vetting the listing and bidders, and have determined to take the listing down due to [a] policy violation,\" a spokesperson for eBay told Bloomberg. Kotaku reports: The company reportedly reached out to GameStop once the bidding had hit a certain dollar threshold to move the collection over to a different process reserved for higher-value auctions, but the meme-stock gaming retailer refused. The Game Informer Vault had reached the highest value of any auction on eBay, and it's not immediately clear what policy was violated. Some observers have suggested that phony bids were submitted in order to drive up the price. The listing, with over 14,000 items included in the collection, was also made using a public Google spreadsheet with limited details or descriptions. The feud between GameStop and eBay dates back to the spring, when eBay rejected GameStop CEO Ryan Cohen's acquisition bid. Caught in the middle is the Game Informer Vault, a collection of thousands of vintage games, marketing materials, and rare artifacts spanning roughly 30 years of video game history that GameStop retained after shuttering the magazine in 2024.\u003cp\u003e\u003cdiv class=\"share_submission\" style=\"position:relative;\"\u003e\n\u003ca class=\"slashpop\" href=\"http://twitter.com/home?status=GameStop's+Game+Informer+Vault+Auction+Hits+eBay's+%24100+Million+Limit%3A+https%3A%2F%2Fgames.slashdot.org%2Fstory%2F26%2F12%2F05%2F0525246%2F%3Futm_source%3Dtwitter%26utm_medium%3Dtwitter\"\u003e\u003cimg src=\"https://a.fsdn.com/sd/twitter_icon_large.png\"\u003e\u003c/a\u003e\n\u003ca class=\"slashpop\" href=\"http://www.facebook.com/sharer.php?u=https%3A%2F%2Fgames.slashdot.org%2Fstory%2F26%2F12%2F05%2F0525246%2Fgamestops-game-informer-vault-auction-hits-ebays-100-million-limit%3Futm_source%3Dslashdot%26utm_medium%3Dfacebook\"\u003e\u003cimg src=\"https://a.fsdn.com/sd/facebook_icon_large.png\"\u003e\u003c/a\u003e\n\n\n\n\u003c/div\u003e\u003c/p\u003e\u003cp\u003e\u003ca href=\"https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0moreanon\u0026amp;utm_medium=feed\"\u003eRead more of this story\u003c/a\u003e at Slashdot.\u003c/p\u003e\u003ciframe src=\"https://slashdot.org/slashdot-it.pl?op=discuss\u0026amp;id=24169233\u0026amp;smallembed=1\" style=\"height: 300px; width: 100%; border: none;\"\u003e\u003c/iframe\u003e",
+      "link": "https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+      "links": [
+        {
+          "href": "https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-05T07:00:00Z",
+      "publishedRaw": "2026-12-05T07:00:00+00:00",
+      "authors": [
+        {
+          "name": "BeauHD"
+        }
+      ],
+      "categories": [
+        {
+          "term": "money"
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "creator",
+          "value": "BeauHD"
+        },
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "date",
+          "value": "2026-12-05T07:00:00+00:00"
+        },
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "subject",
+          "value": "money"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "department",
+          "value": "petty-feuds"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "section",
+          "value": "games"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "hit_parade",
+          "value": "0,0,0,0,0,0,0"
+        }
+      ]
+    },
+    {
+      "id": "https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+      "title": "California To Chatbot-Weary Customers: Starting In 2027, You Can Demand a Human Agent",
+      "description": "An anonymous reader quotes a report from Ars Technica: Starting January 1, 2027, Californians will have the right to speak to a real, live, actual, embodied, human customer service agent. The request must be met within 15 minutes of requesting a human or it can be scheduled within one business day. The new law, which only applies to large companies -- defined as those that take in at least $500 million in annual revenue -- allows residents of the Golden State to bypass AI-only chatbots. Additionally, the law says businesses operating in California may not \"represent that a customer service chatbot is a human,\" and chatbots must provide \"a clear and conspicuous disclosure that the customer service chatbot is artificially generated.\" [...] The Right to Human Customer Service Act, formally known as Assembly Bill 1609, also authorizes local prosecutors to enforce the law by imposing a penalty of up to $5,000 for an initial violation and $10,000 more for each subsequent violation. The bill was signed into law in late September by outgoing Gov. Gavin Newsom and authored by Assemblymember Rick Chavez Zbur. \"I gotta tell you, this is probably the most popular bill that I had last cycle!\" said Zbur. \"All you have to do is talk about customer service platforms, any workplace, any party -- and everyone will have complaints about the inability to have simple needs resolved through customer service platforms.\"\u003cp\u003e\u003cdiv class=\"share_submission\" style=\"position:relative;\"\u003e\n\u003ca class=\"slashpop\" href=\"http://twitter.com/home?status=California+To+Chatbot-Weary+Customers%3A+Starting+In+2027%2C+You+Can+Demand+a+Human+Agent%3A+https%3A%2F%2Fyro.slashdot.org%2Fstory%2F26%2F12%2F04%2F2340251%2F%3Futm_source%3Dtwitter%26utm_medium%3Dtwitter\"\u003e\u003cimg src=\"https://a.fsdn.com/sd/twitter_icon_large.png\"\u003e\u003c/a\u003e\n\u003ca class=\"slashpop\" href=\"http://www.facebook.com/sharer.php?u=https%3A%2F%2Fyro.slashdot.org%2Fstory%2F26%2F12%2F04%2F2340251%2Fcalifornia-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent%3Futm_source%3Dslashdot%26utm_medium%3Dfacebook\"\u003e\u003cimg src=\"https://a.fsdn.com/sd/facebook_icon_large.png\"\u003e\u003c/a\u003e\n\n\n\n\u003c/div\u003e\u003c/p\u003e\u003cp\u003e\u003ca href=\"https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0moreanon\u0026amp;utm_medium=feed\"\u003eRead more of this story\u003c/a\u003e at Slashdot.\u003c/p\u003e\u003ciframe src=\"https://slashdot.org/slashdot-it.pl?op=discuss\u0026amp;id=24169039\u0026amp;smallembed=1\" style=\"height: 300px; width: 100%; border: none;\"\u003e\u003c/iframe\u003e",
+      "link": "https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+      "links": [
+        {
+          "href": "https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-05T03:30:00Z",
+      "publishedRaw": "2026-12-05T03:30:00+00:00",
+      "authors": [
+        {
+          "name": "BeauHD"
+        }
+      ],
+      "categories": [
+        {
+          "term": "government"
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "creator",
+          "value": "BeauHD"
+        },
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "date",
+          "value": "2026-12-05T03:30:00+00:00"
+        },
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "subject",
+          "value": "government"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "department",
+          "value": "humans-required"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "section",
+          "value": "yro"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "comments",
+          "value": "20"
+        },
+        {
+          "space": "http://purl.org/rss/1.0/modules/slash/",
+          "prefix": "slash",
+          "name": "hit_parade",
+          "value": "20,19,15,11,3,0,0"
+        }
+      ]
+    }
+  ],
+  "format": "rss",
+  "version": "1.0"
+}

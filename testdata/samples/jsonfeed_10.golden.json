@@ -1,0 +1,51 @@
+{
+  "id": "https://www.jsonfeed.org/feed.json",
+  "title": "JSON Feed",
+  "link": "https://www.jsonfeed.org/",
+  "feedLink": "https://www.jsonfeed.org/feed.json",
+  "links": [
+    {
+      "href": "https://www.jsonfeed.org/",
+      "rel": "alternate"
+    },
+    {
+      "href": "https://www.jsonfeed.org/feed.json",
+      "rel": "self"
+    }
+  ],
+  "image": {
+    "url": "https://cdn.micro.blog/jsonfeed/avatar.jpg"
+  },
+  "items": [
+    {
+      "id": "http://jsonfeed.micro.blog/2020/08/07/json-feed-version.html",
+      "title": "JSON Feed version 1.1",
+      "content": "\u003cp\u003eWe\u0026rsquo;ve updated the spec to \u003ca href=\"https://jsonfeed.org/version/1.1\"\u003eversion 1.1\u003c/a\u003e. It’s a minor update to JSON Feed, clarifying a few things in the spec and adding a couple new fields such as \u003ccode\u003eauthors\u003c/code\u003e and \u003ccode\u003elanguage\u003c/code\u003e.\u003c/p\u003e\n\n\u003cp\u003eFor version 1.1, we\u0026rsquo;re starting to move to the more specific MIME type \u003ccode\u003eapplication/feed+json\u003c/code\u003e. Clients that parse HTML to discover feeds should prefer that MIME type, while still falling back to accepting \u003ccode\u003eapplication/json\u003c/code\u003e too.\u003c/p\u003e\n\n\u003cp\u003eThe \u003ca href=\"https://jsonfeed.org/code/\"\u003ecode page\u003c/a\u003e has also been updated with several new code libraries and apps that support JSON Feed.\u003c/p\u003e\n",
+      "link": "https://www.jsonfeed.org/2020/08/07/json-feed-version.html",
+      "links": [
+        {
+          "href": "https://www.jsonfeed.org/2020/08/07/json-feed-version.html",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2020-08-07T11:44:36-05:00",
+      "publishedRaw": "2020-08-07T11:44:36-05:00"
+    },
+    {
+      "id": "http://jsonfeed.micro.blog/2017/05/17/announcing-json-feed.html",
+      "title": "Announcing JSON Feed",
+      "content": "\n\n\u003cp\u003eWe — Manton Reece and Brent Simmons — have noticed that JSON has become the developers’ choice for APIs, and that developers will often go out of their way to avoid XML. JSON is simpler to read and write, and it’s less prone to bugs.\u003c/p\u003e\n\n\u003cp\u003eSo we developed JSON Feed, a format similar to \u003ca href=\"http://cyber.harvard.edu/rss/rss.html\"\u003eRSS\u003c/a\u003e and \u003ca href=\"https://tools.ietf.org/html/rfc4287\"\u003eAtom\u003c/a\u003e but in JSON. It reflects the lessons learned from our years of work reading and publishing feeds.\u003c/p\u003e\n\n\u003cp\u003e\u003ca href=\"https://jsonfeed.org/version/1\"\u003eSee the spec\u003c/a\u003e. It’s at version 1, which may be the only version ever needed. If future versions are needed, version 1 feeds will still be valid feeds.\u003c/p\u003e\n\n\u003ch4 id=\"notes\"\u003eNotes\u003c/h4\u003e\n\n\u003cp\u003eWe have a \u003ca href=\"https://github.com/manton/jsonfeed-wp\"\u003eWordPress plugin\u003c/a\u003e and, coming soon, a JSON Feed Parser for Swift. As more code is written, by us and others, we’ll update the \u003ca href=\"https://jsonfeed.org/code\"\u003ecode\u003c/a\u003e page.\u003c/p\u003e\n\n\u003cp\u003eSee \u003ca href=\"https://jsonfeed.org/mappingrssandatom\"\u003eMapping RSS and Atom to JSON Feed\u003c/a\u003e for more on the similarities between the formats.\u003c/p\u003e\n\n\u003cp\u003eThis website — the Markdown files and supporting resources — \u003ca href=\"https://github.com/brentsimmons/JSONFeed\"\u003eis up on GitHub\u003c/a\u003e, and you’re welcome to comment there.\u003c/p\u003e\n\n\u003cp\u003eThis website is also a blog, and you can subscribe to the \u003ca href=\"https://jsonfeed.org/xml/rss.xml\"\u003eRSS feed\u003c/a\u003e or the \u003ca href=\"https://jsonfeed.org/feed.json\"\u003eJSON feed\u003c/a\u003e (if your reader supports it).\u003c/p\u003e\n\n\u003cp\u003eWe worked with a number of people on this over the course of several months. We list them, and thank them, at the bottom of the \u003ca href=\"https://jsonfeed.org/version/1\"\u003espec\u003c/a\u003e. But — most importantly — \u003ca href=\"http://furbo.org/\"\u003eCraig Hockenberry\u003c/a\u003e spent a little time making it look pretty. :)\u003c/p\u003e\n",
+      "link": "https://www.jsonfeed.org/2017/05/17/announcing-json-feed.html",
+      "links": [
+        {
+          "href": "https://www.jsonfeed.org/2017/05/17/announcing-json-feed.html",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2017-05-17T10:02:12-05:00",
+      "publishedRaw": "2017-05-17T10:02:12-05:00"
+    }
+  ],
+  "format": "json",
+  "version": "1.0"
+}
