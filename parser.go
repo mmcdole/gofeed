@@ -507,7 +507,7 @@ func looksLikeJSONFeed(data []byte) bool {
 			if err != nil {
 				return false
 			}
-			if vs, ok := valTok.(string); ok && jsonfeed.IsJSONFeedVersion(vs) {
+			if vs, ok := valTok.(string); ok && xmlutil.IsJSONFeedVersion(vs) {
 				return true
 			}
 			// Value might be a composite delimiter if weird; abort on non-scalar.

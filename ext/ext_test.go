@@ -80,14 +80,14 @@ func TestExtensionsQuery(t *testing.T) {
 	if got := exts.CustomValue("nonexistent"); got != "" {
 		t.Errorf("CustomValue(nonexistent) = %q", got)
 	}
-	if vals := exts.Values("itunes", "author"); !reflect.DeepEqual(vals, []string{"Host"}) {
-		t.Errorf("Values(itunes, author) = %v", vals)
+	if vals := exts.Values("itunes", "AUTHOR"); !reflect.DeepEqual(vals, []string{"Host"}) {
+		t.Errorf("case-insensitive Values(itunes, AUTHOR) = %v", vals)
+	}
+	if got := exts.Value("itunes", "Author"); got != "Host" {
+		t.Errorf("case-insensitive Value(itunes, Author) = %q", got)
 	}
 	if _, ok := exts.First("itunes", "missing"); ok {
 		t.Error("First(itunes, missing) should be false")
-	}
-	if !ext.IsCanonicalNamespace("http://www.itunes.com/dtds/podcast-1.0.dtd") || ext.IsCanonicalNamespace("https://example.org/custom") {
-		t.Error("IsCanonicalNamespace mismatch")
 	}
 }
 

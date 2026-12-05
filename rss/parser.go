@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/ns"
 	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 )
 
@@ -200,7 +201,7 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 	// Tolerate a bogus default namespace stamped on <rss> unless it is a
 	// recognized extension namespace.
 	native := nativeNamespaces
-	if space := c.RawSpace(); space != "" && !ext.IsCanonicalNamespace(space) {
+	if space := c.RawSpace(); space != "" && !ns.IsCanonicalNamespace(space) {
 		native = append([]string{space}, nativeNamespaces...)
 	}
 

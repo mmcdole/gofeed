@@ -104,14 +104,6 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	return parseBytes(data, cfg.baseURL)
 }
 
-// IsJSONFeedVersion reports whether raw is a recognized JSON Feed version URL
-// (https://jsonfeed.org/version/1, 1.0, 1.1, or http:// variants).
-func IsJSONFeedVersion(raw string) bool {
-	s := strings.ToLower(strings.TrimRight(strings.TrimSpace(raw), "/"))
-	return strings.HasPrefix(s, "https://jsonfeed.org/version/") ||
-		strings.HasPrefix(s, "http://jsonfeed.org/version/")
-}
-
 func parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
@@ -130,7 +122,7 @@ func parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	validVersion := false
 	if vraw, ok := rawMap["version"]; ok && !isNullJSON(vraw) {
 		var vs string
-		if json.Unmarshal(vraw, &vs) == nil && IsJSONFeedVersion(vs) {
+		if json.Unmarshal(vraw, &vs) == nil && xmlutil.IsJSONFeedVersion(vs) {
 			validVersion = true
 		}
 	}
