@@ -47,7 +47,7 @@ func ParseText(p *xpp.Parser) (string, error) {
 		return "", err
 	}
 
-	result := text.InnerXML
+	result := StripXMLComments(text.InnerXML)
 	result = strings.TrimSpace(result)
 
 	if strings.Contains(result, CDATA_START) {
@@ -68,6 +68,59 @@ func ParseTextURL(p *xpp.Parser) (string, error) {
 		return "", err
 	}
 	return ResolveURLIfBase(base, s), nil
+}
+
+// StripXMLComments removes XML comments (<!-- ... -->) and processing
+// instructions (<? ... ?>) from raw innerxml while leaving CDATA sections
+// verbatim. Per XML 1.0 §2.5-2.6, comments and PIs are not character data.
+func StripXMLComments(s string) string {
+	if !strings.Contains(s, "<!--") && !strings.Contains(s, "<?") {
+		return s
+	}
+
+	var buf strings.Builder
+	buf.Grow(len(s))
+
+	for i := 0; i < len(s); {
+		if strings.HasPrefix(s[i:], CDATA_START) {
+			end := indexAt(s, CDATA_END, i+len(CDATA_START))
+			if end == -1 {
+				buf.WriteString(s[i:])
+				break
+			}
+			end += len(CDATA_END)
+			buf.WriteString(s[i:end])
+			i = end
+			continue
+		}
+		if strings.HasPrefix(s[i:], "<!--") {
+			end := indexAt(s, "-->", i+4)
+			if end == -1 {
+				buf.WriteString(s[i:])
+				break
+			}
+			i = end + 3
+			continue
+		}
+		if strings.HasPrefix(s[i:], "<?") {
+			end := indexAt(s, "?>", i+2)
+			if end == -1 {
+				buf.WriteString(s[i:])
+				break
+			}
+			i = end + 2
+			continue
+		}
+		next := strings.IndexByte(s[i+1:], '<')
+		if next == -1 {
+			buf.WriteString(s[i:])
+			break
+		}
+		buf.WriteString(s[i : i+1+next])
+		i += 1 + next
+	}
+
+	return buf.String()
 }
 
 // StripCDATA removes CDATA tags from the string

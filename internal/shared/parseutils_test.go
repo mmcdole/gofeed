@@ -146,6 +146,25 @@ brackets or the greater-than sign using concatenated CDATA sections.
 	}
 }
 
+func TestStripXMLComments(t *testing.T) {
+	tests := []struct {
+		in   string
+		want string
+	}{
+		{"plain text", "plain text"},
+		{"My Blog<!-- v2 -->", "My Blog"},
+		{"<!-- tz -->Mon, 02 Jan 2006 15:04:05 GMT", "Mon, 02 Jan 2006 15:04:05 GMT"},
+		{"a<!-- 1 -->b<?pi data?>c", "abc"},
+		{"<![CDATA[<!-- keep -->]]><!-- drop -->", "<![CDATA[<!-- keep -->]]>"},
+		{"<![CDATA[<?keep?>]]><?drop?>", "<![CDATA[<?keep?>]]>"},
+		{"&lt;!-- escaped html --&gt;", "&lt;!-- escaped html --&gt;"},
+		{"unterminated <!-- keeps tail", "unterminated <!-- keeps tail"},
+	}
+	for _, tt := range tests {
+		assert.Equal(t, tt.want, StripXMLComments(tt.in), "input %q", tt.in)
+	}
+}
+
 func TestParseNameAddress(t *testing.T) {
 	tests := []struct {
 		in, name, address string

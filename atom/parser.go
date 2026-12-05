@@ -493,7 +493,7 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 		return "", err
 	}
 
-	result := text.InnerXML
+	result := shared.StripXMLComments(text.InnerXML)
 	result = strings.TrimSpace(result)
 
 	lowerType := strings.ToLower(text.Type)
