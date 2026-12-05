@@ -501,35 +501,44 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 
 	if strings.Contains(result, "<![CDATA[") {
 		result = shared.StripCDATA(result)
-		if lowerType == "html" || strings.Contains(lowerType, "xhtml") {
+		if lowerType == "html" || lowerType == "text/html" || strings.Contains(lowerType, "xhtml") {
 			result, _ = shared.ResolveHTML(base, result)
 		}
+	} else if lowerMode == "base64" {
+		// Atom 0.3 mode="base64" wraps any media type.
+		if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
+			result = string(decoded)
+		}
 	} else {
-		// Atom 0.3 treats escaped content with no type as plain text.
-		untypedText := lowerType == "" && (lowerMode == "" ||
-			(lowerMode == "escaped" && p.Space() == shared.Atom03Namespace))
-
-		if lowerType == "text" ||
-			strings.HasPrefix(lowerType, "text/") ||
-			untypedText {
+		// Decode non-CDATA contents depending on type and Atom 0.3 mode.
+		// Omitted type defaults to text/plain (Atom 0.3) or text (Atom 1.0).
+		switch {
+		case lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/"):
 			result = shared.DecodeEntities(result)
-		} else if strings.Contains(lowerType, "xhtml") {
+			if lowerType == "text/html" {
+				result, _ = shared.ResolveHTML(base, result)
+			}
+		case strings.Contains(lowerType, "xhtml"):
+			if lowerMode == "escaped" {
+				result = shared.DecodeEntities(result)
+			}
 			result = ap.stripWrappingDiv(result)
 			result, _ = shared.ResolveHTML(base, result)
-		} else if lowerType == "html" {
+		case lowerType == "html":
 			result = ap.stripWrappingDiv(result)
 			result = shared.DecodeEntities(result)
 			result, _ = shared.ResolveHTML(base, result)
-		} else if lowerMode == "base64" || isBinaryMediaType(lowerType) {
-			// Decode base64 only when the content says so: an explicit Atom 0.3
-			// mode="base64", or a binary media type. Decoding by default
+		case lowerMode == "escaped":
+			result = shared.DecodeEntities(result)
+		case isBinaryMediaType(lowerType):
+			// Decode base64 only for binary media types. Decoding by default
 			// corrupts ordinary text whose type happens to be valid base64
 			// (e.g. "test").
 			if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
 				result = string(decoded)
 			}
 		}
-		// else: text with an unknown/non-binary type, leave it as parsed.
+		// default: text with an unknown/non-binary type, leave it as parsed.
 	}
 
 	// resolve relative URIs in URI-containing elements according to xml:base
