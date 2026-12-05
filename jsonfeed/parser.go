@@ -34,6 +34,8 @@ type Parser struct {
 	dateParser  func(string) (time.Time, error)
 }
 
+var defaultParser = NewParser()
+
 // NewParser returns a configured immutable JSON Feed parser.
 func NewParser(opts ...Option) *Parser {
 	p := &Parser{}
@@ -43,6 +45,11 @@ func NewParser(opts ...Option) *Parser {
 		}
 	}
 	return p
+}
+
+// Parse decodes a JSON Feed from r using the default Parser.
+func Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	return defaultParser.Parse(r, opts...)
 }
 
 // Parse decodes a JSON Feed from r. A single leading UTF-8 BOM is ignored.

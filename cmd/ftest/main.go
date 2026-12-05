@@ -102,11 +102,11 @@ func parseURL(ctx context.Context, feedType, rawURL string) (any, error) {
 func parseReader(feedType string, r io.Reader, baseURL, contentType string) (any, error) {
 	switch strings.ToLower(feedType) {
 	case "rss", "r":
-		return rss.NewParser().Parse(r, rss.WithBaseURL(baseURL), rss.WithContentType(contentType))
+		return rss.Parse(r, rss.WithBaseURL(baseURL), rss.WithContentType(contentType))
 	case "atom", "a":
-		return atom.NewParser().Parse(r, atom.WithBaseURL(baseURL), atom.WithContentType(contentType))
+		return atom.Parse(r, atom.WithBaseURL(baseURL), atom.WithContentType(contentType))
 	case "json", "j":
-		return jsonfeed.NewParser().Parse(r, jsonfeed.WithBaseURL(baseURL))
+		return jsonfeed.Parse(r, jsonfeed.WithBaseURL(baseURL))
 	default:
 		return gofeed.Parse(r, gofeed.WithBaseURL(baseURL), gofeed.WithContentType(contentType))
 	}

@@ -39,7 +39,7 @@ func TestParser_Atom10(t *testing.T) {
 			</entry>
 		</feed>`
 
-		f, err := atom.NewParser().Parse(strings.NewReader(in), atom.WithBaseURL("https://example.org/feeds/atom.xml"))
+		f, err := atom.Parse(strings.NewReader(in), atom.WithBaseURL("https://example.org/feeds/atom.xml"))
 		if err != nil {
 			t.Fatalf("Parse error: %v", err)
 		}

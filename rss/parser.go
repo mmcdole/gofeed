@@ -49,6 +49,8 @@ type Parser struct {
 	dateParser  func(string) (time.Time, error)
 }
 
+var defaultParser = NewParser()
+
 // NewParser returns a configured immutable RSS parser.
 func NewParser(opts ...Option) *Parser {
 	p := &Parser{}
@@ -58,6 +60,11 @@ func NewParser(opts ...Option) *Parser {
 		}
 	}
 	return p
+}
+
+// Parse parses an RSS XML stream into a *Feed using the default Parser.
+func Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	return defaultParser.Parse(r, opts...)
 }
 
 // Parse parses an RSS XML stream into a *Feed.

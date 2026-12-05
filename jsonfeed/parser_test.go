@@ -33,8 +33,7 @@ func TestParser_Parse(t *testing.T) {
 		}]
 	}`
 
-	p := jsonfeed.NewParser()
-	f, err := p.Parse(strings.NewReader(in), jsonfeed.WithBaseURL("https://example.org/feeds/main.json"))
+	f, err := jsonfeed.Parse(strings.NewReader(in), jsonfeed.WithBaseURL("https://example.org/feeds/main.json"))
 	if err != nil {
 		t.Fatalf("Parse error: %v", err)
 	}
