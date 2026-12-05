@@ -130,9 +130,13 @@ func (t *DefaultRSSTranslator) translateFeedItem(rssItem *rss.Item) *Item {
 		item.Content = t.atomExtValue(rssItem.Extensions, "content")
 	}
 
+	if item.Link == "" {
+		item.Link = t.atomExtAlternateLink(rssItem.Extensions)
+	}
 	if len(rssItem.Links) > 0 {
 		item.Links = append(item.Links, rssItem.Links...)
 	}
+	item.Links = append(item.Links, t.atomExtLinks(rssItem.Extensions)...)
 
 	item.Published = t.translateItemPublished(rssItem)
 	item.PublishedParsed = t.translateItemPublishedParsed(rssItem)
@@ -154,22 +158,11 @@ func (t *DefaultRSSTranslator) translateFeedItem(rssItem *rss.Item) *Item {
 	return item
 }
 
-func (t *DefaultRSSTranslator) translateFeedLink(rss *rss.Feed) (link string) {
+func (t *DefaultRSSTranslator) translateFeedLink(rss *rss.Feed) string {
 	if rss.Link != "" {
 		return rss.Link
 	}
-	// Fall back to an embedded atom:link with rel="alternate" (or no rel),
-	// which points at the site the way <link> does.
-	for _, ex := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, rss.Extensions) {
-		if links, ok := ex["link"]; ok {
-			for _, l := range links {
-				if l.Attrs["rel"] == "" || l.Attrs["rel"] == "alternate" {
-					return l.Attrs["href"]
-				}
-			}
-		}
-	}
-	return ""
+	return t.atomExtAlternateLink(rss.Extensions)
 }
 
 func (t *DefaultRSSTranslator) translateFeedFeedLink(rss *rss.Feed) (link string) {
@@ -190,13 +183,30 @@ func (t *DefaultRSSTranslator) translateFeedLinks(rss *rss.Feed) (links []string
 	if len(rss.Links) > 0 {
 		links = append(links, rss.Links...)
 	}
-	atomExtensions := t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, rss.Extensions)
-	for _, ex := range atomExtensions {
-		if lks, ok := ex["link"]; ok {
-			for _, l := range lks {
-				if l.Attrs["rel"] == "" || l.Attrs["rel"] == "alternate" || l.Attrs["rel"] == "self" {
-					links = append(links, l.Attrs["href"])
-				}
+	return append(links, t.atomExtLinks(rss.Extensions)...)
+}
+
+// atomExtAlternateLink returns the href of the first embedded atom:link with
+// rel="alternate" (or no rel), matching the role of a plain RSS <link>.
+func (t *DefaultRSSTranslator) atomExtAlternateLink(exts ext.Extensions) string {
+	for _, ex := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, exts) {
+		for _, l := range ex["link"] {
+			if (l.Attrs["rel"] == "" || l.Attrs["rel"] == "alternate") && l.Attrs["href"] != "" {
+				return l.Attrs["href"]
+			}
+		}
+	}
+	return ""
+}
+
+// atomExtLinks returns the hrefs of embedded atom:link elements with rel
+// alternate, self, or omitted.
+func (t *DefaultRSSTranslator) atomExtLinks(exts ext.Extensions) (links []string) {
+	for _, ex := range t.extensionsForKeys([]string{"atom", "atom10", "atom03"}, exts) {
+		for _, l := range ex["link"] {
+			rel := l.Attrs["rel"]
+			if (rel == "" || rel == "alternate" || rel == "self") && l.Attrs["href"] != "" {
+				links = append(links, l.Attrs["href"])
 			}
 		}
 	}
@@ -249,6 +259,22 @@ func (t *DefaultRSSTranslator) translateFeedImage(rss *rss.Feed) *Image {
 	return firstImageFromHtmlDocument(rss.Description)
 }
 
+// splitKeywords splits a comma-separated iTunes keywords string into individual
+// categories, trimming surrounding whitespace from each and dropping empty
+// entries. This mirrors how a plain <category> contributes a trimmed value, so
+// "news, politics" yields "news","politics" (not " politics") and "a,,c" does
+// not yield an empty category.
+func splitKeywords(keywords string) []string {
+	parts := strings.Split(keywords, ",")
+	result := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if p = strings.TrimSpace(p); p != "" {
+			result = append(result, p)
+		}
+	}
+	return result
+}
+
 // translateFeedCategories merges plain channel categories with itunes
 // keywords, itunes categories (and subcategories) and dc:subject values.
 func (t *DefaultRSSTranslator) translateFeedCategories(rss *rss.Feed) (categories []string) {
@@ -261,8 +287,7 @@ func (t *DefaultRSSTranslator) translateFeedCategories(rss *rss.Feed) (categorie
 	}
 
 	if rss.ITunesExt != nil && rss.ITunesExt.Keywords != "" {
-		keywords := strings.Split(rss.ITunesExt.Keywords, ",")
-		cats = append(cats, keywords...)
+		cats = append(cats, splitKeywords(rss.ITunesExt.Keywords)...)
 	}
 
 	if rss.ITunesExt != nil && rss.ITunesExt.Categories != nil {
@@ -414,8 +439,7 @@ func (t *DefaultRSSTranslator) translateItemCategories(rssItem *rss.Item) (categ
 	}
 
 	if rssItem.ITunesExt != nil && rssItem.ITunesExt.Keywords != "" {
-		keywords := strings.Split(rssItem.ITunesExt.Keywords, ",")
-		cats = append(cats, keywords...)
+		cats = append(cats, splitKeywords(rssItem.ITunesExt.Keywords)...)
 	}
 
 	if rssItem.DublinCoreExt != nil && rssItem.DublinCoreExt.Subject != nil {
@@ -766,7 +790,7 @@ func (t *DefaultJSONTranslator) Translate(feed interface{}) (*Feed, error) {
 
 	result.Items = make([]*Item, 0, len(jsonFeed.Items))
 	for _, i := range jsonFeed.Items {
-		result.Items = append(result.Items, t.translateFeedItem(i))
+		result.Items = append(result.Items, t.translateFeedItem(i, result))
 	}
 
 	// TODO UserComment is missing in global Feed
@@ -778,7 +802,7 @@ func (t *DefaultJSONTranslator) Translate(feed interface{}) (*Feed, error) {
 	return result, nil
 }
 
-func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item) *Item {
+func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item, feed *Feed) *Item {
 	item := &Item{
 		GUID:        jsonItem.ID,
 		Link:        jsonItem.URL,
@@ -824,6 +848,22 @@ func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item) *Item {
 		item.Authors = jsonPersons(jsonItem.Authors)
 	} else if item.Author != nil {
 		item.Authors = []*Person{item.Author}
+	}
+
+	if jsonItem.Author == nil && jsonItem.Authors == nil && feed != nil {
+		if feed.Author != nil {
+			a := *feed.Author
+			item.Author = &a
+		}
+		if len(feed.Authors) > 0 {
+			item.Authors = make([]*Person, len(feed.Authors))
+			for i, a := range feed.Authors {
+				if a != nil {
+					cp := *a
+					item.Authors[i] = &cp
+				}
+			}
+		}
 	}
 
 	if len(jsonItem.Tags) > 0 {

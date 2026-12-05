@@ -279,6 +279,20 @@ func normalizeEndOfDayHour(d string) (string, bool) {
 	return d[:i-2] + "00" + d[i:], true
 }
 
+// correctRFC5322TwoDigitYear converts Go's two-digit-year pivot to the pivot
+// required by RFC 5322 4.3 for RFC 822, RFC 850 and RFC 5322 date layouts.
+// Go maps years 00 through 68 to 2000 through 2068, while the RFC maps years
+// 50 through 99 to 1900 through 1999. Years 69 through 99 already agree.
+func correctRFC5322TwoDigitYear(layout string, t time.Time) time.Time {
+	if !strings.Contains(layout, "Jan 06") && !strings.Contains(layout, "-Jan-06") {
+		return t
+	}
+	if t.Year() >= 2050 && t.Year() <= 2068 {
+		return t.AddDate(-100, 0, 0)
+	}
+	return t
+}
+
 // ParseDate parses a given date string using a large
 // list of commonly found feed date formats.
 func ParseDate(ds string) (time.Time, error) {
@@ -293,7 +307,8 @@ func ParseDate(ds string) (time.Time, error) {
 	// Retried only after every layout has already failed, so no date that
 	// parses today can change meaning.
 	if n, ok := normalizeEndOfDayHour(d); ok {
-		if t, ok := parseLayouts(n); ok {
+		if t, ok := parseLayouts(n); ok &&
+			t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 && t.Nanosecond() == 0 {
 			return t.AddDate(0, 0, 1), nil
 		}
 	}
@@ -314,7 +329,7 @@ func parseLayouts(d string) (time.Time, bool) {
 	}
 	for _, f := range dateFormats {
 		if t, err := time.Parse(f, d); err == nil {
-			return t, true
+			return correctRFC5322TwoDigitYear(f, t), true
 		}
 	}
 	if !namedZoneFirst {
@@ -328,16 +343,19 @@ func parseLayouts(d string) (time.Time, bool) {
 
 func parseNamedZone(d string) (time.Time, bool) {
 	for _, f := range dateFormatsWithNamedZone {
-		t, err := time.Parse(f, d)
+		// ParseInLocation with UTC avoids consulting time.Local, which would
+		// otherwise resolve abbreviations like EST against the host timezone's
+		// historical rules (e.g. America/Chicago turning EST into CST).
+		t, err := time.ParseInLocation(f, d, time.UTC)
 		if err != nil {
 			continue
 		}
+		t = correctRFC5322TwoDigitYear(f, t)
 
-		// time.Parse gives an unknown zone abbreviation a zero offset, and its
-		// handling of known ones is host-dependent. If we recognise the
-		// abbreviation, rebuild the time with our own offset so the result is
-		// correct and deterministic. An unrecognised abbreviation is left as
-		// parsed (best effort).
+		// time.ParseInLocation gives non-UTC zone abbreviations a zero offset.
+		// If we recognise the abbreviation, rebuild the time with our own
+		// fixed offset so the result is correct and deterministic. An
+		// unrecognised abbreviation is left as parsed (best effort).
 		if name, offset := t.Zone(); name != "" {
 			if want, ok := timezoneAbbreviations[name]; ok && want != offset {
 				t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),

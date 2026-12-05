@@ -1,0 +1,25 @@
+<!--
+Description: Atom 0.3 mode/type combinations (no-xmlns escaped, explicit mode="xml", typed base64, escaped xhtml, text/html xml:base)
+-->
+<feed version="0.3" xml:base="http://example.org/dir/">
+  <entry>
+    <title>No xmlns escaped</title>
+    <content mode="escaped">A &amp; B &lt; C</content>
+  </entry>
+  <entry>
+    <title>Explicit mode xml</title>
+    <content mode="xml">A &amp; B</content>
+  </entry>
+  <entry>
+    <title>Typed base64</title>
+    <content type="text/html" mode="base64">PHA+SGVsbG88L3A+</content>
+  </entry>
+  <entry>
+    <title>Escaped xhtml</title>
+    <content type="application/xhtml+xml" mode="escaped">&lt;div xmlns="http://www.w3.org/1999/xhtml"&gt;&lt;a href="page.html"&gt;Hi&lt;/a&gt;&lt;/div&gt;</content>
+  </entry>
+  <entry>
+    <title>Escaped text/html with xml:base</title>
+    <content type="text/html" mode="escaped">&lt;a href="page.html"&gt;Hi&lt;/a&gt;</content>
+  </entry>
+</feed>
