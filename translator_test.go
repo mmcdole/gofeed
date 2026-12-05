@@ -269,3 +269,52 @@ func TestITunesKeywordsCategories(t *testing.T) {
 	assert.Equal(t, []string{"a", "c", "d"}, feed.Items[0].Categories)
 	assert.Nil(t, feed.Items[1].Categories)
 }
+
+// An RSS item with an embedded atom:link falls back to it for Item.Link and
+// collects alternate/self links into Item.Links, mirroring feed-level links
+// (issue #369).
+func TestRSSItemAtomLinkFallback(t *testing.T) {
+	in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+		<channel>
+			<title>t</title>
+			<atom:link rel="alternate" href="https://example.com/"/>
+			<item>
+				<title>alternate only</title>
+				<atom:link rel="alternate" href="https://example.com/1"/>
+			</item>
+			<item>
+				<title>omitted rel defaults to alternate</title>
+				<atom:link href="https://example.com/2"/>
+			</item>
+			<item>
+				<title>plain link takes precedence and atom links still collect</title>
+				<link>https://example.com/3</link>
+				<atom:link rel="alternate" href="https://example.com/3-alt"/>
+				<atom:link rel="self" href="https://example.com/3-self"/>
+				<atom:link rel="replies" href="https://example.com/3-replies"/>
+			</item>
+			<item>
+				<title>non-alternate rels do not populate Link</title>
+				<atom:link rel="self" href="https://example.com/4-self"/>
+				<atom:link rel="enclosure" href="https://example.com/4.mp3"/>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	assert.Equal(t, "https://example.com/", feed.Link)
+	require.Len(t, feed.Items, 4)
+
+	assert.Equal(t, "https://example.com/1", feed.Items[0].Link)
+	assert.Equal(t, []string{"https://example.com/1"}, feed.Items[0].Links)
+
+	assert.Equal(t, "https://example.com/2", feed.Items[1].Link)
+	assert.Equal(t, []string{"https://example.com/2"}, feed.Items[1].Links)
+
+	assert.Equal(t, "https://example.com/3", feed.Items[2].Link)
+	assert.Equal(t, []string{"https://example.com/3", "https://example.com/3-alt", "https://example.com/3-self"}, feed.Items[2].Links)
+
+	assert.Equal(t, "", feed.Items[3].Link)
+	assert.Equal(t, []string{"https://example.com/4-self"}, feed.Items[3].Links)
+}
