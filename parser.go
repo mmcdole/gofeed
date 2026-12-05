@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -126,7 +127,72 @@ func (f *Parser) Parse(feed io.Reader) (*Feed, error) {
 		return f.parseJSONFeed(br)
 	}
 
+	// When the input isn't a recognizable feed, distinguish an HTML document
+	// (error page, login wall, bot challenge) from a bare detection failure
+	// while keeping errors.Is(err, ErrFeedTypeNotDetected) true.
+	if looksLikeHTML(prefix) {
+		return nil, fmt.Errorf("%w: got an HTML document, not a feed", ErrFeedTypeNotDetected)
+	}
 	return nil, ErrFeedTypeNotDetected
+}
+
+// looksLikeHTML reports whether data begins with an HTML document rather than a
+// feed. It inspects the same leading bytes used for feed detection and is used
+// only to make the "not a feed" error clearer, never to parse anything.
+// Recognized starts are an HTML doctype and the html/head/body root elements
+// (optionally preceded by whitespace, BOM, or comments).
+func looksLikeHTML(data []byte) bool {
+	trimmed := skipLeadingHTMLTrivia(data)
+
+	// Lowercase a short, bounded prefix for a case-insensitive match; only the
+	// opening tag matters, so a small window is plenty and avoids copying a
+	// large buffer.
+	const window = 64
+	if len(trimmed) > window {
+		trimmed = trimmed[:window]
+	}
+	head := strings.ToLower(string(trimmed))
+
+	return startsWithTag(head, "!doctype html") ||
+		startsWithTag(head, "html") ||
+		startsWithTag(head, "head") ||
+		startsWithTag(head, "body")
+}
+
+// skipLeadingHTMLTrivia strips leading whitespace, BOM bytes, and HTML
+// comments so pages that open with a comment before <!DOCTYPE html> or <html>
+// are still recognized without treating bare comments as HTML.
+func skipLeadingHTMLTrivia(data []byte) []byte {
+	const wsAndBOM = " \r\n\t\x00\xEF\xBB\xBF\xFE\xFF"
+	for {
+		data = bytes.TrimLeft(data, wsAndBOM)
+		if !bytes.HasPrefix(data, []byte("<!--")) {
+			return data
+		}
+		end := bytes.Index(data[4:], []byte("-->"))
+		if end < 0 {
+			return data
+		}
+		data = data[4+end+3:]
+	}
+}
+
+// startsWithTag reports whether head opens with the given tag name, requiring a
+// tag delimiter after it so that, e.g., "html" matches <html> and <html lang>
+// but not a <htmlish> element.
+func startsWithTag(head, tag string) bool {
+	if !strings.HasPrefix(head, "<"+tag) {
+		return false
+	}
+	rest := head[1+len(tag):]
+	if rest == "" {
+		return true
+	}
+	switch rest[0] {
+	case ' ', '\t', '\r', '\n', '>', '/':
+		return true
+	}
+	return false
 }
 
 // ParseURL fetches the contents of a given url and
@@ -179,7 +245,11 @@ func (f *Parser) ParseURLWithContext(feedURL string, ctx context.Context) (feed 
 	}
 
 	if f.MaxByteSize <= 0 {
-		return f.Parse(resp.Body)
+		feed, err = f.Parse(resp.Body)
+		if err != nil {
+			return nil, annotateNonFeedResponse(err, resp)
+		}
+		return feed, nil
 	}
 	body := &limitedReader{r: resp.Body, left: f.MaxByteSize}
 	feed, err = f.Parse(body)
@@ -187,7 +257,7 @@ func (f *Parser) ParseURLWithContext(feedURL string, ctx context.Context) (feed 
 		return nil, ErrResponseTooLarge
 	}
 	if err != nil {
-		return nil, err
+		return nil, annotateNonFeedResponse(err, resp)
 	}
 	// XML parsers stop at the root's closing tag. Check the remaining body
 	// through the same limit before returning success, including any error
@@ -196,6 +266,24 @@ func (f *Parser) ParseURLWithContext(feedURL string, ctx context.Context) (feed 
 		return nil, err
 	}
 	return feed, nil
+}
+
+// annotateNonFeedResponse adds HTTP status and HTML content-type context when
+// Parse returned bare ErrFeedTypeNotDetected (for example an HTTP 202 bot
+// challenge with an empty text/html body). Errors already annotated by Parse
+// are returned unchanged.
+func annotateNonFeedResponse(err error, resp *http.Response) error {
+	if err != ErrFeedTypeNotDetected || resp == nil {
+		return err
+	}
+	mediaType, _, perr := mime.ParseMediaType(resp.Header.Get("Content-Type"))
+	if perr != nil {
+		return err
+	}
+	if mediaType == "text/html" || mediaType == "application/xhtml+xml" {
+		return fmt.Errorf("%w: got %s response (HTTP %d), not a feed", ErrFeedTypeNotDetected, mediaType, resp.StatusCode)
+	}
+	return err
 }
 
 // limitedReader returns ErrResponseTooLarge once more than the configured
