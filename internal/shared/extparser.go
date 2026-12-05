@@ -1,11 +1,19 @@
 package shared
 
 import (
+	"errors"
 	"strings"
 
 	"github.com/mmcdole/gofeed/extensions"
 	xpp "github.com/mmcdole/goxpp/v2"
 )
+
+// MaxXMLDepth caps recursive descent in extension and Atom XHTML element trees
+// to prevent stack overflow on maliciously nested XML.
+const MaxXMLDepth = 512
+
+// ErrMaxXMLDepth is returned when XML nesting exceeds MaxXMLDepth.
+var ErrMaxXMLDepth = errors.New("gofeed: XML nesting exceeds maximum depth")
 
 const (
 	Atom10Namespace   = "http://www.w3.org/2005/Atom"
@@ -47,7 +55,7 @@ func IsCanonicalNamespace(space string) bool {
 func ParseExtension(fe ext.Extensions, p *xpp.Parser) (ext.Extensions, error) {
 	prefix := PrefixForNamespace(p.Space(), p)
 
-	result, err := parseExtensionElement(p)
+	result, err := parseExtensionElement(p, 1)
 	if err != nil {
 		return nil, err
 	}
@@ -65,7 +73,10 @@ func ParseExtension(fe ext.Extensions, p *xpp.Parser) (ext.Extensions, error) {
 	return fe, nil
 }
 
-func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
+func parseExtensionElement(p *xpp.Parser, depth int) (e ext.Extension, err error) {
+	if depth > MaxXMLDepth {
+		return e, ErrMaxXMLDepth
+	}
 	if err = p.Expect(xpp.StartTag, "*"); err != nil {
 		return e, err
 	}
@@ -75,10 +86,10 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 	e.Attrs = map[string]string{}
 
 	for _, attr := range p.Attrs() {
-		// Skip prefixed namespace declarations (xmlns:prefix="...") so they
-		// never overwrite real attributes sharing the same local name
-		// (e.g. xmlns:type clobbering type="image/jpeg").
-		if attr.Name.Space == "xmlns" {
+		// Skip namespace declarations (xmlns="..." and xmlns:prefix="...") so
+		// they never leak into extension attributes or overwrite real
+		// attributes sharing the same local name.
+		if attr.Name.Space == "xmlns" || (attr.Name.Space == "" && attr.Name.Local == "xmlns") {
 			continue
 		}
 		// TODO: Alright that we are stripping
@@ -101,7 +112,7 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 			if err := resolveAttrs(p); err != nil {
 				return e, err
 			}
-			child, err := parseExtensionElement(p)
+			child, err := parseExtensionElement(p, depth+1)
 			if err != nil {
 				return e, err
 			}

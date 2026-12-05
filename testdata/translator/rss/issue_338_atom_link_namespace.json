@@ -25,8 +25,7 @@
           "value": "",
           "attrs": {
             "href": "https://simplecast.superfeedr.com",
-            "rel": "hub",
-            "xmlns": "http://www.w3.org/2005/Atom"
+            "rel": "hub"
           },
           "children": {}
         }

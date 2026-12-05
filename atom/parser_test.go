@@ -125,3 +125,22 @@ func TestParser_Parse_UTF16(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "日本語 🚀", f.Title)
 }
+
+// Deeply nested XHTML inside atom:content must return an error rather than
+// overflowing the stack (issue #417).
+func TestParser_Parse_XHTMLMaxDepth(t *testing.T) {
+	depth := 600
+	in := `<feed xmlns="http://www.w3.org/2005/Atom">
+		<title>t</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated>
+		<entry>
+			<title>e</title><id>urn:uuid:2</id><updated>2026-01-01T00:00:00Z</updated>
+			<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">` +
+		strings.Repeat("<div>", depth) + "x" + strings.Repeat("</div>", depth) +
+		`</div></content>
+		</entry>
+	</feed>`
+
+	_, err := (&atom.Parser{}).Parse(strings.NewReader(in))
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "maximum depth")
+}

@@ -24,6 +24,10 @@ import (
 // this.
 const defaultRequestTimeout = 30 * time.Second
 
+// defaultAcceptHeader advertises feed MIME types for content-negotiated
+// endpoints while still accepting any fallback representation.
+const defaultAcceptHeader = "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8"
+
 // ErrResponseTooLarge is returned when a response body exceeds Parser.MaxByteSize.
 var ErrResponseTooLarge = errors.New("gofeed: response body exceeds MaxByteSize")
 
@@ -228,6 +232,7 @@ func (f *Parser) ParseURLWithContext(feedURL string, ctx context.Context) (feed 
 		return nil, err
 	}
 	req.Header.Set("User-Agent", f.UserAgent)
+	req.Header.Set("Accept", defaultAcceptHeader)
 
 	if f.AuthConfig != nil && f.AuthConfig.Username != "" && f.AuthConfig.Password != "" {
 		req.SetBasicAuth(f.AuthConfig.Username, f.AuthConfig.Password)

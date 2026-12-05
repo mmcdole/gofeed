@@ -499,3 +499,116 @@ func TestLowercaseITunesNamespaceURI(t *testing.T) {
 	require.NotNil(t, feed.Items[0].ITunesExt)
 	assert.Equal(t, "1234", feed.Items[0].ITunesExt.Duration)
 }
+
+// When a primary date field is present but unparseable, the parsed timestamp
+// must stay nil instead of silently pulling a different date from a fallback
+// field (issue #414).
+func TestTranslator_NoSplitBrainPublishedDates(t *testing.T) {
+	t.Run("atom entry with unparseable published does not borrow updatedParsed", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom">
+			<title>t</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated>
+			<entry>
+				<title>e</title><id>urn:uuid:2</id>
+				<published>not-a-date</published>
+				<updated>2026-02-03T04:05:06Z</updated>
+			</entry>
+		</feed>`
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "not-a-date", feed.Items[0].Published)
+		assert.Nil(t, feed.Items[0].PublishedParsed)
+		require.NotNil(t, feed.Items[0].UpdatedParsed)
+	})
+
+	t.Run("rss item with unparseable pubDate does not borrow dc:date", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/">
+			<channel>
+				<title>t</title>
+				<lastBuildDate>not-a-date</lastBuildDate>
+				<dc:date>2026-01-01T00:00:00Z</dc:date>
+				<item>
+					<title>i</title>
+					<pubDate>not-a-date</pubDate>
+					<dc:date>2026-02-03T04:05:06Z</dc:date>
+				</item>
+			</channel>
+		</rss>`
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		assert.Equal(t, "not-a-date", feed.Updated)
+		assert.Nil(t, feed.UpdatedParsed)
+		require.Len(t, feed.Items, 1)
+		assert.Equal(t, "not-a-date", feed.Items[0].Published)
+		assert.Nil(t, feed.Items[0].PublishedParsed)
+		require.NotNil(t, feed.Items[0].UpdatedParsed)
+	})
+}
+
+// Atom generator versions that already start with "v" or "V" must not produce
+// a doubled "vv" prefix (issue #415).
+func TestAtomGeneratorVersionPrefix(t *testing.T) {
+	in := `<feed xmlns="http://www.w3.org/2005/Atom">
+		<title>t</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated>
+		<generator version="v2.0" uri="https://example.org">WordPress</generator>
+	</feed>`
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	assert.Equal(t, "WordPress v2.0 https://example.org", feed.Generator)
+}
+
+// JSON Feed translation must clone item tags so mutating Item.Categories does
+// not mutate the original json.Feed retained via KeepOriginalFeed (issue #416).
+func TestJSONTranslator_ClonesTags(t *testing.T) {
+	in := `{"version":"https://jsonfeed.org/version/1.1","title":"t","items":[{"id":"1","tags":["go","rss"]}]}`
+	p := gofeed.NewParser()
+	p.KeepOriginalFeed = true
+	feed, err := p.ParseString(in)
+	require.NoError(t, err)
+	require.Len(t, feed.Items, 1)
+	feed.Items[0].Categories[0] = "mutated"
+
+	orig, ok := feed.OriginalFeed().(*json.Feed)
+	require.True(t, ok)
+	assert.Equal(t, []string{"go", "rss"}, orig.Items[0].Tags)
+}
+
+// Both RSS and Atom translators must promote media:thumbnail and media:content
+// images, including nested media:group elements such as YouTube Atom feeds
+// (issue #419).
+func TestTranslator_MediaThumbnailAndContentImages(t *testing.T) {
+	t.Run("youtube atom media:group thumbnail", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/">
+			<title>Channel</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated>
+			<entry>
+				<title>Video</title><id>urn:uuid:2</id><updated>2026-01-01T00:00:00Z</updated>
+				<media:group>
+					<media:content url="https://example.org/video.mp4" type="video/mp4"/>
+					<media:thumbnail url="https://example.org/thumb.jpg" width="480" height="360"/>
+				</media:group>
+			</entry>
+		</feed>`
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		require.Len(t, feed.Items, 1)
+		require.NotNil(t, feed.Items[0].Image)
+		assert.Equal(t, "https://example.org/thumb.jpg", feed.Items[0].Image.URL)
+	})
+
+	t.Run("rss direct media:thumbnail", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+			<channel>
+				<title>News</title>
+				<item>
+					<title>Story</title>
+					<media:thumbnail url="https://example.org/story.jpg"/>
+				</item>
+			</channel>
+		</rss>`
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		require.Len(t, feed.Items, 1)
+		require.NotNil(t, feed.Items[0].Image)
+		assert.Equal(t, "https://example.org/story.jpg", feed.Items[0].Image.URL)
+	})
+}

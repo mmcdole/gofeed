@@ -3,6 +3,7 @@ package gofeed
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -76,13 +77,12 @@ func (t *DefaultRSSTranslator) Translate(feed interface{}) (*Feed, error) {
 		result.Copyright = firstString(dc.Rights)
 	}
 
-	result.Updated = rss.LastBuildDate
-	if result.Updated == "" && dc != nil {
+	if rss.LastBuildDate != "" {
+		result.Updated = rss.LastBuildDate
+		result.UpdatedParsed = rss.LastBuildDateParsed
+	} else if dc != nil && dc.Date != nil {
 		result.Updated = firstString(dc.Date)
-	}
-	result.UpdatedParsed = rss.LastBuildDateParsed
-	if result.UpdatedParsed == nil && dc != nil && dc.Date != nil {
-		if date, err := shared.ParseDate(firstString(dc.Date)); err == nil {
+		if date, err := shared.ParseDate(result.Updated); err == nil {
 			result.UpdatedParsed = &date
 		}
 	}
@@ -365,7 +365,7 @@ func (t *DefaultRSSTranslator) translateItemPublished(rssItem *rss.Item) (pubDat
 }
 
 func (t *DefaultRSSTranslator) translateItemPublishedParsed(rssItem *rss.Item) (pubDate *time.Time) {
-	if rssItem.PubDateParsed != nil {
+	if rssItem.PubDate != "" {
 		return rssItem.PubDateParsed
 	}
 	pubDateText := ""
@@ -407,20 +407,14 @@ func (t *DefaultRSSTranslator) translateItemAuthors(rssItem *rss.Item) []*Person
 }
 
 // translateItemImage picks the item image from the first populated source:
-// itunes:image, a media:content image, an image enclosure, then a scan of the
-// item content and description HTML (unless disabled).
+// itunes:image, a media:content or media:thumbnail image, an image enclosure,
+// then a scan of the item content and description HTML (unless disabled).
 func (t *DefaultRSSTranslator) translateItemImage(rssItem *rss.Item) *Image {
 	if rssItem.ITunesExt != nil && rssItem.ITunesExt.Image != "" {
 		return &Image{URL: rssItem.ITunesExt.Image}
 	}
-	if media, ok := rssItem.Extensions["media"]; ok {
-		if content, ok := media["content"]; ok {
-			for _, c := range content {
-				if strings.Contains(c.Attrs["type"], "image") || strings.Contains(c.Attrs["medium"], "image") {
-					return &Image{URL: c.Attrs["url"]}
-				}
-			}
-		}
+	if img := mediaImage(rssItem.Extensions); img != nil {
+		return img
 	}
 	for _, enc := range rssItem.Enclosures {
 		if strings.HasPrefix(enc.Type, "image/") {
@@ -435,6 +429,39 @@ func (t *DefaultRSSTranslator) translateItemImage(rssItem *rss.Item) *Image {
 	}
 	if img := firstImageFromHtmlDocument(rssItem.Description); img != nil {
 		return img
+	}
+	return nil
+}
+
+// mediaImage extracts the first image URL from Media RSS extensions, checking
+// media:content (image type/medium) and media:thumbnail directly and inside
+// media:group containers.
+func mediaImage(extensions ext.Extensions) *Image {
+	media, ok := extensions["media"]
+	if !ok {
+		return nil
+	}
+	if img := mediaImageFromChildren(media); img != nil {
+		return img
+	}
+	for _, g := range media["group"] {
+		if img := mediaImageFromChildren(g.Children); img != nil {
+			return img
+		}
+	}
+	return nil
+}
+
+func mediaImageFromChildren(children map[string][]ext.Extension) *Image {
+	for _, c := range children["content"] {
+		if u := c.Attrs["url"]; u != "" && (strings.Contains(c.Attrs["type"], "image") || strings.Contains(c.Attrs["medium"], "image")) {
+			return &Image{URL: u}
+		}
+	}
+	for _, th := range children["thumbnail"] {
+		if u := th.Attrs["url"]; u != "" {
+			return &Image{URL: u}
+		}
 	}
 	return nil
 }
@@ -659,8 +686,11 @@ func (t *DefaultAtomTranslator) Translate(feed interface{}) (*Feed, error) {
 
 	if atomFeed.Generator != nil {
 		generator := atomFeed.Generator.Value
-		if atomFeed.Generator.Version != "" {
-			generator += " v" + atomFeed.Generator.Version
+		if v := atomFeed.Generator.Version; v != "" {
+			if !strings.HasPrefix(v, "v") && !strings.HasPrefix(v, "V") {
+				v = "v" + v
+			}
+			generator += " " + v
 		}
 		if atomFeed.Generator.URI != "" {
 			generator += " " + atomFeed.Generator.URI
@@ -703,12 +733,11 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors
 	}
 
 	// Published falls back to the update time when absent.
-	item.Published = entry.Published
-	if item.Published == "" {
+	if entry.Published != "" {
+		item.Published = entry.Published
+		item.PublishedParsed = entry.PublishedParsed
+	} else {
 		item.Published = entry.Updated
-	}
-	item.PublishedParsed = entry.PublishedParsed
-	if item.PublishedParsed == nil {
 		item.PublishedParsed = entry.UpdatedParsed
 	}
 
@@ -726,6 +755,7 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors
 		item.Author = item.Authors[0]
 	}
 
+	item.Image = mediaImage(entry.Extensions)
 	item.Categories = atomCategories(entry.Categories)
 
 	for _, l := range entry.Links {
@@ -927,7 +957,7 @@ func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item, feed *Fee
 	}
 
 	if len(jsonItem.Tags) > 0 {
-		item.Categories = jsonItem.Tags
+		item.Categories = slices.Clone(jsonItem.Tags)
 	}
 
 	if jsonItem.Attachments != nil {
