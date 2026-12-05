@@ -172,6 +172,18 @@ func hasURIScheme(s string) bool {
 	return false
 }
 
+// ResolveHTMLAttr resolves val against base when name is a known HTML URI
+// attribute and base is non-nil; otherwise val is returned unchanged.
+func ResolveHTMLAttr(base *url.URL, name, val string) string {
+	if base == nil || !htmlURIAttrs[strings.ToLower(name)] {
+		return val
+	}
+	if abs, err := XmlBaseResolveUrl(base, val); err == nil && abs != nil {
+		return abs.String()
+	}
+	return val
+}
+
 // ResolveHTML resolves relative URIs in HTML attributes against base.
 // If an error occurs during parsing or serialization, the original string
 // is returned along with the error.

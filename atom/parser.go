@@ -3,7 +3,9 @@ package atom
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/xml"
 	"io"
+	"mime"
 	"strings"
 	"time"
 
@@ -479,6 +481,16 @@ func (ap *Parser) parseGenerator(p *xpp.Parser) (*Generator, error) {
 }
 
 func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
+	lowerType := normalizeContentType(p.Attribute("type"))
+	lowerMode := strings.ToLower(p.Attribute("mode"))
+	name := strings.ToLower(p.Name())
+
+	// RFC 4287 §3.1.1.3 / §4.1.3.3: inline XHTML is XML, not HTML5. Walk its
+	// XML tokens directly on the pull parser so prefixed <xh:div>, nested
+	// xml:base, CDATA, and XML empty elements are handled per XML/XHTML rules.
+	if strings.Contains(lowerType, "xhtml") && lowerMode != "escaped" {
+		return ap.parseXHTML(p)
+	}
 
 	var text struct {
 		Type     string `xml:"type,attr"`
@@ -496,9 +508,6 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 	result := shared.StripXMLComments(text.InnerXML)
 	result = strings.TrimSpace(result)
 
-	lowerType := strings.ToLower(text.Type)
-	lowerMode := strings.ToLower(text.Mode)
-
 	if strings.Contains(result, "<![CDATA[") {
 		result = shared.StripCDATA(result)
 		if lowerType == "html" || lowerType == "text/html" || strings.Contains(lowerType, "xhtml") {
@@ -510,39 +519,45 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 			result = string(decoded)
 		}
 	} else {
-		// Decode non-CDATA contents depending on type and Atom 0.3 mode.
+		// Decode non-CDATA contents depending on type and Atom 0.3 mode
+		// (RFC 4287 §3.1 for text constructs, §4.1.3.3 for atom:content).
 		// Omitted type defaults to text/plain (Atom 0.3) or text (Atom 1.0).
 		switch {
+		case strings.Contains(lowerType, "xhtml"):
+			// Atom 0.3 mode="escaped" XHTML.
+			result = shared.DecodeEntities(result)
+			result = ap.stripWrappingDiv(result)
+			result, _ = shared.ResolveHTML(base, result)
+		case isXMLMediaType(lowerType):
+			// XML media types (including text/xml) carry inline XML unless
+			// Atom 0.3 mode="escaped" explicitly escaped them.
+			if lowerMode == "escaped" {
+				result = shared.DecodeEntities(result)
+			}
 		case lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/"):
 			result = shared.DecodeEntities(result)
 			if lowerType == "text/html" {
 				result, _ = shared.ResolveHTML(base, result)
 			}
-		case strings.Contains(lowerType, "xhtml"):
-			if lowerMode == "escaped" {
-				result = shared.DecodeEntities(result)
-			}
-			result = ap.stripWrappingDiv(result)
-			result, _ = shared.ResolveHTML(base, result)
 		case lowerType == "html":
 			result = ap.stripWrappingDiv(result)
 			result = shared.DecodeEntities(result)
 			result, _ = shared.ResolveHTML(base, result)
 		case lowerMode == "escaped":
 			result = shared.DecodeEntities(result)
-		case isBinaryMediaType(lowerType):
-			// Decode base64 only for binary media types. Decoding by default
-			// corrupts ordinary text whose type happens to be valid base64
-			// (e.g. "test").
+		case (name == "content" && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType):
+			// RFC 4287 §4.1.3.3 rule 6: any non-text, non-XML MIME type on
+			// atom:content is Base64-encoded. On other text constructs, only
+			// explicit binary media types decode Base64 so unknown custom types
+			// (e.g. type="application/x-custom") don't corrupt plain text.
 			if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
 				result = string(decoded)
 			}
 		}
-		// default: text with an unknown/non-binary type, leave it as parsed.
+		// default: text with an unknown non-MIME type, leave it as parsed.
 	}
 
 	// resolve relative URIs in URI-containing elements according to xml:base
-	name := strings.ToLower(p.Name())
 	if name == "id" {
 		result = shared.ResolveIRIIfBase(base, result)
 	} else if atomUriElements[name] {
@@ -552,12 +567,46 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 	return result, err
 }
 
-// isBinaryMediaType reports whether an Atom content type should be treated as
-// base64-encoded binary. Text and XML types never are.
-func isBinaryMediaType(t string) bool {
-	if t == "" || strings.HasPrefix(t, "text/") || strings.Contains(t, "xml") {
-		return false
+// normalizeContentType extracts the lower-cased media type from an Atom type
+// attribute, stripping RFC 2045 parameters (e.g. "text/html; charset=utf-8" ->
+// "text/html"). Shorthand Atom values ("text", "html", "xhtml") and
+// unrecognized strings are returned trimmed and lower-cased.
+func normalizeContentType(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
 	}
+	if strings.Contains(s, "/") {
+		if mt, _, err := mime.ParseMediaType(s); err == nil {
+			return mt
+		}
+	}
+	return strings.ToLower(s)
+}
+
+// isXMLMediaType reports whether t is an XML media type per RFC 4287 §4.1.3.3
+// rule 4.
+func isXMLMediaType(t string) bool {
+	if strings.HasSuffix(t, "+xml") || strings.HasSuffix(t, "/xml") {
+		return true
+	}
+	switch t {
+	case "text/xml-external-parsed-entity",
+		"application/xml-external-parsed-entity",
+		"application/xml-dtd":
+		return true
+	}
+	return false
+}
+
+// isBase64MediaType reports whether t is a non-text, non-XML MIME media type
+// that RFC 4287 §4.1.3.3 rule 6 requires to be Base64-decoded on atom:content.
+func isBase64MediaType(t string) bool {
+	return strings.Contains(t, "/") && !strings.HasPrefix(t, "text/") && !isXMLMediaType(t)
+}
+
+// isBinaryMediaType reports whether t is an explicit binary media type.
+func isBinaryMediaType(t string) bool {
 	if strings.HasPrefix(t, "image/") ||
 		strings.HasPrefix(t, "audio/") ||
 		strings.HasPrefix(t, "video/") {
@@ -591,6 +640,165 @@ func (ap *Parser) parseVersion(p *xpp.Parser) string {
 	}
 
 	return ""
+}
+
+const (
+	xhtmlNamespace = "http://www.w3.org/1999/xhtml"
+	xmlNamespace   = "http://www.w3.org/XML/1998/namespace"
+)
+
+var htmlVoidElements = map[string]bool{
+	"area": true, "base": true, "br": true, "col": true, "embed": true,
+	"hr": true, "img": true, "input": true, "link": true, "meta": true,
+	"param": true, "source": true, "track": true, "wbr": true,
+}
+
+type xhtmlNode struct {
+	name     string
+	space    string
+	attrs    []xml.Attr
+	children []*xhtmlNode
+	text     string
+}
+
+// parseXHTML reads the XML child nodes of an Atom XHTML text/content construct
+// directly from p, unwrapping a single wrapping XHTML <div> (regardless of
+// prefix), resolving xml:base on <div> and descendants, preserving CDATA/XML
+// character escaping, and honoring XML self-closing elements.
+func (ap *Parser) parseXHTML(p *xpp.Parser) (string, error) {
+	nodes, err := readXHTMLChildren(p)
+	if err != nil {
+		return "", err
+	}
+
+	// Unwrap a single wrapping XHTML <div> child per RFC 4287 §3.1.1.3.
+	var div *xhtmlNode
+	onlyDiv := true
+	for _, n := range nodes {
+		if n.name == "" {
+			if strings.TrimSpace(n.text) != "" {
+				onlyDiv = false
+				break
+			}
+			continue
+		}
+		if div != nil || n.name != "div" || (n.space != "" && n.space != xhtmlNamespace) {
+			onlyDiv = false
+			break
+		}
+		div = n
+	}
+	if onlyDiv && div != nil {
+		nodes = div.children
+	}
+
+	var buf strings.Builder
+	for _, n := range nodes {
+		renderXHTMLNode(&buf, n)
+	}
+	return strings.TrimSpace(buf.String()), nil
+}
+
+func readXHTMLChildren(p *xpp.Parser) ([]*xhtmlNode, error) {
+	var nodes []*xhtmlNode
+	for {
+		tok, err := p.Next()
+		if err != nil {
+			return nil, err
+		}
+		switch tok {
+		case xpp.EndTag, xpp.EndDocument:
+			return nodes, nil
+		case xpp.Text:
+			nodes = append(nodes, &xhtmlNode{text: p.Text()})
+		case xpp.StartTag:
+			base := p.BaseURL()
+			elem := &xhtmlNode{
+				name:  p.Name(),
+				space: strings.TrimSpace(p.Space()),
+			}
+			for _, attr := range p.Attrs() {
+				if attr.Name.Space == "xmlns" || (attr.Name.Space == "" && attr.Name.Local == "xmlns") {
+					continue
+				}
+				if attr.Name.Space == xmlNamespace && attr.Name.Local == "base" {
+					continue
+				}
+				if attr.Name.Space == "" {
+					attr.Value = shared.ResolveHTMLAttr(base, attr.Name.Local, attr.Value)
+				}
+				elem.attrs = append(elem.attrs, attr)
+			}
+			children, err := readXHTMLChildren(p)
+			if err != nil {
+				return nil, err
+			}
+			elem.children = children
+			nodes = append(nodes, elem)
+		}
+	}
+}
+
+func renderXHTMLNode(buf *strings.Builder, n *xhtmlNode) {
+	if n.name == "" {
+		writeEscapedHTMLText(buf, n.text)
+		return
+	}
+	buf.WriteByte('<')
+	buf.WriteString(n.name)
+	for _, attr := range n.attrs {
+		buf.WriteByte(' ')
+		if attr.Name.Space == xmlNamespace {
+			buf.WriteString("xml:")
+		}
+		buf.WriteString(attr.Name.Local)
+		buf.WriteString(`="`)
+		writeEscapedHTMLAttr(buf, attr.Value)
+		buf.WriteByte('"')
+	}
+	if len(n.children) == 0 && htmlVoidElements[strings.ToLower(n.name)] {
+		buf.WriteString("/>")
+		return
+	}
+	buf.WriteByte('>')
+	for _, c := range n.children {
+		renderXHTMLNode(buf, c)
+	}
+	buf.WriteString("</")
+	buf.WriteString(n.name)
+	buf.WriteByte('>')
+}
+
+func writeEscapedHTMLText(buf *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			buf.WriteString("&amp;")
+		case '<':
+			buf.WriteString("&lt;")
+		case '>':
+			buf.WriteString("&gt;")
+		default:
+			buf.WriteByte(s[i])
+		}
+	}
+}
+
+func writeEscapedHTMLAttr(buf *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			buf.WriteString("&amp;")
+		case '<':
+			buf.WriteString("&lt;")
+		case '>':
+			buf.WriteString("&gt;")
+		case '"':
+			buf.WriteString("&quot;")
+		default:
+			buf.WriteByte(s[i])
+		}
+	}
 }
 
 // stripWrappingDiv removes the wrapping <div> an xhtml text construct
