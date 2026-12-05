@@ -485,11 +485,21 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		return c.ReadXHTML()
 	}
 
-	// Escaped XHTML (Atom 0.3 mode="escaped").
+	// Escaped XHTML (Atom 0.3 mode="escaped"): unescape, then unwrap a single
+	// XHTML <div> and resolve relative HTML URI attributes against xml:base.
 	if strings.Contains(lowerType, "xhtml") {
 		raw, err := c.ReadText()
 		if err != nil {
 			return "", err
+		}
+		sub := xmlutil.NewCursor(strings.NewReader("<_>"+raw+"</_>"), xmlutil.CursorConfig{
+			BaseURL:  xmlBase,
+			MaxDepth: xmlutil.DefaultMaxDepth,
+		})
+		if err := sub.FindRoot(); err == nil {
+			if unwrapped, uerr := sub.ReadXHTML(); uerr == nil {
+				raw = unwrapped
+			}
 		}
 		if xmlBase != nil {
 			raw, _ = xmlutil.ResolveHTML(xmlBase, raw)
@@ -502,7 +512,7 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		if lowerMode == "escaped" {
 			return c.ReadText()
 		}
-		return c.ReadMarkup()
+		return c.ReadXMLMarkup()
 	}
 
 	// HTML (Atom 1.0 type="html" or Atom 0.3 type="text/html").
@@ -517,9 +527,13 @@ func parseTextConstruct(c *xmlutil.Cursor, isContent bool) (string, error) {
 		return raw, nil
 	}
 
-	// Plain text or text/* media types.
+	// Plain text or text/* media types (preserves naked child markup if present,
+	// e.g. Atom 0.3 default mode="xml").
 	if lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/") || lowerMode == "escaped" {
-		return c.ReadText()
+		if lowerMode == "escaped" {
+			return c.ReadText()
+		}
+		return c.ReadMarkup()
 	}
 
 	// RFC 4287 §4.1.3.3 rule 6: non-text, non-XML MIME types on atom:content are Base64.

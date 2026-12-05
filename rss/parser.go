@@ -243,6 +243,9 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 
 func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
 	if isRDF {
+		if ver := rssVersionForNamespace(c.DefaultNamespace()); ver != "" {
+			return ver
+		}
 		return rssVersionForNamespace(c.RawSpace())
 	}
 	return strings.TrimSpace(c.AttrValue("version"))
@@ -277,7 +280,7 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 		var err error
 		switch name {
 		case "title":
-			f.Title, err = c.ReadText()
+			f.Title, err = c.ReadMarkup()
 		case "description":
 			xmlBase := c.XMLBase()
 			f.Description, err = c.ReadMarkup()
@@ -397,7 +400,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 		var err error
 		switch name {
 		case "title":
-			it.Title, err = c.ReadText()
+			it.Title, err = c.ReadMarkup()
 		case "description":
 			xmlBase := c.XMLBase()
 			it.Description, err = c.ReadMarkup()
@@ -416,7 +419,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 				it.Links = append(it.Links, link)
 			}
 		case "author":
-			it.Author, err = c.ReadText()
+			it.Author, err = c.ReadMarkup()
 		case "comments":
 			it.Comments, err = c.ReadText()
 		case "pubdate":

@@ -177,6 +177,12 @@ func (c *Cursor) SpaceAndPrefix() (space, prefix string) {
 	return "", raw
 }
 
+// DefaultNamespace returns the trimmed default xmlns="..." URI currently in
+// scope, or "" if none is declared.
+func (c *Cursor) DefaultNamespace() string {
+	return strings.TrimSpace(c.p.Namespaces()[""])
+}
+
 // InNamespace reports whether the current element's raw namespace matches any
 // of the given namespaces.
 func (c *Cursor) InNamespace(namespaces ...string) bool {
@@ -367,6 +373,22 @@ func (c *Cursor) ReadMarkup() (string, error) {
 		}
 		return strings.TrimSpace(buf.String()), nil
 	}
+	for _, n := range nodes {
+		renderMarkupNode(&buf, n)
+	}
+	return strings.TrimSpace(buf.String()), nil
+}
+
+// ReadXMLMarkup consumes the current element and serializes its child XML
+// markup, always escaping special characters in character-data nodes so XML
+// media types (RFC 4287 §4.1.3.3 rule 4) keep entities intact even when no
+// child elements are present.
+func (c *Cursor) ReadXMLMarkup() (string, error) {
+	nodes, _, err := c.readMarkupNodes(nil)
+	if err != nil {
+		return "", err
+	}
+	var buf strings.Builder
 	for _, n := range nodes {
 		renderMarkupNode(&buf, n)
 	}

@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
@@ -465,5 +466,42 @@ func TestParse_UTF16AndHTMLDetection(t *testing.T) {
 	}
 	if _, err := gofeed.Parse(bytes.NewReader(htmlUTF16)); !errors.Is(err, gofeed.ErrHTMLDocument) {
 		t.Errorf("UTF-16 HTML err = %v, want ErrHTMLDocument", err)
+	}
+}
+
+// TestCorpusSmoke parses every valid RSS, Atom, and JSON Feed fixture in
+// testdata/ to guard against regressions across the full historical corpus.
+func TestCorpusSmoke(t *testing.T) {
+	patterns := []string{
+		"testdata/parser/rss/*.xml",
+		"testdata/parser/atom/*.xml",
+		"testdata/parser/json/*.json",
+		"testdata/translator/rss/*.xml",
+		"testdata/translator/atom/*.xml",
+		"testdata/translator/json/*.json",
+		"testdata/extensions/dublincore/*.xml",
+		"testdata/extensions/itunes/*.xml",
+		"testdata/extensions/media/*.xml",
+	}
+	p := gofeed.NewParser()
+	count := 0
+	for _, pat := range patterns {
+		files, err := filepath.Glob(pat)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range files {
+			if strings.HasSuffix(path, "_expected.json") {
+				continue
+			}
+			count++
+			data := testutil.ReadFile(t, path)
+			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
+				t.Errorf("Parse(%s): %v", path, err)
+			}
+		}
+	}
+	if count < 500 {
+		t.Fatalf("expected full corpus (>500 feeds), only parsed %d", count)
 	}
 }
