@@ -71,6 +71,16 @@ func (rp *Parser) parseRoot(p *xpp.Parser) (*Feed, error) {
 		var err error
 		switch name {
 		case "channel":
+			// RDF feeds may declare the RSS vocabulary on the channel
+			// instead of the root. Preserve any version found on the root.
+			if ver == "" && rdfErr == nil {
+				switch strings.TrimSpace(p.Space()) {
+				case shared.RSS10Namespace:
+					ver = "1.0"
+				case shared.RSS09Namespace, shared.RSS09AltNamespace:
+					ver = "0.9"
+				}
+			}
 			channel, err = rp.parseChannel(p, native)
 		case "item":
 			var item *Item

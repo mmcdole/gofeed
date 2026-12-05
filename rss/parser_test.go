@@ -40,3 +40,17 @@ func TestParser_Parse_UnknownRoot(t *testing.T) {
 	_, err := (&rss.Parser{}).Parse(strings.NewReader(`<foo><channel/></foo>`))
 	assert.Error(t, err)
 }
+
+func TestParser_Parse_ChannelNamespaceVersion(t *testing.T) {
+	for _, tc := range []struct{ name, input, version string }{
+		{"rss root", `<rss><channel xmlns="http://purl.org/rss/1.0/"/></rss>`, ""},
+		{"explicit root", `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel xmlns="http://channel.netscape.com/rdf/simple/0.9/"/></rdf:RDF>`, "1.0"},
+		{"unknown channel", `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><channel/></rdf:RDF>`, ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			feed, err := (&rss.Parser{}).Parse(strings.NewReader(tc.input))
+			require.NoError(t, err)
+			assert.Equal(t, tc.version, feed.Version)
+		})
+	}
+}
