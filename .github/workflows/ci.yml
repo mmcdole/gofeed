@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         # Test the minimum version declared in go.mod and the current release.
-        go: [ "1.25.x", "stable" ]
+        go: [ "1.26.x", "stable" ]
 
     steps:
     - uses: actions/checkout@v7
@@ -65,7 +65,7 @@ jobs:
         cache-dependency-path: go.sum
 
     - name: Install Staticcheck
-      run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.0
+      run: go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
 
     - name: Staticcheck
       run: staticcheck ./...
