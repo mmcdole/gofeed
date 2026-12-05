@@ -5,6 +5,17 @@ import (
 	"unicode/utf8"
 )
 
+type xmlSanitizer struct {
+	r       io.Reader
+	pending [utf8.UTFMax]byte
+	pendLen int
+	inBuf   []byte
+	out     []byte
+	outOff  int
+	eof     bool
+	err     error
+}
+
 // newXMLSanitizerReader wraps a UTF-8 io.Reader and produces valid UTF-8
 // containing only characters allowed by XML 1.0 §2.2:
 //
@@ -16,17 +27,6 @@ import (
 // runes split across underlying Read boundaries are reassembled cleanly.
 func newXMLSanitizerReader(r io.Reader) io.Reader {
 	return &xmlSanitizer{r: r}
-}
-
-type xmlSanitizer struct {
-	r       io.Reader
-	pending [utf8.UTFMax]byte
-	pendLen int
-	inBuf   []byte
-	out     []byte
-	outOff  int
-	eof     bool
-	err     error
 }
 
 func (s *xmlSanitizer) Read(p []byte) (int, error) {

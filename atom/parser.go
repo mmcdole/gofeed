@@ -31,6 +31,66 @@ var nativeNamespaces = []string{
 	xmlutil.Atom03Namespace,
 }
 
+// Parser parses Atom 0.3 and 1.0 feeds. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
+type Parser struct {
+	maxBytes    int64
+	maxBytesSet bool
+	maxDepth    int
+	maxDepthSet bool
+	dateParser  func(string) (time.Time, error)
+}
+
+// NewParser returns a configured immutable Atom parser.
+func NewParser(opts ...Option) *Parser {
+	p := &Parser{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Parse parses an Atom XML stream into a *Feed.
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	var lr *xmlutil.LimitedReader
+	if lim := p.maxDocumentSize(); lim > 0 {
+		lr = xmlutil.NewLimitedReader(r, lim)
+		r = lr
+	}
+
+	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
+		ContentType: cfg.contentType,
+		BaseURL:     cfg.baseURL,
+		MaxDepth:    p.maxElementDepth(),
+	})
+
+	if err := c.FindRoot(); err != nil {
+		if lr != nil && lr.Err() == ErrDocumentTooLarge {
+			return nil, ErrDocumentTooLarge
+		}
+		return nil, err
+	}
+
+	feed, err := p.parseRoot(c)
+	if lr != nil && lr.Err() == ErrDocumentTooLarge {
+		return nil, ErrDocumentTooLarge
+	}
+	if err != nil {
+		return nil, err
+	}
+	return feed, nil
+}
+
 // Option configures an atom.Parser constructed via NewParser.
 type Option func(*Parser)
 
@@ -85,28 +145,6 @@ func WithContentType(ct string) ParseOption {
 	}
 }
 
-// Parser parses Atom 0.3 and 1.0 feeds. A Parser is immutable after
-// construction and safe for concurrent use across goroutines. The zero value
-// is ready to use with default limits.
-type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	maxDepth    int
-	maxDepthSet bool
-	dateParser  func(string) (time.Time, error)
-}
-
-// NewParser returns a configured immutable Atom parser.
-func NewParser(opts ...Option) *Parser {
-	p := &Parser{}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(p)
-		}
-	}
-	return p
-}
-
 func (p *Parser) maxDocumentSize() int64 {
 	if p.maxBytesSet {
 		return p.maxBytes
@@ -134,44 +172,6 @@ func (p *Parser) parseDate(raw string) time.Time {
 		return time.Time{}
 	}
 	return t
-}
-
-// Parse parses an Atom XML stream into a *Feed.
-func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
-	var cfg parseConfig
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
-	}
-
-	var lr *xmlutil.LimitedReader
-	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = xmlutil.NewLimitedReader(r, lim)
-		r = lr
-	}
-
-	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
-		ContentType: cfg.contentType,
-		BaseURL:     cfg.baseURL,
-		MaxDepth:    p.maxElementDepth(),
-	})
-
-	if err := c.FindRoot(); err != nil {
-		if lr != nil && lr.Err() == ErrDocumentTooLarge {
-			return nil, ErrDocumentTooLarge
-		}
-		return nil, err
-	}
-
-	feed, err := p.parseRoot(c)
-	if lr != nil && lr.Err() == ErrDocumentTooLarge {
-		return nil, ErrDocumentTooLarge
-	}
-	if err != nil {
-		return nil, err
-	}
-	return feed, nil
 }
 
 func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {

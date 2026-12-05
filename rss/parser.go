@@ -38,12 +38,64 @@ const (
 	contentNamespaceHTTPS = "https://purl.org/rss/1.0/modules/content"
 )
 
-func isContentNamespace(space, prefix string) bool {
-	if space == "" {
-		return prefix == "content"
+// Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
+type Parser struct {
+	maxBytes    int64
+	maxBytesSet bool
+	maxDepth    int
+	maxDepthSet bool
+	dateParser  func(string) (time.Time, error)
+}
+
+// NewParser returns a configured immutable RSS parser.
+func NewParser(opts ...Option) *Parser {
+	p := &Parser{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
 	}
-	trimmed := strings.TrimRight(space, "/")
-	return trimmed == contentNamespace || trimmed == contentNamespaceHTTPS
+	return p
+}
+
+// Parse parses an RSS XML stream into a *Feed.
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	var lr *xmlutil.LimitedReader
+	if lim := p.maxDocumentSize(); lim > 0 {
+		lr = xmlutil.NewLimitedReader(r, lim)
+		r = lr
+	}
+
+	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
+		ContentType: cfg.contentType,
+		BaseURL:     cfg.baseURL,
+		MaxDepth:    p.maxElementDepth(),
+	})
+
+	if err := c.FindRoot(); err != nil {
+		if lr != nil && lr.Err() == ErrDocumentTooLarge {
+			return nil, ErrDocumentTooLarge
+		}
+		return nil, err
+	}
+
+	feed, err := p.parseRoot(c)
+	if lr != nil && lr.Err() == ErrDocumentTooLarge {
+		return nil, ErrDocumentTooLarge
+	}
+	if err != nil {
+		return nil, err
+	}
+	return feed, nil
 }
 
 // Option configures an rss.Parser constructed via NewParser.
@@ -100,28 +152,6 @@ func WithContentType(ct string) ParseOption {
 	}
 }
 
-// Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. A Parser is immutable after
-// construction and safe for concurrent use across goroutines. The zero value
-// is ready to use with default limits.
-type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	maxDepth    int
-	maxDepthSet bool
-	dateParser  func(string) (time.Time, error)
-}
-
-// NewParser returns a configured immutable RSS parser.
-func NewParser(opts ...Option) *Parser {
-	p := &Parser{}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(p)
-		}
-	}
-	return p
-}
-
 func (p *Parser) maxDocumentSize() int64 {
 	if p.maxBytesSet {
 		return p.maxBytes
@@ -149,44 +179,6 @@ func (p *Parser) parseDate(raw string) time.Time {
 		return time.Time{}
 	}
 	return t
-}
-
-// Parse parses an RSS XML stream into a *Feed.
-func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
-	var cfg parseConfig
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
-	}
-
-	var lr *xmlutil.LimitedReader
-	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = xmlutil.NewLimitedReader(r, lim)
-		r = lr
-	}
-
-	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
-		ContentType: cfg.contentType,
-		BaseURL:     cfg.baseURL,
-		MaxDepth:    p.maxElementDepth(),
-	})
-
-	if err := c.FindRoot(); err != nil {
-		if lr != nil && lr.Err() == ErrDocumentTooLarge {
-			return nil, ErrDocumentTooLarge
-		}
-		return nil, err
-	}
-
-	feed, err := p.parseRoot(c)
-	if lr != nil && lr.Err() == ErrDocumentTooLarge {
-		return nil, ErrDocumentTooLarge
-	}
-	if err != nil {
-		return nil, err
-	}
-	return feed, nil
 }
 
 func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
@@ -303,18 +295,6 @@ func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
 		return fallback
 	}
 	return strings.TrimSpace(c.AttrValue("version"))
-}
-
-func parseLink(c *xmlutil.Cursor) (string, error) {
-	href := c.AttrURL("href")
-	text, err := c.ReadTextURL()
-	if err != nil {
-		return "", err
-	}
-	if text != "" {
-		return text, nil
-	}
-	return href, nil
 }
 
 func rssVersionForNamespace(space string) string {
@@ -683,4 +663,24 @@ func (p *Parser) parseSkipDays(c *xmlutil.Cursor) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+func parseLink(c *xmlutil.Cursor) (string, error) {
+	href := c.AttrURL("href")
+	text, err := c.ReadTextURL()
+	if err != nil {
+		return "", err
+	}
+	if text != "" {
+		return text, nil
+	}
+	return href, nil
+}
+
+func isContentNamespace(space, prefix string) bool {
+	if space == "" {
+		return prefix == "content"
+	}
+	trimmed := strings.TrimRight(space, "/")
+	return trimmed == contentNamespace || trimmed == contentNamespaceHTTPS
 }

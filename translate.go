@@ -17,14 +17,6 @@ import (
 
 const ianaRelationPrefix = "http://www.iana.org/assignments/relation/"
 
-func canonicalAtomRel(rel string) string {
-	return strings.TrimPrefix(rel, ianaRelationPrefix)
-}
-
-func hasImageMIME(typ string) bool {
-	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(typ)), "image/")
-}
-
 // --- RSS Translation ---
 
 func (p *Parser) translateRSS(rf *rss.Feed) *Feed {
@@ -790,4 +782,12 @@ func firstImageFromHTML(doc string) Image {
 		return Image{}
 	}
 	return walk(root)
+}
+
+func canonicalAtomRel(rel string) string {
+	return strings.TrimPrefix(rel, ianaRelationPrefix)
+}
+
+func hasImageMIME(typ string) bool {
+	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(typ)), "image/")
 }

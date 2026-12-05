@@ -165,18 +165,6 @@ func sniffUTF16WithoutBOM(head []byte) encoding.Encoding {
 	return nil
 }
 
-func isXMLStartByte(b byte) bool {
-	return b == '<' || isXMLSpace(b)
-}
-
-func isXMLSpace(b byte) bool {
-	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
-}
-
-func isASCIIPrintableOrWS(b byte) bool {
-	return (b >= 0x20 && b <= 0x7E) || isXMLSpace(b)
-}
-
 func parseXMLDeclEncoding(head []byte) string {
 	s := bytes.TrimLeft(head, " \t\r\n")
 	// Tolerate leading XML comments before <?xml ...?> seen in wild feeds.
@@ -277,4 +265,16 @@ func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {
 		return nil, true
 	}
 	return enc, true
+}
+
+func isXMLStartByte(b byte) bool {
+	return b == '<' || isXMLSpace(b)
+}
+
+func isXMLSpace(b byte) bool {
+	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
+}
+
+func isASCIIPrintableOrWS(b byte) bool {
+	return (b >= 0x20 && b <= 0x7E) || isXMLSpace(b)
 }

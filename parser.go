@@ -27,103 +27,6 @@ const (
 	defaultAcceptHeader  = "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8"
 )
 
-// Option configures a Parser constructed via NewParser.
-type Option func(*Parser)
-
-// WithMaxDocumentSize sets the maximum number of bytes read per feed.
-// Defaults to 32 MiB. Pass 0 to disable the limit.
-func WithMaxDocumentSize(n int64) Option {
-	return func(p *Parser) {
-		if n < 0 {
-			n = 0
-		}
-		p.maxBytes = n
-		p.maxBytesSet = true
-	}
-}
-
-// WithMaxDepth sets the maximum XML element nesting depth.
-// Defaults to 128. Pass 0 to disable the limit.
-func WithMaxDepth(n int) Option {
-	return func(p *Parser) {
-		if n < 0 {
-			n = 0
-		}
-		p.maxDepth = n
-		p.maxDepthSet = true
-	}
-}
-
-// WithContentImageScan enables or disables scanning HTML content and
-// description fields for a fallback <img> when a feed or item has no explicit
-// image. Default is false.
-func WithContentImageScan(enable bool) Option {
-	return func(p *Parser) {
-		p.contentImageScan = enable
-	}
-}
-
-// WithKeepSource retains the underlying *rss.Feed, *atom.Feed, or
-// *jsonfeed.Feed on the returned *Feed (accessible via Feed.RSS, Feed.Atom,
-// Feed.JSONFeed). Default is false.
-func WithKeepSource(keep bool) Option {
-	return func(p *Parser) {
-		p.keepSource = keep
-	}
-}
-
-// WithDateParser overrides the date parser used across RSS, Atom, and JSON
-// Feed parsing. Callers can wrap gofeed.ParseDate to extend it with extra
-// formats.
-func WithDateParser(fn func(string) (time.Time, error)) Option {
-	return func(p *Parser) {
-		p.dateParser = fn
-	}
-}
-
-// WithHTTPClient sets the *http.Client used by ParseURL. Defaults to
-// http.DefaultClient.
-func WithHTTPClient(c *http.Client) Option {
-	return func(p *Parser) {
-		p.httpClient = c
-	}
-}
-
-// WithUserAgent sets the User-Agent header sent by ParseURL. Defaults to
-// "Gofeed/2". Pass "" to omit the User-Agent header.
-func WithUserAgent(ua string) Option {
-	return func(p *Parser) {
-		p.userAgent = ua
-		p.userAgentSet = true
-	}
-}
-
-// ParseOption provides per-call document metadata to Parse, ParseString,
-// ParseResponse, or ParseURL.
-type ParseOption func(*parseConfig)
-
-type parseConfig struct {
-	baseURL     string
-	contentType string
-}
-
-// WithBaseURL supplies a fallback base URL used to resolve relative URLs in
-// structured fields (and as parent for relative xml:base attributes). On
-// ParseResponse it overrides resp.Request.URL.
-func WithBaseURL(rawURL string) ParseOption {
-	return func(c *parseConfig) {
-		c.baseURL = rawURL
-	}
-}
-
-// WithContentType supplies an HTTP Content-Type charset hint for Parse. On
-// ParseResponse it overrides resp.Header.Get("Content-Type").
-func WithContentType(ct string) ParseOption {
-	return func(c *parseConfig) {
-		c.contentType = ct
-	}
-}
-
 // Parser parses RSS, Atom, and JSON Feed documents into universal *Feed values.
 // A Parser is immutable after construction and safe for concurrent use across
 // goroutines. The zero value is ready to use with default settings.
@@ -205,75 +108,6 @@ func ParseURL(ctx context.Context, rawURL string, opts ...ParseOption) (*Feed, e
 // RSS, Atom, or JSON Feed.
 func Detect(data []byte) Format {
 	return detectFormat(data, "")
-}
-
-func (p *Parser) maxDocumentSize() int64 {
-	if p.maxBytesSet {
-		return p.maxBytes
-	}
-	return xmlutil.DefaultMaxDocumentSize
-}
-
-func (p *Parser) maxElementDepth() int {
-	if p.maxDepthSet {
-		return p.maxDepth
-	}
-	return xmlutil.DefaultMaxDepth
-}
-
-func (p *Parser) rssParser() *rss.Parser {
-	if p.rp != nil {
-		return p.rp
-	}
-	return defaultRSSParser
-}
-
-func (p *Parser) atomParser() *atom.Parser {
-	if p.ap != nil {
-		return p.ap
-	}
-	return defaultAtomParser
-}
-
-func (p *Parser) jsonParser() *jsonfeed.Parser {
-	if p.jp != nil {
-		return p.jp
-	}
-	return defaultJSONParser
-}
-
-func (p *Parser) client() *http.Client {
-	if p.httpClient != nil {
-		return p.httpClient
-	}
-	return http.DefaultClient
-}
-
-func (p *Parser) ua() string {
-	if p.userAgentSet {
-		return p.userAgent
-	}
-	return defaultUserAgent
-}
-
-func (p *Parser) parseDate(raw string) time.Time {
-	if raw == "" {
-		return time.Time{}
-	}
-	fn := p.dateParser
-	if fn == nil {
-		fn = xmlutil.ParseDate
-	}
-	t, err := fn(raw)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
-}
-
-// ParseString parses a feed string into a universal *Feed.
-func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
-	return p.Parse(strings.NewReader(s), opts...)
 }
 
 // Parse parses an RSS, Atom, or JSON Feed stream into a universal *Feed.
@@ -393,6 +227,11 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	return feed, nil
 }
 
+// ParseString parses a feed string into a universal *Feed.
+func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
+	return p.Parse(strings.NewReader(s), opts...)
+}
+
 // ParseResponse parses an HTTP response into a universal *Feed.
 //
 // ParseResponse reads from resp.Body but does NOT close it; the caller owns
@@ -462,6 +301,167 @@ func (p *Parser) ParseURL(ctx context.Context, rawURL string, opts ...ParseOptio
 	defer resp.Body.Close()
 
 	return p.ParseResponse(resp, opts...)
+}
+
+// Option configures a Parser constructed via NewParser.
+type Option func(*Parser)
+
+// WithMaxDocumentSize sets the maximum number of bytes read per feed.
+// Defaults to 32 MiB. Pass 0 to disable the limit.
+func WithMaxDocumentSize(n int64) Option {
+	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
+		p.maxBytes = n
+		p.maxBytesSet = true
+	}
+}
+
+// WithMaxDepth sets the maximum XML element nesting depth.
+// Defaults to 128. Pass 0 to disable the limit.
+func WithMaxDepth(n int) Option {
+	return func(p *Parser) {
+		if n < 0 {
+			n = 0
+		}
+		p.maxDepth = n
+		p.maxDepthSet = true
+	}
+}
+
+// WithContentImageScan enables or disables scanning HTML content and
+// description fields for a fallback <img> when a feed or item has no explicit
+// image. Default is false.
+func WithContentImageScan(enable bool) Option {
+	return func(p *Parser) {
+		p.contentImageScan = enable
+	}
+}
+
+// WithKeepSource retains the underlying *rss.Feed, *atom.Feed, or
+// *jsonfeed.Feed on the returned *Feed (accessible via Feed.RSS, Feed.Atom,
+// Feed.JSONFeed). Default is false.
+func WithKeepSource(keep bool) Option {
+	return func(p *Parser) {
+		p.keepSource = keep
+	}
+}
+
+// WithDateParser overrides the date parser used across RSS, Atom, and JSON
+// Feed parsing. Callers can wrap gofeed.ParseDate to extend it with extra
+// formats.
+func WithDateParser(fn func(string) (time.Time, error)) Option {
+	return func(p *Parser) {
+		p.dateParser = fn
+	}
+}
+
+// WithHTTPClient sets the *http.Client used by ParseURL. Defaults to
+// http.DefaultClient.
+func WithHTTPClient(c *http.Client) Option {
+	return func(p *Parser) {
+		p.httpClient = c
+	}
+}
+
+// WithUserAgent sets the User-Agent header sent by ParseURL. Defaults to
+// "Gofeed/2". Pass "" to omit the User-Agent header.
+func WithUserAgent(ua string) Option {
+	return func(p *Parser) {
+		p.userAgent = ua
+		p.userAgentSet = true
+	}
+}
+
+// ParseOption provides per-call document metadata to Parse, ParseString,
+// ParseResponse, or ParseURL.
+type ParseOption func(*parseConfig)
+
+type parseConfig struct {
+	baseURL     string
+	contentType string
+}
+
+// WithBaseURL supplies a fallback base URL used to resolve relative URLs in
+// structured fields (and as parent for relative xml:base attributes). On
+// ParseResponse it overrides resp.Request.URL.
+func WithBaseURL(rawURL string) ParseOption {
+	return func(c *parseConfig) {
+		c.baseURL = rawURL
+	}
+}
+
+// WithContentType supplies an HTTP Content-Type charset hint for Parse. On
+// ParseResponse it overrides resp.Header.Get("Content-Type").
+func WithContentType(ct string) ParseOption {
+	return func(c *parseConfig) {
+		c.contentType = ct
+	}
+}
+
+func (p *Parser) maxDocumentSize() int64 {
+	if p.maxBytesSet {
+		return p.maxBytes
+	}
+	return xmlutil.DefaultMaxDocumentSize
+}
+
+func (p *Parser) maxElementDepth() int {
+	if p.maxDepthSet {
+		return p.maxDepth
+	}
+	return xmlutil.DefaultMaxDepth
+}
+
+func (p *Parser) rssParser() *rss.Parser {
+	if p.rp != nil {
+		return p.rp
+	}
+	return defaultRSSParser
+}
+
+func (p *Parser) atomParser() *atom.Parser {
+	if p.ap != nil {
+		return p.ap
+	}
+	return defaultAtomParser
+}
+
+func (p *Parser) jsonParser() *jsonfeed.Parser {
+	if p.jp != nil {
+		return p.jp
+	}
+	return defaultJSONParser
+}
+
+func (p *Parser) client() *http.Client {
+	if p.httpClient != nil {
+		return p.httpClient
+	}
+	return http.DefaultClient
+}
+
+func (p *Parser) ua() string {
+	if p.userAgentSet {
+		return p.userAgent
+	}
+	return defaultUserAgent
+}
+
+func (p *Parser) parseDate(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	fn := p.dateParser
+	if fn == nil {
+		fn = xmlutil.ParseDate
+	}
+	t, err := fn(raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 func annotateHTMLResponse(err error, contentType string, statusCode int) error {

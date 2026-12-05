@@ -86,60 +86,6 @@ func (c *Cursor) Next() (xpp.EventType, error) {
 	return ev, nil
 }
 
-func (c *Cursor) pushScope() {
-	var curXMLBase *url.URL
-	if len(c.xmlBaseStk) > 0 {
-		curXMLBase = c.xmlBaseStk[len(c.xmlBaseStk)-1]
-	}
-	var curLang string
-	if len(c.langStk) > 0 {
-		curLang = c.langStk[len(c.langStk)-1]
-	}
-
-	for _, a := range c.p.Attrs() {
-		if a.Name.Space != XMLNamespace && a.Name.Space != "xml" {
-			continue
-		}
-		switch a.Name.Local {
-		case "base":
-			raw := strings.Trim(a.Value, xmlWhitespace)
-			parent := curXMLBase
-			if parent == nil {
-				parent = c.docBase
-			}
-			if raw == "" {
-				// Empty xml:base="" refers to the parent base (if any); with no
-				// parent base, leave curXMLBase nil to avoid needless HTML rewrites.
-				if parent != nil {
-					curXMLBase = parent
-				}
-				continue
-			}
-			if rel, err := url.Parse(raw); err == nil {
-				if parent != nil {
-					curXMLBase = parent.ResolveReference(rel)
-				} else {
-					curXMLBase = rel
-				}
-			}
-		case "lang":
-			curLang = strings.TrimSpace(a.Value)
-		}
-	}
-
-	c.xmlBaseStk = append(c.xmlBaseStk, curXMLBase)
-	c.langStk = append(c.langStk, curLang)
-}
-
-func (c *Cursor) popScope() {
-	if len(c.xmlBaseStk) > 0 {
-		c.xmlBaseStk = c.xmlBaseStk[:len(c.xmlBaseStk)-1]
-	}
-	if len(c.langStk) > 0 {
-		c.langStk = c.langStk[:len(c.langStk)-1]
-	}
-}
-
 // FindRoot advances to the document's root StartTag.
 func (c *Cursor) FindRoot() error {
 	for {
@@ -432,6 +378,150 @@ func (c *Cursor) ReadXMLMarkup() (string, error) {
 	return strings.TrimSpace(buf.String()), nil
 }
 
+// ReadXHTML consumes an Atom XHTML element per RFC 4287 §3.1.1.3: walks child
+// tokens, unwraps a single XHTML <div> wrapper (regardless of namespace
+// prefix), resolves relative HTML URI attributes against any active xml:base,
+// preserves CDATA/entity escaping, and renders empty non-void elements as
+// explicit open+close tags.
+func (c *Cursor) ReadXHTML() (string, error) {
+	nodes, err := c.readMarkupNodes(c.XMLBase)
+	if err != nil {
+		return "", err
+	}
+
+	var div *markupNode
+	onlyDiv := true
+	for _, n := range nodes {
+		if n.name == "" {
+			if strings.TrimSpace(n.text) != "" {
+				onlyDiv = false
+				break
+			}
+			continue
+		}
+		if div == nil && strings.EqualFold(n.name, "div") && (n.space == XHTMLNamespace || n.space == "") {
+			div = n
+		} else {
+			onlyDiv = false
+			break
+		}
+	}
+	if onlyDiv && div != nil {
+		nodes = div.children
+	}
+
+	var buf strings.Builder
+	for _, n := range nodes {
+		renderMarkupNode(&buf, n)
+	}
+	return strings.TrimSpace(buf.String()), nil
+}
+
+// ReadExtension consumes the current StartTag and returns an ordered
+// ext.Element preserving namespace URI, declared prefix, attributes, trimmed
+// value, and child elements.
+func (c *Cursor) ReadExtension() (ext.Element, error) {
+	space, prefix := c.SpaceAndPrefix()
+	el := ext.Element{
+		Space:  space,
+		Prefix: prefix,
+		Name:   c.Name(),
+	}
+
+	base := c.BaseURL()
+	for _, a := range c.p.Attrs() {
+		if isXMLNSAttr(a) {
+			continue
+		}
+		val := a.Value
+		if extURIAttrs[strings.ToLower(a.Name.Local)] {
+			val = ResolveURL(base, val)
+		}
+		el.Attrs = append(el.Attrs, ext.Attr{
+			Space: strings.TrimSpace(a.Name.Space),
+			Name:  a.Name.Local,
+			Value: val,
+		})
+	}
+
+	var value strings.Builder
+	for {
+		ev, err := c.Next()
+		if err != nil {
+			return ext.Element{}, err
+		}
+		switch ev {
+		case xpp.EndTag:
+			el.Value = strings.TrimSpace(value.String())
+			return el, nil
+		case xpp.EndDocument:
+			return ext.Element{}, io.ErrUnexpectedEOF
+		case xpp.Text:
+			value.WriteString(c.Text())
+		case xpp.StartTag:
+			child, err := c.ReadExtension()
+			if err != nil {
+				return ext.Element{}, err
+			}
+			el.Children = append(el.Children, child)
+		}
+	}
+}
+
+func (c *Cursor) pushScope() {
+	var curXMLBase *url.URL
+	if len(c.xmlBaseStk) > 0 {
+		curXMLBase = c.xmlBaseStk[len(c.xmlBaseStk)-1]
+	}
+	var curLang string
+	if len(c.langStk) > 0 {
+		curLang = c.langStk[len(c.langStk)-1]
+	}
+
+	for _, a := range c.p.Attrs() {
+		if a.Name.Space != XMLNamespace && a.Name.Space != "xml" {
+			continue
+		}
+		switch a.Name.Local {
+		case "base":
+			raw := strings.Trim(a.Value, xmlWhitespace)
+			parent := curXMLBase
+			if parent == nil {
+				parent = c.docBase
+			}
+			if raw == "" {
+				// Empty xml:base="" refers to the parent base (if any); with no
+				// parent base, leave curXMLBase nil to avoid needless HTML rewrites.
+				if parent != nil {
+					curXMLBase = parent
+				}
+				continue
+			}
+			if rel, err := url.Parse(raw); err == nil {
+				if parent != nil {
+					curXMLBase = parent.ResolveReference(rel)
+				} else {
+					curXMLBase = rel
+				}
+			}
+		case "lang":
+			curLang = strings.TrimSpace(a.Value)
+		}
+	}
+
+	c.xmlBaseStk = append(c.xmlBaseStk, curXMLBase)
+	c.langStk = append(c.langStk, curLang)
+}
+
+func (c *Cursor) popScope() {
+	if len(c.xmlBaseStk) > 0 {
+		c.xmlBaseStk = c.xmlBaseStk[:len(c.xmlBaseStk)-1]
+	}
+	if len(c.langStk) > 0 {
+		c.langStk = c.langStk[:len(c.langStk)-1]
+	}
+}
+
 func (c *Cursor) writeXMLChildren(buf *strings.Builder) error {
 	for {
 		ev, err := c.Next()
@@ -500,45 +590,6 @@ func (c *Cursor) formatXMLAttrName(name xml.Name) string {
 		return pfx + ":" + name.Local
 	}
 	return name.Local
-}
-
-// ReadXHTML consumes an Atom XHTML element per RFC 4287 §3.1.1.3: walks child
-// tokens, unwraps a single XHTML <div> wrapper (regardless of namespace
-// prefix), resolves relative HTML URI attributes against any active xml:base,
-// preserves CDATA/entity escaping, and renders empty non-void elements as
-// explicit open+close tags.
-func (c *Cursor) ReadXHTML() (string, error) {
-	nodes, err := c.readMarkupNodes(c.XMLBase)
-	if err != nil {
-		return "", err
-	}
-
-	var div *markupNode
-	onlyDiv := true
-	for _, n := range nodes {
-		if n.name == "" {
-			if strings.TrimSpace(n.text) != "" {
-				onlyDiv = false
-				break
-			}
-			continue
-		}
-		if div == nil && strings.EqualFold(n.name, "div") && (n.space == XHTMLNamespace || n.space == "") {
-			div = n
-		} else {
-			onlyDiv = false
-			break
-		}
-	}
-	if onlyDiv && div != nil {
-		nodes = div.children
-	}
-
-	var buf strings.Builder
-	for _, n := range nodes {
-		renderMarkupNode(&buf, n)
-	}
-	return strings.TrimSpace(buf.String()), nil
 }
 
 type markupNode struct {
@@ -665,57 +716,6 @@ func writeEscapedHTMLAttr(buf *strings.Builder, s string) {
 			buf.WriteString("&quot;")
 		default:
 			buf.WriteByte(s[i])
-		}
-	}
-}
-
-// ReadExtension consumes the current StartTag and returns an ordered
-// ext.Element preserving namespace URI, declared prefix, attributes, trimmed
-// value, and child elements.
-func (c *Cursor) ReadExtension() (ext.Element, error) {
-	space, prefix := c.SpaceAndPrefix()
-	el := ext.Element{
-		Space:  space,
-		Prefix: prefix,
-		Name:   c.Name(),
-	}
-
-	base := c.BaseURL()
-	for _, a := range c.p.Attrs() {
-		if isXMLNSAttr(a) {
-			continue
-		}
-		val := a.Value
-		if extURIAttrs[strings.ToLower(a.Name.Local)] {
-			val = ResolveURL(base, val)
-		}
-		el.Attrs = append(el.Attrs, ext.Attr{
-			Space: strings.TrimSpace(a.Name.Space),
-			Name:  a.Name.Local,
-			Value: val,
-		})
-	}
-
-	var value strings.Builder
-	for {
-		ev, err := c.Next()
-		if err != nil {
-			return ext.Element{}, err
-		}
-		switch ev {
-		case xpp.EndTag:
-			el.Value = strings.TrimSpace(value.String())
-			return el, nil
-		case xpp.EndDocument:
-			return ext.Element{}, io.ErrUnexpectedEOF
-		case xpp.Text:
-			value.WriteString(c.Text())
-		case xpp.StartTag:
-			child, err := c.ReadExtension()
-			if err != nil {
-				return ext.Element{}, err
-			}
-			el.Children = append(el.Children, child)
 		}
 	}
 }

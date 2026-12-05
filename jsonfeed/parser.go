@@ -25,6 +25,52 @@ var (
 	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
 )
 
+// Parser parses JSON Feed 1.0 and 1.1 documents. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
+type Parser struct {
+	maxBytes    int64
+	maxBytesSet bool
+	dateParser  func(string) (time.Time, error)
+}
+
+// NewParser returns a configured immutable JSON Feed parser.
+func NewParser(opts ...Option) *Parser {
+	p := &Parser{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Parse decodes a JSON Feed from r. A single leading UTF-8 BOM is ignored.
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	var data []byte
+	var err error
+	if lim := p.limit(); lim > 0 {
+		lr := xmlutil.NewLimitedReader(r, lim)
+		data, err = io.ReadAll(lr)
+		if lr.Err() == ErrDocumentTooLarge {
+			return nil, ErrDocumentTooLarge
+		}
+	} else {
+		data, err = io.ReadAll(r)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return p.parseBytes(data, cfg.baseURL)
+}
+
 // Option configures a jsonfeed.Parser constructed via NewParser.
 type Option func(*Parser)
 
@@ -61,26 +107,6 @@ func WithBaseURL(rawURL string) ParseOption {
 	}
 }
 
-// Parser parses JSON Feed 1.0 and 1.1 documents. A Parser is immutable after
-// construction and safe for concurrent use across goroutines. The zero value
-// is ready to use with default limits.
-type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	dateParser  func(string) (time.Time, error)
-}
-
-// NewParser returns a configured immutable JSON Feed parser.
-func NewParser(opts ...Option) *Parser {
-	p := &Parser{}
-	for _, opt := range opts {
-		if opt != nil {
-			opt(p)
-		}
-	}
-	return p
-}
-
 func (p *Parser) limit() int64 {
 	if p.maxBytesSet {
 		return p.maxBytes
@@ -101,32 +127,6 @@ func (p *Parser) parseDate(raw string) time.Time {
 		return time.Time{}
 	}
 	return t
-}
-
-// Parse decodes a JSON Feed from r. A single leading UTF-8 BOM is ignored.
-func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
-	var cfg parseConfig
-	for _, opt := range opts {
-		if opt != nil {
-			opt(&cfg)
-		}
-	}
-
-	var data []byte
-	var err error
-	if lim := p.limit(); lim > 0 {
-		lr := xmlutil.NewLimitedReader(r, lim)
-		data, err = io.ReadAll(lr)
-		if lr.Err() == ErrDocumentTooLarge {
-			return nil, ErrDocumentTooLarge
-		}
-	} else {
-		data, err = io.ReadAll(r)
-	}
-	if err != nil {
-		return nil, err
-	}
-	return p.parseBytes(data, cfg.baseURL)
 }
 
 func (p *Parser) parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
