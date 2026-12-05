@@ -70,7 +70,7 @@ feed, err := p.Parse(r,
 
 ### Extensions & On-Demand Typed Decoders
 
-All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. Decode popular namespaces on demand:
+All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. For JSON Feed `_`-prefixed extensions, pass `WithKeepSource(true)` and read them from `feed.JSONFeed()`. Decode popular XML namespaces on demand:
 
 ```go
 import (

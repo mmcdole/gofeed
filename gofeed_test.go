@@ -5,10 +5,12 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -17,7 +19,9 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed/v2"
+	"github.com/mmcdole/gofeed/v2/ext/dc"
 	"github.com/mmcdole/gofeed/v2/ext/itunes"
+	"github.com/mmcdole/gofeed/v2/ext/media"
 	"github.com/mmcdole/gofeed/v2/internal/testutil"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/unicode"
@@ -739,4 +743,337 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 			t.Fatalf("err = %v, want *HTTPError with Retry-After=120", err)
 		}
 	})
+}
+
+// --- Curated Real-World Sample Feeds ---
+
+var updateGolden = flag.Bool("update", false, "update curated sample golden files in testdata/samples")
+
+// TestSampleFeeds verifies end-to-end parsing, translation, and JSON
+// marshaling across a curated set of diverse real-world RSS, RDF, Atom,
+// Podcast, Media RSS, and JSON Feed samples in testdata/samples/.
+func TestSampleFeeds(t *testing.T) {
+	entries, err := os.ReadDir("testdata/samples")
+	if err != nil {
+		t.Fatalf("ReadDir testdata/samples: %v", err)
+	}
+
+	p := gofeed.NewParser()
+	parsed := make(map[string]*gofeed.Feed)
+
+	for _, entry := range entries {
+		name := entry.Name()
+		if entry.IsDir() || strings.HasSuffix(name, ".golden.json") || strings.EqualFold(name, "README.md") {
+			continue
+		}
+		if !strings.HasSuffix(name, ".xml") && !strings.HasSuffix(name, ".json") {
+			continue
+		}
+
+		t.Run(name, func(t *testing.T) {
+			inPath := filepath.Join("testdata/samples", name)
+			raw, err := os.ReadFile(inPath)
+			if err != nil {
+				t.Fatalf("ReadFile: %v", err)
+			}
+
+			feed, err := p.Parse(bytes.NewReader(raw))
+			if err != nil {
+				t.Fatalf("Parse(%s): %v", name, err)
+			}
+			parsed[name] = feed
+
+			got, err := json.MarshalIndent(feed, "", "  ")
+			if err != nil {
+				t.Fatalf("json.MarshalIndent: %v", err)
+			}
+			got = append(got, '\n')
+
+			goldenPath := filepath.Join("testdata/samples", strings.TrimSuffix(name, filepath.Ext(name))+".golden.json")
+			if *updateGolden {
+				if err := os.WriteFile(goldenPath, got, 0o644); err != nil {
+					t.Fatalf("write golden: %v", err)
+				}
+				return
+			}
+
+			want, err := os.ReadFile(goldenPath)
+			if err != nil {
+				t.Fatalf("ReadFile(%s): %v (run `go test -run TestSampleFeeds -update` to create)", goldenPath, err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("output mismatch for %s (run `go test -run TestSampleFeeds -update` if intentional)\nfirst differing byte at offset %d", name, firstDiffOffset(got, want))
+			}
+		})
+	}
+
+	if len(parsed) < 10 {
+		t.Fatalf("expected >= 10 curated sample feeds, got %d", len(parsed))
+	}
+
+	t.Run("typed_extensions", func(t *testing.T) {
+		if f := parsed["podcasting20_rss2.xml"]; f != nil {
+			itFeed, ok := itunes.DecodeFeed(f.Extensions)
+			if !ok || itFeed.Author == "" || len(itFeed.Categories) == 0 {
+				t.Errorf("podcasting20 itunes feed = (%+v, %v)", itFeed, ok)
+			}
+			if len(f.Items) == 0 || len(f.Items[0].Enclosures) == 0 {
+				t.Fatalf("podcasting20 missing items/enclosures")
+			}
+			if itItem, ok := itunes.DecodeItem(f.Items[0].Extensions); !ok || itItem.Image == "" {
+				t.Errorf("podcasting20 item itunes = (%+v, %v)", itItem, ok)
+			}
+			if els := f.Extensions.Find("https://podcastindex.org/namespace/1.0", "locked"); len(els) == 0 {
+				t.Errorf("podcasting20 missing podcast:locked extension")
+			}
+		}
+
+		if f := parsed["gotime_podcast_rss2.xml"]; f != nil {
+			if f.Format != gofeed.FormatRSS || f.Version != "2.0" {
+				t.Errorf("gotime format/version = %q / %q", f.Format, f.Version)
+			}
+			if itFeed, ok := itunes.DecodeFeed(f.Extensions); !ok || itFeed.Image == "" {
+				t.Errorf("gotime itunes feed = (%+v, %v)", itFeed, ok)
+			}
+			if len(f.Items) == 0 {
+				t.Fatal("gotime missing items")
+			}
+			if itItem, ok := itunes.DecodeItem(f.Items[0].Extensions); !ok || itItem.Duration == 0 {
+				t.Errorf("gotime item itunes = (%+v, %v)", itItem, ok)
+			}
+		}
+
+		if f := parsed["youtube_mediarss_atom10.xml"]; f != nil {
+			if f.Format != gofeed.FormatAtom || len(f.Items) == 0 {
+				t.Fatalf("youtube format/items = %q / %d", f.Format, len(f.Items))
+			}
+			m, ok := media.Decode(f.Items[0].Extensions)
+			if !ok || len(m.Groups) == 0 {
+				t.Fatalf("youtube media = (%+v, %v)", m, ok)
+			}
+			if img, w, h := m.FirstImage(); img == "" || w == 0 || h == 0 {
+				t.Errorf("youtube FirstImage = (%q, %d, %d)", img, w, h)
+			}
+			if f.Items[0].Image.URL == "" {
+				t.Errorf("youtube item Image should be promoted from media:thumbnail")
+			}
+		}
+
+		if f := parsed["wordpress_rss2.xml"]; f != nil {
+			if len(f.Items) == 0 {
+				t.Fatal("wordpress has no items")
+			}
+			if d, ok := dc.Decode(f.Items[0].Extensions); !ok || len(d.Creator) == 0 {
+				t.Errorf("wordpress dc = (%+v, %v)", d, ok)
+			}
+		}
+
+		if f := parsed["slashdot_iso88591_rdf10.xml"]; f != nil {
+			if f.Format != gofeed.FormatRSS || f.Version != "1.0" || len(f.Items) == 0 {
+				t.Errorf("slashdot = %q / %q / %d items", f.Format, f.Version, len(f.Items))
+			}
+		}
+
+		if f := parsed["jsonfeed_11.json"]; f != nil {
+			if f.Format != gofeed.FormatJSON || f.Version != "1.1" || len(f.Authors) == 0 {
+				t.Errorf("jsonfeed_11 = %q / %q / authors=%+v", f.Format, f.Version, f.Authors)
+			}
+		}
+	})
+}
+
+func firstDiffOffset(a, b []byte) int {
+	n := min(len(a), len(b))
+	for i := range n {
+		if a[i] != b[i] {
+			return i
+		}
+	}
+	return n
+}
+
+// --- Fuzz Tests ---
+
+func FuzzParse(f *testing.F) {
+	entries, err := os.ReadDir("testdata/samples")
+	if err == nil {
+		for _, entry := range entries {
+			name := entry.Name()
+			if entry.IsDir() || strings.HasSuffix(name, ".golden.json") || strings.EqualFold(name, "README.md") {
+				continue
+			}
+			if data, err := os.ReadFile(filepath.Join("testdata/samples", name)); err == nil {
+				f.Add(data)
+			}
+		}
+	}
+
+	f.Add([]byte(`<?xml version="1.0"?><rss version="2.0"><channel><title>T</title><item><title>I</title></item></channel></rss>`))
+	f.Add([]byte(`<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/"><title type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><a href="x">hi</a></div></title></feed>`))
+	f.Add([]byte(`{"version":"https://jsonfeed.org/version/1.1","title":"T","items":[{"id":"1"}]}`))
+	f.Add([]byte(`<!DOCTYPE html><html><body>Not a feed</body></html>`))
+	f.Add([]byte("\xff\xfe<\x00r\x00s\x00s\x00/\x00>\x00"))
+	f.Add([]byte{})
+
+	p := gofeed.NewParser(
+		gofeed.WithMaxDocumentSize(1<<20),
+		gofeed.WithMaxDepth(64),
+		gofeed.WithKeepSource(true),
+	)
+
+	f.Fuzz(func(t *testing.T, data []byte) {
+		_ = gofeed.Detect(data)
+
+		feed, err := p.Parse(bytes.NewReader(data), gofeed.WithBaseURL("https://example.org/feed"))
+		if err != nil {
+			return
+		}
+		if feed == nil {
+			t.Fatal("Parse returned nil feed with nil error")
+		}
+		if feed.Format == gofeed.FormatUnknown {
+			t.Errorf("Parse succeeded with FormatUnknown")
+		}
+		if feed.Items == nil {
+			t.Errorf("Parse succeeded with nil Items slice")
+		}
+		if _, err := json.Marshal(feed); err != nil {
+			t.Errorf("json.Marshal(feed) failed: %v", err)
+		}
+		_, _ = itunes.DecodeFeed(feed.Extensions)
+		_, _ = dc.Decode(feed.Extensions)
+		if m, ok := media.Decode(feed.Extensions); ok {
+			_, _, _ = m.FirstImage()
+		}
+		if len(feed.Items) > 0 {
+			_, _ = itunes.DecodeItem(feed.Items[0].Extensions)
+			_, _ = dc.Decode(feed.Items[0].Extensions)
+			if m, ok := media.Decode(feed.Items[0].Extensions); ok {
+				_, _, _ = m.FirstImage()
+			}
+		}
+	})
+}
+
+func FuzzParseDate(f *testing.F) {
+	seeds := []string{
+		"Mon, 02 Jan 2006 15:04:05 -0700",
+		"Mon, 02 Jan 2006 15:04:05 EST",
+		"2006-01-02T15:04:05Z",
+		"2006-01-02t15:04:05z",
+		"Sun, 07 Dec 2025 24:00:00 GMT",
+		"Mon, 02 Aug 50 12:00:00 -0000",
+		"Mon, 02 Jan 2006 15:04:05 -0500 (EST)",
+		"",
+		"not a date",
+		"24:00:00",
+	}
+	for _, s := range seeds {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		_, _ = gofeed.ParseDate(s)
+	})
+}
+
+// --- Benchmarks ---
+
+func BenchmarkParse(b *testing.B) {
+	samples := []struct {
+		name string
+		file string
+	}{
+		{"RSS2_Podcast_GoTime", "gotime_podcast_rss2.xml"},
+		{"RSS2_Podcasting20", "podcasting20_rss2.xml"},
+		{"RSS2_WordPress", "wordpress_rss2.xml"},
+		{"RSS2_Minimal_HN", "hackernews_rss2.xml"},
+		{"RDF10_ISO88591_Slashdot", "slashdot_iso88591_rdf10.xml"},
+		{"Atom10_GoBlog", "go_blog_atom10.xml"},
+		{"Atom10_YouTube_MediaRSS", "youtube_mediarss_atom10.xml"},
+		{"JSONFeed11_Inessential", "jsonfeed_11.json"},
+	}
+
+	p := gofeed.NewParser()
+	for _, s := range samples {
+		data, err := os.ReadFile(filepath.Join("testdata/samples", s.file))
+		if err != nil {
+			b.Fatalf("ReadFile(%s): %v", s.file, err)
+		}
+		b.Run(s.name, func(b *testing.B) {
+			b.ReportAllocs()
+			b.SetBytes(int64(len(data)))
+			b.ResetTimer()
+			for b.Loop() {
+				if _, err := p.Parse(bytes.NewReader(data)); err != nil {
+					b.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// --- Runnable Examples ---
+
+func ExampleParseString() {
+	feed, err := gofeed.ParseString(`<rss version="2.0">
+		<channel>
+			<title>Example Feed</title>
+			<item><title>Hello World</title></item>
+		</channel>
+	</rss>`)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Printf("%s (%s): %s\n", feed.Title, feed.Format, feed.Items[0].Title)
+	// Output: Example Feed (rss): Hello World
+}
+
+func ExampleDetect() {
+	format := gofeed.Detect([]byte(`<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title></feed>`))
+	fmt.Println(format)
+	// Output: atom
+}
+
+func ExampleNewParser() {
+	p := gofeed.NewParser(
+		gofeed.WithMaxDocumentSize(1<<20),
+		gofeed.WithKeepSource(true),
+	)
+	feed, err := p.Parse(
+		strings.NewReader(`<rss version="2.0"><channel><title>Blog</title><link>/blog</link></channel></rss>`),
+		gofeed.WithBaseURL("https://example.org/feed.xml"),
+	)
+	if err != nil {
+		panic(err)
+	}
+	rf, _ := feed.RSS()
+	fmt.Println(feed.Title, feed.Link, rf.Version)
+	// Output: Blog https://example.org/blog 2.0
+}
+
+func Example_extensions() {
+	const raw = `<rss version="2.0"
+		xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd"
+		xmlns:media="http://search.yahoo.com/mrss/">
+		<channel>
+			<title>Podcast</title>
+			<itunes:author>Host</itunes:author>
+			<item>
+				<title>Episode 1</title>
+				<itunes:duration>01:30</itunes:duration>
+				<media:thumbnail url="https://example.org/ep1.jpg" width="600" height="600"/>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.ParseString(raw)
+	if err != nil {
+		panic(err)
+	}
+	show, _ := itunes.DecodeFeed(feed.Extensions)
+	ep, _ := itunes.DecodeItem(feed.Items[0].Extensions)
+	m, _ := media.Decode(feed.Items[0].Extensions)
+	imgURL, _, _ := m.FirstImage()
+	fmt.Println(show.Author, ep.Duration, imgURL)
+	// Output: Host 1m30s https://example.org/ep1.jpg
 }
