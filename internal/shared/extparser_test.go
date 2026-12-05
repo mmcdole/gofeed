@@ -110,6 +110,24 @@ func TestParseExtensionHTMLAttributesAndChildren(t *testing.T) {
 	}
 }
 
+// Local xmlns:* declarations must not overwrite real attributes with the same
+// local name (issue #405).
+func TestParseExtensionXMLNSDoesNotClobberAttr(t *testing.T) {
+	doc := `<rss><channel><item><type:content url="https://example.org/pic.jpg" type="image/jpeg" xmlns:type="http://search.yahoo.com/mrss/"/></item></channel></rss>`
+	p := parserOn(t, doc, "content")
+	extensions, err := ParseExtension(ext.Extensions{}, p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	content := extensions["media"]["content"][0]
+	if got := content.Attrs["type"]; got != "image/jpeg" {
+		t.Errorf("Attrs[\"type\"] = %q, want image/jpeg", got)
+	}
+	if got := content.Attrs["url"]; got != "https://example.org/pic.jpg" {
+		t.Errorf("Attrs[\"url\"] = %q, want https://example.org/pic.jpg", got)
+	}
+}
+
 func TestIsExtension(t *testing.T) {
 	doc := `<rss xmlns:itunes="http://www.itunes.com/DTDs/PodCast-1.0.dtd" xmlns:content="http://purl.org/rss/1.0/modules/content/">
 		<channel>

@@ -75,6 +75,12 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 	e.Attrs = map[string]string{}
 
 	for _, attr := range p.Attrs() {
+		// Skip prefixed namespace declarations (xmlns:prefix="...") so they
+		// never overwrite real attributes sharing the same local name
+		// (e.g. xmlns:type clobbering type="image/jpeg").
+		if attr.Name.Space == "xmlns" {
+			continue
+		}
 		// TODO: Alright that we are stripping
 		// namespace information from attributes ?
 		e.Attrs[attr.Name.Local] = attr.Value
