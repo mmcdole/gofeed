@@ -104,8 +104,16 @@ func (p *Parser) translateRSSItem(ri *rss.Item) Item {
 	if item.Description == "" {
 		item.Description = atomExtValue(ri.Extensions, "summary")
 	}
-	if item.Content == "" {
-		item.Content = atomExtValue(ri.Extensions, "content")
+	if item.Content != "" {
+		item.ContentType = "text/html"
+	} else {
+		for _, el := range findAtomExt(ri.Extensions, "content") {
+			if el.Value != "" {
+				item.Content = el.Value
+				item.ContentType = atomContentMediaType(el.AttrValue("type"))
+				break
+			}
+		}
 	}
 
 	dcDate := ""
@@ -381,6 +389,9 @@ func (p *Parser) translateAtomEntry(e *atom.Entry, feedAuthors []atom.Person) It
 		PublishedRaw: e.PublishedRaw,
 		Extensions:   e.Extensions,
 	}
+	if item.Content != "" {
+		item.ContentType = atomContentMediaType(e.Content.Type)
+	}
 
 	item.Link, _, item.Links = translateAtomLinks(e.Links)
 
@@ -539,8 +550,11 @@ func (p *Parser) translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item
 		Updated:      p.parseDate(ji.DateModified),
 	}
 
-	if item.Content == "" {
+	if item.Content != "" {
+		item.ContentType = "text/html"
+	} else if ji.ContentText != "" {
 		item.Content = ji.ContentText
+		item.ContentType = "text/plain"
 	}
 	if item.Link == "" {
 		item.Link = ji.ExternalURL
@@ -664,6 +678,23 @@ func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 		}
 	}
 	return out
+}
+
+func atomContentMediaType(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if semi := strings.IndexByte(s, ';'); semi >= 0 {
+		s = strings.TrimSpace(s[:semi])
+	}
+	switch s {
+	case "", "text":
+		return "text/plain"
+	case "html":
+		return "text/html"
+	case "xhtml":
+		return "application/xhtml+xml"
+	default:
+		return s
+	}
 }
 
 func atomExtValue(exts ext.Extensions, name string) string {

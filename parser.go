@@ -272,8 +272,8 @@ func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
 }
 
 // Parse parses an RSS, Atom, or JSON Feed stream into a universal *Feed.
-// Only the first 4 KB are peeked for format detection; RSS and Atom streams
-// are then parsed incrementally up to the closing root tag.
+// Parsing is all-or-nothing: malformed or truncated documents return (nil, err)
+// wrapped in *ParseError rather than a partial *Feed.
 func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	if r == nil {
 		return nil, ErrUnknownFormat
@@ -301,10 +301,11 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	}
 
 	var (
-		feed *Feed
-		err  error
+		feed   *Feed
+		err    error
+		format = detectFormat(prefix, cfg.contentType)
 	)
-	switch detectFormat(prefix, cfg.contentType) {
+	switch format {
 	case FormatRSS:
 		rf, perr := p.rssParser().Parse(br,
 			rss.WithBaseURL(cfg.baseURL),
@@ -352,7 +353,10 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		return nil, ErrDocumentTooLarge
 	}
 	if err != nil {
-		return nil, err
+		if errors.Is(err, ErrDocumentTooLarge) || errors.Is(err, ErrMaxDepthExceeded) {
+			return nil, err
+		}
+		return nil, &ParseError{Format: format, Err: err}
 	}
 	return feed, nil
 }
@@ -376,6 +380,7 @@ func (p *Parser) ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed,
 			StatusCode: resp.StatusCode,
 			Status:     resp.Status,
 			URL:        reqURL,
+			Header:     resp.Header.Clone(),
 		}
 	}
 

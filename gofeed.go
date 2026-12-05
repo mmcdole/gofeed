@@ -5,6 +5,7 @@ package gofeed
 import (
 	"errors"
 	"fmt"
+	"net/http"
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/atom"
@@ -44,11 +45,13 @@ var (
 )
 
 // HTTPError is returned by ParseResponse and ParseURL when an HTTP server
-// responds with a non-2xx status code.
+// responds with a non-2xx status code. Header contains a clone of the HTTP
+// response headers (for example to inspect Retry-After on 429/503 responses).
 type HTTPError struct {
 	StatusCode int
 	Status     string
 	URL        string
+	Header     http.Header
 }
 
 func (e *HTTPError) Error() string {
@@ -56,6 +59,25 @@ func (e *HTTPError) Error() string {
 		return fmt.Sprintf("gofeed: http error: %s", e.Status)
 	}
 	return fmt.Sprintf("gofeed: http error: status %d", e.StatusCode)
+}
+
+// ParseError is returned when a stream is recognized as a specific feed format
+// (RSS, Atom, or JSON Feed) but fails to parse (for example due to malformed
+// XML or JSON, or a truncated document).
+type ParseError struct {
+	Format Format
+	Err    error
+}
+
+func (e *ParseError) Error() string {
+	if e.Format != FormatUnknown {
+		return fmt.Sprintf("gofeed: parse %s: %v", e.Format, e.Err)
+	}
+	return fmt.Sprintf("gofeed: parse: %v", e.Err)
+}
+
+func (e *ParseError) Unwrap() error {
+	return e.Err
 }
 
 // ParseDate parses a feed date string using gofeed's built-in date parser
@@ -67,6 +89,12 @@ func ParseDate(s string) (time.Time, error) {
 }
 
 // Feed is the universal representation of an RSS, Atom, or JSON Feed.
+//
+// Text fields (Title, Description, Copyright) hold the feed's lossless decoded
+// payload without HTML-escaping or stripping markup. Because syndication feeds
+// are untrusted input and formats like RSS 2.0 do not declare whether fields
+// contain plain text or HTML, callers rendering feed fields as HTML must
+// sanitize them first.
 type Feed struct {
 	ID           string     `json:"id,omitzero"`
 	Title        string     `json:"title,omitzero"`
@@ -126,11 +154,19 @@ func (f *Feed) JSONFeed() (*jsonfeed.Feed, bool) {
 }
 
 // Item is a single entry in a Feed.
+//
+// ID holds the entry's explicit identifier (<guid>, rdf:about, Atom <id>, or
+// JSON Feed id) and may be empty if the feed omits one. Title, Description,
+// and Content hold the feed's lossless decoded payload; sanitize before
+// rendering as HTML. When Content is non-empty, ContentType reports its MIME
+// type as declared by the format ("text/html", "text/plain",
+// "application/xhtml+xml", or an explicit Atom MIME type).
 type Item struct {
 	ID           string      `json:"id,omitzero"`
 	Title        string      `json:"title,omitzero"`
 	Description  string      `json:"description,omitzero"`
 	Content      string      `json:"content,omitzero"`
+	ContentType  string      `json:"contentType,omitzero"`
 	Link         string      `json:"link,omitzero"`
 	Links        []Link      `json:"links,omitzero"`
 	Updated      time.Time   `json:"updated,omitzero"`

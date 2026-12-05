@@ -634,4 +634,68 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 			t.Errorf("item authors = %+v", it.Authors)
 		}
 	})
+
+	t.Run("Item.ContentType across RSS, Atom, and JSON Feed", func(t *testing.T) {
+		rssIn := `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>R</title>
+			<item><title>1</title><content:encoded>&lt;p&gt;hi&lt;/p&gt;</content:encoded></item>
+			<item><title>2</title><atom:content type="text">plain</atom:content></item>
+			<item><title>3</title><description>desc only</description></item>
+		</channel></rss>`
+		rf, err := gofeed.ParseString(rssIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rf.Items[0].ContentType != "text/html" || rf.Items[1].ContentType != "text/plain" || rf.Items[2].ContentType != "" {
+			t.Errorf("RSS contentTypes = %q, %q, %q", rf.Items[0].ContentType, rf.Items[1].ContentType, rf.Items[2].ContentType)
+		}
+
+		atomIn := `<feed xmlns="http://www.w3.org/2005/Atom"><title>A</title>
+			<entry><title>1</title><content type="text">plain</content></entry>
+			<entry><title>2</title><content type="html">&lt;b&gt;hi&lt;/b&gt;</content></entry>
+			<entry><title>3</title><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>x</p></div></content></entry>
+			<entry><title>4</title><content type="text/markdown; charset=utf-8"># hi</content></entry>
+		</feed>`
+		af, err := gofeed.ParseString(atomIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantAtom := []string{"text/plain", "text/html", "application/xhtml+xml", "text/markdown"}
+		for i, want := range wantAtom {
+			if af.Items[i].ContentType != want {
+				t.Errorf("Atom item %d ContentType = %q, want %q", i, af.Items[i].ContentType, want)
+			}
+		}
+
+		jfIn := `{"version":"https://jsonfeed.org/version/1.1","title":"J","items":[
+			{"id":"1","content_html":"<p>h</p>"},
+			{"id":"2","content_text":"plain"}
+		]}`
+		jf, err := gofeed.ParseString(jfIn)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jf.Items[0].ContentType != "text/html" || jf.Items[1].ContentType != "text/plain" {
+			t.Errorf("JSON contentTypes = %q, %q", jf.Items[0].ContentType, jf.Items[1].ContentType)
+		}
+	})
+
+	t.Run("ParseError wraps format parse failures and HTTPError preserves Header", func(t *testing.T) {
+		_, err := gofeed.ParseString(`<rss version="2.0"><channel><title>truncated`)
+		var pe *gofeed.ParseError
+		if !errors.As(err, &pe) || pe.Format != gofeed.FormatRSS || !strings.Contains(err.Error(), "parse rss") {
+			t.Fatalf("err = %v, want *ParseError{Format: rss}", err)
+		}
+
+		resp := &http.Response{
+			StatusCode: http.StatusTooManyRequests,
+			Status:     "429 Too Many Requests",
+			Header:     http.Header{"Retry-After": {"120"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}
+		_, err = gofeed.ParseResponse(resp)
+		var he *gofeed.HTTPError
+		if !errors.As(err, &he) || he.Header.Get("Retry-After") != "120" {
+			t.Fatalf("err = %v, want *HTTPError with Retry-After=120", err)
+		}
+	})
 }
