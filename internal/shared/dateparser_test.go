@@ -222,6 +222,34 @@ func TestNormalizeEndOfDayHourIgnoresOtherFields(t *testing.T) {
 	}
 }
 
+// Valid RFC 5322 dates (comments, FWS, optional weekday/seconds), space+z
+// RFC 3339, and W3CDTF YYYY-MM must parse cleanly (issue #400).
+func TestParseDateRFC5322AndW3CDTF(t *testing.T) {
+	cases := []struct {
+		in      string
+		wantUTC string
+	}{
+		{"Fri, 21 Nov 1997 09:55:06 -0600 (CST)", "1997-11-21 15:55:06"},
+		{"Mon,\t02 Jan 2006\n\t15:04:05 GMT", "2006-01-02 15:04:05"},
+		{"02 Jan 2006 15:04 -0700", "2006-01-02 22:04:00"},
+		{"2 Jan 2006 15:04 GMT", "2006-01-02 15:04:00"},
+		{"Mon, 2 Jan 2006 15:04:05 Z", "2006-01-02 15:04:05"},
+		{"2 Jan 2006 15:04:05 UT", "2006-01-02 15:04:05"},
+		{"2026-01-02 15:04:05z", "2026-01-02 15:04:05"},
+		{"2026-01", "2026-01-01 00:00:00"},
+	}
+	for _, c := range cases {
+		got, err := ParseDate(c.in)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", c.in, err)
+			continue
+		}
+		if g := got.UTC().Format("2006-01-02 15:04:05"); g != c.wantUTC {
+			t.Errorf("%q -> %s UTC, want %s", c.in, g, c.wantUTC)
+		}
+	}
+}
+
 func BenchmarkParseDate(b *testing.B) {
 	cases := []struct {
 		name string

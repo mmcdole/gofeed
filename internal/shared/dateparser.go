@@ -2,6 +2,7 @@ package shared
 
 import (
 	"fmt"
+	"net/mail"
 	"strings"
 	"time"
 )
@@ -53,7 +54,7 @@ var dateFormats = []string{
 	"Mon, 02 January 2006",
 	"Mon, 02 Jan 2006 15 -0700",
 	"Mon, 02 Jan 2006 15:04 -0700",
-	"Mon, 02 Jan 2006 15:04:05 Z",
+	"Mon, 2 Jan 2006 15:04:05 Z",
 	"Mon, 02 Jan 2006 15:04:05 UT",
 	"Mon, 02 Jan 2006 15:04:05 MST-07:00",
 	"Mon, 02 Jan 2006 15:04:05 MST -0700",
@@ -115,6 +116,7 @@ var dateFormats = []string{
 	"2006-01-02 00:00:00.0 15:04:05.0 -0700",
 	"2006/01/02",
 	"2006-01-02",
+	"2006-01",
 	"15:04 02.01.2006 -0700",
 	"1/2/2006 3:04:05 PM",
 	"1/2/2006",
@@ -244,10 +246,11 @@ func endsInZoneAbbreviation(d string) bool {
 }
 
 // normalizeRFC3339 upper-cases the "t" separator and trailing "z" of an
-// RFC 3339 date-time, which RFC 3339 5.6 allows in lower case but time.Parse
-// only matches in upper case. Other strings are returned unchanged.
+// RFC 3339 date-time, which RFC 3339 5.6 allows in lower case (and with a
+// space separator) while time.Parse only matches upper case. Other strings
+// are returned unchanged.
 func normalizeRFC3339(d string) string {
-	if len(d) < 11 || d[4] != '-' || d[7] != '-' || (d[10] != 't' && d[10] != 'T') {
+	if len(d) < 11 || d[4] != '-' || d[7] != '-' || (d[10] != 't' && d[10] != 'T' && d[10] != ' ') {
 		return d
 	}
 	if d[10] == 't' {
@@ -300,6 +303,11 @@ func ParseDate(ds string) (time.Time, error) {
 	if d == "" {
 		return time.Time{}, fmt.Errorf("date string is empty")
 	}
+	// RFC 5322 FWS allows tabs and folded newlines between tokens; time.Parse
+	// only collapses ASCII spaces.
+	if strings.ContainsAny(d, "\t\r\n") {
+		d = strings.Join(strings.Fields(d), " ")
+	}
 	d = normalizeRFC3339(d)
 	if t, ok := parseLayouts(d); ok {
 		return t, nil
@@ -337,6 +345,11 @@ func parseLayouts(d string) (time.Time, bool) {
 			return t, true
 		}
 	}
+	// Fall back to net/mail.ParseDate for the full RFC 5322 grammar (trailing
+	// comments like "(CST)", optional weekdays/seconds, and obsoleted zones).
+	if t, err := mail.ParseDate(d); err == nil {
+		return applyTimezoneAbbreviation(t), true
+	}
 
 	return time.Time{}, false
 }
@@ -351,19 +364,21 @@ func parseNamedZone(d string) (time.Time, bool) {
 			continue
 		}
 		t = correctRFC5322TwoDigitYear(f, t)
-
-		// time.ParseInLocation gives non-UTC zone abbreviations a zero offset.
-		// If we recognise the abbreviation, rebuild the time with our own
-		// fixed offset so the result is correct and deterministic. An
-		// unrecognised abbreviation is left as parsed (best effort).
-		if name, offset := t.Zone(); name != "" {
-			if want, ok := timezoneAbbreviations[name]; ok && want != offset {
-				t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
-					t.Minute(), t.Second(), t.Nanosecond(), time.FixedZone(name, want))
-			}
-		}
-		return t, true
+		return applyTimezoneAbbreviation(t), true
 	}
 
 	return time.Time{}, false
+}
+
+// applyTimezoneAbbreviation rebuilds t with a deterministic fixed offset when
+// its zone name is a known abbreviation whose parsed offset disagrees (such as
+// zero-offset abbreviations returned by time.ParseInLocation or net/mail).
+func applyTimezoneAbbreviation(t time.Time) time.Time {
+	if name, offset := t.Zone(); name != "" {
+		if want, ok := timezoneAbbreviations[name]; ok && want != offset {
+			return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
+				t.Minute(), t.Second(), t.Nanosecond(), time.FixedZone(name, want))
+		}
+	}
+	return t
 }
