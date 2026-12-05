@@ -23,7 +23,7 @@ import (
 const (
 	detectionPeekSize    = 4096
 	maxDetectionPeekSize = 64 << 10
-	defaultUserAgent     = "Gofeed/2.0"
+	defaultUserAgent     = "Gofeed/2"
 	defaultAcceptHeader  = "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8"
 )
 
@@ -54,8 +54,9 @@ func WithMaxDepth(n int) Option {
 	}
 }
 
-// WithContentImageScan enables or disables scanning HTML content/description
-// for a fallback <img> when an item has no explicit image. Default is false.
+// WithContentImageScan enables or disables scanning HTML content and
+// description fields for a fallback <img> when a feed or item has no explicit
+// image. Default is false.
 func WithContentImageScan(enable bool) Option {
 	return func(p *Parser) {
 		p.contentImageScan = enable
@@ -89,7 +90,7 @@ func WithHTTPClient(c *http.Client) Option {
 }
 
 // WithUserAgent sets the User-Agent header sent by ParseURL. Defaults to
-// "Gofeed/2.0". Pass "" to omit the User-Agent header.
+// "Gofeed/2". Pass "" to omit the User-Agent header.
 func WithUserAgent(ua string) Option {
 	return func(p *Parser) {
 		p.userAgent = ua
@@ -429,12 +430,12 @@ func (p *Parser) ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed,
 	}
 
 	if resp.Body == nil {
-		return nil, annotateEmptyHTMLResponse(ErrUnknownFormat, cfg.contentType, resp.StatusCode)
+		return nil, annotateHTMLResponse(ErrUnknownFormat, cfg.contentType, resp.StatusCode)
 	}
 
 	feed, err := p.Parse(resp.Body, WithContentType(cfg.contentType), WithBaseURL(cfg.baseURL))
 	if err != nil {
-		return nil, annotateEmptyHTMLResponse(err, cfg.contentType, resp.StatusCode)
+		return nil, annotateHTMLResponse(err, cfg.contentType, resp.StatusCode)
 	}
 	return feed, nil
 }
@@ -463,7 +464,7 @@ func (p *Parser) ParseURL(ctx context.Context, rawURL string, opts ...ParseOptio
 	return p.ParseResponse(resp, opts...)
 }
 
-func annotateEmptyHTMLResponse(err error, contentType string, statusCode int) error {
+func annotateHTMLResponse(err error, contentType string, statusCode int) error {
 	if err != ErrUnknownFormat || contentType == "" {
 		return err
 	}

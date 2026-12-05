@@ -82,7 +82,8 @@ func parseURL(ctx context.Context, feedType, rawURL string) (any, error) {
 	if err != nil {
 		return nil, err
 	}
-	req.Header.Set("User-Agent", "Gofeed/2.0")
+	req.Header.Set("User-Agent", "Gofeed/2")
+	req.Header.Set("Accept", "application/rss+xml, application/atom+xml, application/feed+json, application/xml, text/xml;q=0.9, */*;q=0.8")
 	resp, err := http.DefaultClient.Do(req)
 	if err != nil {
 		return nil, err

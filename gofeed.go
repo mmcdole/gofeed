@@ -122,6 +122,8 @@ func ParseDate(s string) (time.Time, error) {
 // contain plain text or HTML, callers rendering feed fields as HTML must
 // sanitize them first.
 type Feed struct {
+	// ID holds the feed's identifier (Atom <id>, or JSON Feed feed_url when
+	// present). Empty for RSS feeds without an explicit identifier.
 	ID           string     `json:"id,omitzero"`
 	Title        string     `json:"title,omitzero"`
 	Description  string     `json:"description,omitzero"`

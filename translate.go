@@ -48,11 +48,11 @@ func (p *Parser) translateRSS(rf *rss.Feed) *Feed {
 	if f.Title == "" && hasDC {
 		f.Title = firstNonEmpty(d.Title)
 	}
-	if f.Description == "" && hasIT {
-		f.Description = it.Summary
-	}
 	if f.Description == "" && hasDC {
 		f.Description = firstNonEmpty(d.Description)
+	}
+	if f.Description == "" && hasIT {
+		f.Description = it.Summary
 	}
 	if f.Language == "" && hasDC {
 		f.Language = firstNonEmpty(d.Language)
@@ -358,6 +358,7 @@ func (p *Parser) translateAtom(af *atom.Feed) *Feed {
 		UpdatedRaw:  af.UpdatedRaw,
 		Language:    af.Language,
 		Copyright:   af.Rights,
+		Generator:   af.Generator.Value,
 		Extensions:  af.Extensions,
 		Items:       make([]Item, 0, len(af.Entries)),
 		Format:      FormatAtom,
@@ -374,20 +375,6 @@ func (p *Parser) translateAtom(af *atom.Feed) *Feed {
 		f.Image = Image{URL: af.Icon}
 	} else if img := mediaFirstImage(af.Extensions); img.URL != "" {
 		f.Image = img
-	}
-
-	if af.Generator.Value != "" || af.Generator.URI != "" || af.Generator.Version != "" {
-		gen := af.Generator.Value
-		if v := af.Generator.Version; v != "" {
-			if !strings.HasPrefix(v, "v") && !strings.HasPrefix(v, "V") {
-				v = "v" + v
-			}
-			gen += " " + v
-		}
-		if af.Generator.URI != "" {
-			gen += " " + af.Generator.URI
-		}
-		f.Generator = strings.TrimSpace(gen)
 	}
 
 	for i := range af.Entries {
@@ -516,6 +503,8 @@ func translateAtomCategories(cs []atom.Category) []Category {
 
 func (p *Parser) translateJSONFeed(jf *jsonfeed.Feed) *Feed {
 	f := &Feed{
+		// JSON Feed has no separate id field; feed_url serves as the canonical
+		// feed identifier when present.
 		ID:          jf.FeedURL,
 		Title:       jf.Title,
 		Description: jf.Description,

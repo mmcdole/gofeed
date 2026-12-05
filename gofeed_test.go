@@ -413,7 +413,7 @@ func TestParseResponseAndParseURL(t *testing.T) {
 		if f.Title != "OK" || f.Link != srv.URL+"/post" {
 			t.Errorf("title=%q link=%q", f.Title, f.Link)
 		}
-		if gotUA != "Gofeed/2.0" || !strings.Contains(gotAccept, "application/rss+xml") {
+		if gotUA != "Gofeed/2" || !strings.Contains(gotAccept, "application/rss+xml") {
 			t.Errorf("UA=%q Accept=%q", gotUA, gotAccept)
 		}
 
