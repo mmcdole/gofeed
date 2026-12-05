@@ -630,13 +630,13 @@ func (t *DefaultAtomTranslator) Translate(feed interface{}) (*Feed, error) {
 
 	result.Items = make([]*Item, 0, len(atomFeed.Entries))
 	for _, entry := range atomFeed.Entries {
-		result.Items = append(result.Items, t.translateFeedItem(entry))
+		result.Items = append(result.Items, t.translateFeedItem(entry, atomFeed.Authors))
 	}
 
 	return result, nil
 }
 
-func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry) *Item {
+func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry, feedAuthors []*atom.Person) *Item {
 	item := &Item{
 		Title:         entry.Title,
 		Description:   entry.Summary,
@@ -669,8 +669,17 @@ func (t *DefaultAtomTranslator) translateFeedItem(entry *atom.Entry) *Item {
 		item.PublishedParsed = entry.UpdatedParsed
 	}
 
-	if len(entry.Authors) > 0 {
-		item.Authors = atomPersons(entry.Authors)
+	// RFC 4287 §4.1.2: an entry without authors inherits from its source,
+	// then from the containing feed.
+	authors := entry.Authors
+	if len(authors) == 0 && entry.Source != nil {
+		authors = entry.Source.Authors
+	}
+	if len(authors) == 0 {
+		authors = feedAuthors
+	}
+	if len(authors) > 0 {
+		item.Authors = atomPersons(authors)
 		item.Author = item.Authors[0]
 	}
 

@@ -318,3 +318,52 @@ func TestRSSItemAtomLinkFallback(t *testing.T) {
 	assert.Equal(t, "", feed.Items[3].Link)
 	assert.Equal(t, []string{"https://example.com/4-self"}, feed.Items[3].Links)
 }
+
+// Per RFC 4287 §4.1.2 / §4.2.1, an Atom entry without its own authors inherits
+// from atom:source, then from the containing atom:feed (issue #394).
+func TestAtomEntryAuthorInheritance(t *testing.T) {
+	in := `<feed xmlns="http://www.w3.org/2005/Atom">
+		<title>Example Feed</title>
+		<id>urn:uuid:1</id>
+		<updated>2026-01-01T00:00:00Z</updated>
+		<author><name>Feed Author</name><uri>https://example.org/feed</uri></author>
+		<entry>
+			<title>Own author</title>
+			<id>urn:uuid:2</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<author><name>Entry Author</name></author>
+		</entry>
+		<entry>
+			<title>Source author</title>
+			<id>urn:uuid:3</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+			<source>
+				<id>urn:uuid:src</id>
+				<author><name>Source Author</name></author>
+			</source>
+		</entry>
+		<entry>
+			<title>Feed fallback</title>
+			<id>urn:uuid:4</id>
+			<updated>2026-01-01T00:00:00Z</updated>
+		</entry>
+	</feed>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	require.Len(t, feed.Items, 3)
+
+	require.Len(t, feed.Items[0].Authors, 1)
+	assert.Equal(t, "Entry Author", feed.Items[0].Author.Name)
+
+	require.Len(t, feed.Items[1].Authors, 1)
+	assert.Equal(t, "Source Author", feed.Items[1].Author.Name)
+
+	require.Len(t, feed.Items[2].Authors, 1)
+	assert.Equal(t, "Feed Author", feed.Items[2].Author.Name)
+	assert.Equal(t, "https://example.org/feed", feed.Items[2].Author.URL)
+
+	// Inherited authors must not alias the feed's Person structs.
+	feed.Items[2].Authors[0].Name = "Changed"
+	assert.Equal(t, "Feed Author", feed.Authors[0].Name)
+}
