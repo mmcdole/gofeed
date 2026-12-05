@@ -11,7 +11,6 @@ import (
 	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/encoding/unicode/utf32"
 	"golang.org/x/text/transform"
 )
 
@@ -21,8 +20,6 @@ var (
 	utf8BOM    = []byte{0xEF, 0xBB, 0xBF}
 	utf16BEBOM = []byte{0xFE, 0xFF}
 	utf16LEBOM = []byte{0xFF, 0xFE}
-	utf32BEBOM = []byte{0x00, 0x00, 0xFE, 0xFF}
-	utf32LEBOM = []byte{0xFF, 0xFE, 0x00, 0x00}
 )
 
 // NewXMLReader returns an io.Reader that decodes an XML byte stream to UTF-8,
@@ -32,8 +29,8 @@ var (
 //
 // Encoding is resolved lazily on the first Read by peeking up to 1024 bytes in
 // precedence order:
-//  1. Byte Order Mark (UTF-8, UTF-16BE/LE, UTF-32BE/LE)
-//  2. BOM-less UTF-16/UTF-32 signature (XML 1.0 Appendix F.1)
+//  1. Byte Order Mark (UTF-8, UTF-16BE/LE)
+//  2. BOM-less UTF-16 signature (XML 1.0 Appendix F.1)
 //  3. XML declaration encoding="..." pseudo-attribute
 //  4. Optional HTTP Content-Type charset parameter
 //  5. UTF-8 default (XML 1.0 §4.3.3)
@@ -135,22 +132,17 @@ func (e errReader) Read([]byte) (int, error) {
 // header. A nil Encoding means UTF-8.
 func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) {
 	// 1. BOM is authoritative per WHATWG Encoding Standard and RFC 7303 §3.3.
-	// Check UTF-32LE before UTF-16LE since both begin with FF FE.
 	switch {
 	case bytes.HasPrefix(head, utf8BOM):
 		return nil, len(utf8BOM)
-	case bytes.HasPrefix(head, utf32BEBOM):
-		return utf32.UTF32(utf32.BigEndian, utf32.IgnoreBOM), len(utf32BEBOM)
-	case bytes.HasPrefix(head, utf32LEBOM):
-		return utf32.UTF32(utf32.LittleEndian, utf32.IgnoreBOM), len(utf32LEBOM)
 	case bytes.HasPrefix(head, utf16BEBOM):
 		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM), len(utf16BEBOM)
 	case bytes.HasPrefix(head, utf16LEBOM):
 		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM), len(utf16LEBOM)
 	}
 
-	// 2. BOM-less UTF-32 / UTF-16 autodetection (XML 1.0 Appendix F.1).
-	if enc := sniffUTF16Or32WithoutBOM(head); enc != nil {
+	// 2. BOM-less UTF-16 autodetection (XML 1.0 Appendix F.1).
+	if enc := sniffUTF16WithoutBOM(head); enc != nil {
 		return enc, 0
 	}
 
@@ -172,28 +164,19 @@ func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) 
 	return nil, 0
 }
 
-// sniffUTF16Or32WithoutBOM detects BOM-less UTF-32 and UTF-16 XML streams by
-// checking the null-byte pattern of the first two code units. Checking two
-// code units avoids misclassifying a corrupt single-byte stream that happens
-// to start with a stray NUL byte.
-func sniffUTF16Or32WithoutBOM(head []byte) encoding.Encoding {
-	if len(head) >= 8 {
-		if head[0] == 0 && head[1] == 0 && head[2] == 0 && isXMLStartByte(head[3]) &&
-			head[4] == 0 && head[5] == 0 && head[6] == 0 && isASCIIPrintableOrWS(head[7]) {
-			return utf32.UTF32(utf32.BigEndian, utf32.IgnoreBOM)
-		}
-		if isXMLStartByte(head[0]) && head[1] == 0 && head[2] == 0 && head[3] == 0 &&
-			isASCIIPrintableOrWS(head[4]) && head[5] == 0 && head[6] == 0 && head[7] == 0 {
-			return utf32.UTF32(utf32.LittleEndian, utf32.IgnoreBOM)
-		}
+// sniffUTF16WithoutBOM detects BOM-less UTF-16 XML streams by checking the
+// null-byte pattern of the first two 16-bit code units. Checking two code
+// units avoids misclassifying a corrupt single-byte stream that starts with a
+// stray NUL byte.
+func sniffUTF16WithoutBOM(head []byte) encoding.Encoding {
+	if len(head) < 4 {
+		return nil
 	}
-	if len(head) >= 4 {
-		if head[0] == 0 && isXMLStartByte(head[1]) && head[2] == 0 && isASCIIPrintableOrWS(head[3]) {
-			return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)
-		}
-		if isXMLStartByte(head[0]) && head[1] == 0 && isASCIIPrintableOrWS(head[2]) && head[3] == 0 {
-			return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
-		}
+	if head[0] == 0 && isXMLStartByte(head[1]) && head[2] == 0 && isASCIIPrintableOrWS(head[3]) {
+		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)
+	}
+	if isXMLStartByte(head[0]) && head[1] == 0 && isASCIIPrintableOrWS(head[2]) && head[3] == 0 {
+		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
 	}
 	return nil
 }

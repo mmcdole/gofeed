@@ -13,7 +13,6 @@ import (
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/encoding/unicode/utf32"
 )
 
 func mustEncode(t *testing.T, enc encoding.Encoding, s string) []byte {
@@ -30,10 +29,6 @@ func TestNewXMLReader_Encodings(t *testing.T) {
 	utf16BEBOM := unicode.UTF16(unicode.BigEndian, unicode.UseBOM)
 	utf16LENoBOM := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
 	utf16BENoBOM := unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)
-	utf32LEBOM := utf32.UTF32(utf32.LittleEndian, utf32.UseBOM)
-	utf32BEBOM := utf32.UTF32(utf32.BigEndian, utf32.UseBOM)
-	utf32LENoBOM := utf32.UTF32(utf32.LittleEndian, utf32.IgnoreBOM)
-	utf32BENoBOM := utf32.UTF32(utf32.BigEndian, utf32.IgnoreBOM)
 
 	tests := []struct {
 		name        string
@@ -75,26 +70,6 @@ func TestNewXMLReader_Encodings(t *testing.T) {
 			name: "utf16le strips illegal control and U+FFFE after decode",
 			in:   mustEncode(t, utf16LEBOM, "<root>a\x08b\uFFFEc\uFFFFd</root>"),
 			want: "<root>abcd</root>",
-		},
-		{
-			name: "utf32le with bom",
-			in:   mustEncode(t, utf32LEBOM, `<root>café 🚀</root>`),
-			want: `<root>café 🚀</root>`,
-		},
-		{
-			name: "utf32be with bom",
-			in:   mustEncode(t, utf32BEBOM, `<root>日本語 🚀</root>`),
-			want: `<root>日本語 🚀</root>`,
-		},
-		{
-			name: "utf32le without bom",
-			in:   mustEncode(t, utf32LENoBOM, `<root>hi</root>`),
-			want: `<root>hi</root>`,
-		},
-		{
-			name: "utf32be without bom",
-			in:   mustEncode(t, utf32BENoBOM, `<?xml version="1.0"?><root>hi</root>`),
-			want: `<?xml version="1.0"?><root>hi</root>`,
 		},
 		{
 			name: "iso-2022-jp preserves ESC sequences during decode",

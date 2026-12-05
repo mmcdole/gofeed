@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/unicode"
-	"golang.org/x/text/encoding/unicode/utf32"
 )
 
 func TestDetectFeedType(t *testing.T) {
@@ -70,9 +69,9 @@ func TestDetectFeedType_JSONPrefix(t *testing.T) {
 	assert.Equal(t, gofeed.FeedTypeJSON, gofeed.DetectFeedType(strings.NewReader(prefix)))
 }
 
-// DetectFeedType must recognize valid UTF-16, UTF-32, and ISO-2022-JP feeds
-// (XML 1.0 §4.3.3 & Appendix F.1) and reject documents with leading prose
-// before the root element (issue #285).
+// DetectFeedType must recognize valid UTF-16 and ISO-2022-JP feeds (XML 1.0
+// §4.3.3 & Appendix F.1) and reject documents with leading prose before the
+// root element (issue #285).
 func TestDetectFeedType_EncodingsAndLeadingText(t *testing.T) {
 	encode := func(t *testing.T, fn func([]byte) ([]byte, error), s string) []byte {
 		t.Helper()
@@ -110,11 +109,6 @@ func TestDetectFeedType_EncodingsAndLeadingText(t *testing.T) {
 			name: "utf16be without bom atom",
 			data: encode(t, unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM).NewEncoder().Bytes, atomDoc),
 			want: gofeed.FeedTypeAtom,
-		},
-		{
-			name: "utf32le bom rss",
-			data: encode(t, utf32.UTF32(utf32.LittleEndian, utf32.UseBOM).NewEncoder().Bytes, rssDoc),
-			want: gofeed.FeedTypeRSS,
 		},
 		{
 			name: "iso-2022-jp rss",
