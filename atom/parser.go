@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"io"
+	"mime"
 	"strings"
 	"time"
 
@@ -496,8 +497,9 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 	result := shared.StripXMLComments(text.InnerXML)
 	result = strings.TrimSpace(result)
 
-	lowerType := strings.ToLower(text.Type)
+	lowerType := normalizeContentType(text.Type)
 	lowerMode := strings.ToLower(text.Mode)
+	name := strings.ToLower(p.Name())
 
 	if strings.Contains(result, "<![CDATA[") {
 		result = shared.StripCDATA(result)
@@ -510,39 +512,46 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 			result = string(decoded)
 		}
 	} else {
-		// Decode non-CDATA contents depending on type and Atom 0.3 mode.
+		// Decode non-CDATA contents depending on type and Atom 0.3 mode
+		// (RFC 4287 §3.1 for text constructs, §4.1.3.3 for atom:content).
 		// Omitted type defaults to text/plain (Atom 0.3) or text (Atom 1.0).
 		switch {
-		case lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/"):
-			result = shared.DecodeEntities(result)
-			if lowerType == "text/html" {
-				result, _ = shared.ResolveHTML(base, result)
-			}
 		case strings.Contains(lowerType, "xhtml"):
 			if lowerMode == "escaped" {
 				result = shared.DecodeEntities(result)
 			}
 			result = ap.stripWrappingDiv(result)
 			result, _ = shared.ResolveHTML(base, result)
+		case isXMLMediaType(lowerType):
+			// XML media types (including text/xml) carry inline XML unless
+			// Atom 0.3 mode="escaped" explicitly escaped them.
+			if lowerMode == "escaped" {
+				result = shared.DecodeEntities(result)
+			}
+		case lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/"):
+			result = shared.DecodeEntities(result)
+			if lowerType == "text/html" {
+				result, _ = shared.ResolveHTML(base, result)
+			}
 		case lowerType == "html":
 			result = ap.stripWrappingDiv(result)
 			result = shared.DecodeEntities(result)
 			result, _ = shared.ResolveHTML(base, result)
 		case lowerMode == "escaped":
 			result = shared.DecodeEntities(result)
-		case isBinaryMediaType(lowerType):
-			// Decode base64 only for binary media types. Decoding by default
-			// corrupts ordinary text whose type happens to be valid base64
-			// (e.g. "test").
+		case (name == "content" && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType):
+			// RFC 4287 §4.1.3.3 rule 6: any non-text, non-XML MIME type on
+			// atom:content is Base64-encoded. On other text constructs, only
+			// explicit binary media types decode Base64 so unknown custom types
+			// (e.g. type="application/x-custom") don't corrupt plain text.
 			if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
 				result = string(decoded)
 			}
 		}
-		// default: text with an unknown/non-binary type, leave it as parsed.
+		// default: text with an unknown non-MIME type, leave it as parsed.
 	}
 
 	// resolve relative URIs in URI-containing elements according to xml:base
-	name := strings.ToLower(p.Name())
 	if name == "id" {
 		result = shared.ResolveIRIIfBase(base, result)
 	} else if atomUriElements[name] {
@@ -552,12 +561,46 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 	return result, err
 }
 
-// isBinaryMediaType reports whether an Atom content type should be treated as
-// base64-encoded binary. Text and XML types never are.
-func isBinaryMediaType(t string) bool {
-	if t == "" || strings.HasPrefix(t, "text/") || strings.Contains(t, "xml") {
-		return false
+// normalizeContentType extracts the lower-cased media type from an Atom type
+// attribute, stripping RFC 2045 parameters (e.g. "text/html; charset=utf-8" ->
+// "text/html"). Shorthand Atom values ("text", "html", "xhtml") and
+// unrecognized strings are returned trimmed and lower-cased.
+func normalizeContentType(raw string) string {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return ""
 	}
+	if strings.Contains(s, "/") {
+		if mt, _, err := mime.ParseMediaType(s); err == nil {
+			return mt
+		}
+	}
+	return strings.ToLower(s)
+}
+
+// isXMLMediaType reports whether t is an XML media type per RFC 4287 §4.1.3.3
+// rule 4.
+func isXMLMediaType(t string) bool {
+	if strings.HasSuffix(t, "+xml") || strings.HasSuffix(t, "/xml") {
+		return true
+	}
+	switch t {
+	case "text/xml-external-parsed-entity",
+		"application/xml-external-parsed-entity",
+		"application/xml-dtd":
+		return true
+	}
+	return false
+}
+
+// isBase64MediaType reports whether t is a non-text, non-XML MIME media type
+// that RFC 4287 §4.1.3.3 rule 6 requires to be Base64-decoded on atom:content.
+func isBase64MediaType(t string) bool {
+	return strings.Contains(t, "/") && !strings.HasPrefix(t, "text/") && !isXMLMediaType(t)
+}
+
+// isBinaryMediaType reports whether t is an explicit binary media type.
+func isBinaryMediaType(t string) bool {
 	if strings.HasPrefix(t, "image/") ||
 		strings.HasPrefix(t, "audio/") ||
 		strings.HasPrefix(t, "video/") {

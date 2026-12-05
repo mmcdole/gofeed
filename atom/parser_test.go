@@ -40,3 +40,36 @@ func TestParser_Parse_AtomIDAndSchemePreserveAbsoluteIRIs(t *testing.T) {
 	require.Len(t, f.Entries, 1)
 	assert.Equal(t, "https://example.org/a/../b", f.Entries[0].ID)
 }
+
+// RFC 4287 §4.1.3.3 MIME media-type rules: text/xml stays inline XML,
+// non-text/non-XML MIME types decode Base64, and MIME parameters are handled
+// (issue #396).
+func TestParser_Parse_AtomContentMIMETypes(t *testing.T) {
+	in := `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/">
+		<title>Test</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated>
+		<entry>
+			<title>1</title><id>urn:uuid:2</id><updated>2026-01-01T00:00:00Z</updated>
+			<content type="text/xml"><doc>a &lt; b &amp; c</doc></content>
+		</entry>
+		<entry>
+			<title>2</title><id>urn:uuid:3</id><updated>2026-01-01T00:00:00Z</updated>
+			<content type="application/json">eyJrZXkiOiJ2YWx1ZSJ9</content>
+		</entry>
+		<entry>
+			<title>3</title><id>urn:uuid:4</id><updated>2026-01-01T00:00:00Z</updated>
+			<content type="text/html; charset=utf-8">&lt;a href="p"&gt;x&lt;/a&gt;</content>
+		</entry>
+		<entry>
+			<title>4</title><id>urn:uuid:5</id><updated>2026-01-01T00:00:00Z</updated>
+			<content type="application/pdf; name=doc.pdf">JVBERi0xLjQK</content>
+		</entry>
+	</feed>`
+
+	f, err := (&atom.Parser{}).Parse(strings.NewReader(in))
+	require.NoError(t, err)
+	require.Len(t, f.Entries, 4)
+	assert.Equal(t, "<doc>a &lt; b &amp; c</doc>", f.Entries[0].Content.Value)
+	assert.Equal(t, `{"key":"value"}`, f.Entries[1].Content.Value)
+	assert.Equal(t, `<a href="https://example.org/p">x</a>`, f.Entries[2].Content.Value)
+	assert.Equal(t, "%PDF-1.4\n", f.Entries[3].Content.Value)
+}
