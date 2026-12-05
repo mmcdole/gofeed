@@ -179,6 +179,14 @@ func isASCIIPrintableOrWS(b byte) bool {
 
 func parseXMLDeclEncoding(head []byte) string {
 	s := bytes.TrimLeft(head, " \t\r\n")
+	// Tolerate leading XML comments before <?xml ...?> seen in wild feeds.
+	for bytes.HasPrefix(s, []byte("<!--")) {
+		end := bytes.Index(s[4:], []byte("-->"))
+		if end < 0 {
+			return ""
+		}
+		s = bytes.TrimLeft(s[4+end+3:], " \t\r\n")
+	}
 	if !bytes.HasPrefix(s, []byte("<?xml")) {
 		return ""
 	}

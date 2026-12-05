@@ -33,9 +33,17 @@ var nativeNamespaces = []string{
 }
 
 const (
-	contentNamespace      = "http://purl.org/rss/1.0/modules/content/"
-	contentNamespaceHTTPS = "https://purl.org/rss/1.0/modules/content/"
+	contentNamespace      = "http://purl.org/rss/1.0/modules/content"
+	contentNamespaceHTTPS = "https://purl.org/rss/1.0/modules/content"
 )
+
+func isContentNamespace(space, prefix string) bool {
+	if space == "" {
+		return prefix == "content"
+	}
+	trimmed := strings.TrimRight(space, "/")
+	return trimmed == contentNamespace || trimmed == contentNamespaceHTTPS
+}
 
 // Option configures an rss.Parser constructed via NewParser.
 type Option func(*Parser)
@@ -279,9 +287,33 @@ func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
 		if ver := rssVersionForNamespace(c.DefaultNamespace()); ver != "" {
 			return ver
 		}
-		return rssVersionForNamespace(c.RawSpace())
+		if ver := rssVersionForNamespace(c.RawSpace()); ver != "" {
+			return ver
+		}
+		var fallback string
+		for _, uri := range c.Namespaces() {
+			switch rssVersionForNamespace(strings.TrimSpace(uri)) {
+			case "1.0":
+				return "1.0"
+			case "0.9":
+				fallback = "0.9"
+			}
+		}
+		return fallback
 	}
 	return strings.TrimSpace(c.AttrValue("version"))
+}
+
+func parseLink(c *xmlutil.Cursor) (string, error) {
+	href := c.AttrURL("href")
+	text, err := c.ReadTextURL()
+	if err != nil {
+		return "", err
+	}
+	if text != "" {
+		return text, nil
+	}
+	return href, nil
 }
 
 func rssVersionForNamespace(space string) string {
@@ -321,7 +353,7 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 				f.Description, _ = xmlutil.ResolveHTML(xmlBase, f.Description)
 			}
 		case "link":
-			link, lerr := c.ReadTextURL()
+			link, lerr := parseLink(c)
 			if lerr != nil {
 				return lerr
 			}
@@ -358,7 +390,7 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 		case "generator":
 			f.Generator, err = c.ReadText()
 		case "docs":
-			f.Docs, err = c.ReadText()
+			f.Docs, err = c.ReadTextURL()
 		case "ttl":
 			raw, terr := c.ReadText()
 			if terr != nil {
@@ -416,7 +448,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
 			space, prefix := c.SpaceAndPrefix()
-			if name == "encoded" && (space == contentNamespace || space == contentNamespaceHTTPS || (space == "" && prefix == "content")) {
+			if name == "encoded" && isContentNamespace(space, prefix) {
 				xmlBase := c.XMLBase()
 				content, cerr := c.ReadMarkup()
 				if cerr != nil {
@@ -447,7 +479,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 				it.Description, _ = xmlutil.ResolveHTML(xmlBase, it.Description)
 			}
 		case "link":
-			link, lerr := c.ReadTextURL()
+			link, lerr := parseLink(c)
 			if lerr != nil {
 				return lerr
 			}
@@ -460,7 +492,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 		case "author":
 			it.Author, err = c.ReadText()
 		case "comments":
-			it.Comments, err = c.ReadText()
+			it.Comments, err = c.ReadTextURL()
 		case "pubdate":
 			it.PubDateRaw, err = c.ReadText()
 			if err == nil {

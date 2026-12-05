@@ -28,12 +28,13 @@ func TestDecode(t *testing.T) {
 		exts = append(exts, ext.Element{Space: ns, Prefix: "dc", Name: f, Value: "v-" + f})
 	}
 	exts = append(exts, ext.Element{Space: "", Prefix: "dc", Name: "creator", Value: "undeclared"})
+	exts = append(exts, ext.Element{Space: ns, Prefix: "dc", Name: "Creator", Value: "mixed-case"})
 
 	d, ok := dc.Decode(exts)
 	if !ok {
 		t.Fatal("expected ok=true")
 	}
-	if !reflect.DeepEqual(d.Creator, []string{"v-creator", "undeclared"}) {
+	if !reflect.DeepEqual(d.Creator, []string{"v-creator", "undeclared", "mixed-case"}) {
 		t.Errorf("Creator = %v", d.Creator)
 	}
 	if !reflect.DeepEqual(d.Title, []string{"v-title"}) ||

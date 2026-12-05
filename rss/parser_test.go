@@ -2,8 +2,10 @@ package rss_test
 
 import (
 	"bytes"
+	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext/dc"
 	"github.com/mmcdole/gofeed/v2/ext/itunes"
@@ -220,4 +222,159 @@ func TestParser_ElementsEdgeCasesAndLimits(t *testing.T) {
 	if err != nil || fl.Title != "Café" {
 		t.Errorf("WithContentType = (%+v, %v)", fl, err)
 	}
+}
+
+func TestParser_HistoricalRegressionsAndOptions(t *testing.T) {
+	t.Run("RSS 0.90/0.91/0.92 and RDF channel/item rdf:about", func(t *testing.T) {
+		for _, tc := range []struct {
+			name    string
+			xml     string
+			wantVer string
+		}{
+			{"0.90", `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://my.netscape.com/rdf/simple/0.9/"><channel><title>T</title></channel></rdf:RDF>`, "0.9"},
+			{"0.91", `<rss version="0.91"><channel><title>T</title></channel></rss>`, "0.91"},
+			{"0.92", `<rss version="0.92"><channel><title>T</title></channel></rss>`, "0.92"},
+			{"1.0", `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel rdf:about="https://example.org/feed"><title>T</title></channel><item rdf:about="https://example.org/i/1"><title>I1</title></item><item about="not-rdf"><title>I2</title></item></rdf:RDF>`, "1.0"},
+		} {
+			f, err := rss.NewParser().Parse(strings.NewReader(tc.xml))
+			if err != nil {
+				t.Fatalf("%s: %v", tc.name, err)
+			}
+			if f.Version != tc.wantVer {
+				t.Errorf("%s: Version = %q, want %q", tc.name, f.Version, tc.wantVer)
+			}
+			if tc.name == "1.0" {
+				if len(f.Items) != 2 || f.Items[0].GUID.Value != "https://example.org/i/1" || f.Items[1].GUID.Value != "" {
+					t.Errorf("issue #373 rdf:about items = %+v", f.Items)
+				}
+			}
+		}
+	})
+
+	t.Run("issue regressions: enclosure/cloud children, bare amp, legacy entity, fragmented ext, xml:base attrs, two-digit year", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:dc="http://purl.org/dc/elements/1.1/">
+			<channel>
+				<title>Caf&eacute; &amp; Bar &copy=2; A & B</title>
+				<cloud domain="rpc.example.org" port="80" path="/rpc" registerProcedure="ping" protocol="xml-rpc"><extra>ignored</extra></cloud>
+				<image><url>https://example.org/i.png</url><unknown>skip</unknown></image>
+				<textInput><title>S</title><unknown>skip</unknown></textInput>
+				<skipHours><hour>1</hour><bad>skip</bad></skipHours>
+				<skipDays><day>Monday</day><bad>skip</bad></skipDays>
+				<item xml:base="https://example.org/podcast/feed.xml">
+					<title>Ep</title>
+					<pubDate>Mon, 02 Aug 50 12:00:00 -0000</pubDate>
+					<encoded>not-content-encoded</encoded>
+					<enclosure url="ep1.mp3" type="audio/mpeg"><media:title><![CDATA[<p>Nested</p>]]></media:title></enclosure>
+					<source url="src.xml">Src</source>
+					<dc:creator>Part 1 <!-- comment --><![CDATA[ & Part 2]]></dc:creator>
+					<media:content url="cover.jpg" type="image/jpeg"/>
+				</item>
+			</channel>
+		</rss>`
+
+		f, err := rss.NewParser().Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if f.Title != "Café & Bar &copy=2; A & B" {
+			t.Errorf("entities/bare amp Title = %q", f.Title)
+		}
+		if f.Cloud.Domain != "rpc.example.org" || f.Cloud.Port != 80 {
+			t.Errorf("issue #304 cloud with children = %+v", f.Cloud)
+		}
+		if len(f.Items) != 1 {
+			t.Fatalf("len(Items) = %d", len(f.Items))
+		}
+		it := f.Items[0]
+		// Issue #387: 50..68 -> 1950..1968
+		if it.PubDate.Year() != 1950 {
+			t.Errorf("issue #387 two-digit year = %d, want 1950", it.PubDate.Year())
+		}
+		// Issue #303: unnamespaced <encoded> stays in custom extensions, not Content.
+		if it.Content != "" || it.Extensions.CustomValue("encoded") != "not-content-encoded" {
+			t.Errorf("issue #303 unnamespaced encoded: Content=%q custom=%q", it.Content, it.Extensions.CustomValue("encoded"))
+		}
+		// Issue #217 & #372: enclosure with children + xml:base resolution.
+		if len(it.Enclosures) != 1 || it.Enclosures[0].URL != "https://example.org/podcast/ep1.mp3" {
+			t.Errorf("enclosure = %+v", it.Enclosures)
+		}
+		if it.Source.URL != "https://example.org/podcast/src.xml" {
+			t.Errorf("source = %+v", it.Source)
+		}
+		// Issue #356: fragmented extension text (text + comment + CDATA).
+		if got := it.Extensions.Value("dc", "creator"); got != "Part 1  & Part 2" {
+			t.Errorf("fragmented dc:creator = %q", got)
+		}
+		// Issue #372: media:content url resolved against xml:base.
+		if mc, ok := it.Extensions.First("media", "content"); !ok || mc.AttrValue("url") != "https://example.org/podcast/cover.jpg" {
+			t.Errorf("media:content url = %+v", mc)
+		}
+	})
+
+	t.Run("WithMaxDepth, WithDateParser, and unparseable dates", func(t *testing.T) {
+		wantTime := time.Date(2026, 4, 5, 6, 7, 8, 0, time.UTC)
+		p := rss.NewParser(
+			rss.WithMaxDepth(12),
+			rss.WithDateParser(func(s string) (time.Time, error) {
+				if s == "CUSTOM" {
+					return wantTime, nil
+				}
+				return time.Time{}, errors.New("bad date")
+			}),
+		)
+		in := `<rss version="2.0"><channel><title>T</title><pubDate>CUSTOM</pubDate><lastBuildDate>NOPE</lastBuildDate></channel></rss>`
+		f, err := p.Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if !f.PubDate.Equal(wantTime) || f.PubDateRaw != "CUSTOM" {
+			t.Errorf("PubDate = %v / %q", f.PubDate, f.PubDateRaw)
+		}
+		if !f.LastBuildDate.IsZero() || f.LastBuildDateRaw != "NOPE" {
+			t.Errorf("unparseable LastBuildDate = %v / %q", f.LastBuildDate, f.LastBuildDateRaw)
+		}
+
+		deep := `<rss version="2.0"><channel><item>` + strings.Repeat("<a>", 20) + "x" + strings.Repeat("</a>", 20) + `</item></channel></rss>`
+		if _, err := p.Parse(strings.NewReader(deep)); !errors.Is(err, rss.ErrMaxDepthExceeded) {
+			t.Errorf("deep err = %v, want rss.ErrMaxDepthExceeded", err)
+		}
+	})
+
+	t.Run("audit regressions: content ns without slash, link href, docs/comments xml:base, prefixed RDF version", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content" xml:base="https://example.org/feeds/">
+			<channel>
+				<title>T</title>
+				<link>https://example.org/home</link>
+				<link href="alt"/>
+				<docs>help</docs>
+				<item>
+					<title>I</title>
+					<link href="post/1"/>
+					<comments>post/1/comments</comments>
+					<content:encoded><p>Body</p></content:encoded>
+				</item>
+			</channel>
+		</rss>`
+		f, err := rss.NewParser().Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if f.Docs != "https://example.org/feeds/help" {
+			t.Errorf("Docs = %q, want resolved URL", f.Docs)
+		}
+		if len(f.Links) != 2 || f.Links[1] != "https://example.org/feeds/alt" {
+			t.Errorf("channel Links = %v", f.Links)
+		}
+		it := f.Items[0]
+		if it.Link != "https://example.org/feeds/post/1" || it.Comments != "https://example.org/feeds/post/1/comments" || it.Content != "<p>Body</p>" {
+			t.Errorf("item = %+v", it)
+		}
+
+		// Issue #406: prefixed RSS namespace on <rdf:RDF> with no <channel>.
+		rdf := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns:rss="http://purl.org/rss/1.0/"><rss:item><rss:title>I</rss:title></rss:item></rdf:RDF>`
+		rf, err := rss.NewParser().Parse(strings.NewReader(rdf))
+		if err != nil || rf.Version != "1.0" {
+			t.Errorf("prefixed RDF = (%+v, %v), want Version 1.0", rf, err)
+		}
+	})
 }

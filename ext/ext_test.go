@@ -71,6 +71,24 @@ func TestExtensionsQuery(t *testing.T) {
 	if got, ok := customs[0].AttrNS("urn:other", "id"); !ok || got != "ns-val" {
 		t.Errorf("AttrNS(urn:other, id) = (%q, %v), want (ns-val, true)", got, ok)
 	}
+	if _, ok := customs[0].AttrNS("urn:missing", "id"); ok {
+		t.Error("AttrNS(urn:missing, id) should be false")
+	}
+	if got := exts.CustomValue("customTag"); got != "plain" {
+		t.Errorf("CustomValue(customTag) = %q, want plain", got)
+	}
+	if got := exts.CustomValue("nonexistent"); got != "" {
+		t.Errorf("CustomValue(nonexistent) = %q", got)
+	}
+	if vals := exts.Values("itunes", "author"); !reflect.DeepEqual(vals, []string{"Host"}) {
+		t.Errorf("Values(itunes, author) = %v", vals)
+	}
+	if _, ok := exts.First("itunes", "missing"); ok {
+		t.Error("First(itunes, missing) should be false")
+	}
+	if !ext.IsCanonicalNamespace("http://www.itunes.com/dtds/podcast-1.0.dtd") || ext.IsCanonicalNamespace("https://example.org/custom") {
+		t.Error("IsCanonicalNamespace mismatch")
+	}
 }
 
 func TestITunesDecode(t *testing.T) {

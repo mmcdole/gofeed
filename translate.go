@@ -71,7 +71,7 @@ func (p *Parser) translateRSS(rf *rss.Feed) *Feed {
 
 	f.Link, f.FeedLink, f.Links = translateRSSLinks(rf.Link, rf.Links, rf.Extensions)
 	f.Authors = translateRSSFeedAuthors(rf, d, hasDC, it, hasIT)
-	f.Image = translateRSSFeedImage(rf, it, hasIT)
+	f.Image = p.translateRSSFeedImage(rf, it, hasIT)
 	f.Categories = translateRSSCategories(rf.Categories, d, hasDC, it.Categories, it.Keywords, rf.Extensions)
 
 	for i := range rf.Items {
@@ -100,6 +100,9 @@ func (p *Parser) translateRSSItem(ri *rss.Item) Item {
 	}
 	if item.Description == "" && hasIT {
 		item.Description = it.Summary
+	}
+	if item.Description == "" {
+		item.Description = atomExtValue(ri.Extensions, "summary")
 	}
 	if item.Content == "" {
 		item.Content = atomExtValue(ri.Extensions, "content")
@@ -152,12 +155,15 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 			links = append(links, Link{Href: u, Rel: "alternate"})
 		}
 	}
-	for _, el := range exts.Find("atom", "link") {
+	for _, el := range findAtomExt(exts, "link") {
 		href := el.AttrValue("href")
 		if href == "" {
 			continue
 		}
 		rel := canonicalAtomRel(el.AttrValue("rel"))
+		if rel == "" {
+			rel = "alternate"
+		}
 		l := Link{
 			Href:     href,
 			Rel:      rel,
@@ -226,7 +232,7 @@ func translateRSSItemAuthors(ri *rss.Item, d dc.Extension, hasDC bool, it itunes
 	return atomExtAuthors(ri.Extensions)
 }
 
-func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
+func (p *Parser) translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
 	if rf.Image.URL != "" {
 		return Image{
 			URL:    rf.Image.URL,
@@ -241,7 +247,10 @@ func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
 	if img := mediaFirstImage(rf.Extensions); img.URL != "" {
 		return img
 	}
-	return Image{}
+	if !p.contentImageScan {
+		return Image{}
+	}
+	return firstImageFromHTML(rf.Description)
 }
 
 func (p *Parser) translateRSSItemImage(ri *rss.Item, it itunes.Item, hasIT bool) Image {
@@ -274,10 +283,14 @@ func translateRSSCategories(
 	var out []Category
 	seen := map[string]bool{}
 	add := func(c Category) {
-		if c.Term == "" || seen[c.Term] {
+		key := c.Term
+		if key == "" {
+			key = c.Label
+		}
+		if key == "" || seen[key] {
 			return
 		}
-		seen[c.Term] = true
+		seen[key] = true
 		out = append(out, c)
 	}
 	for _, c := range cats {
@@ -297,7 +310,7 @@ func translateRSSCategories(
 			add(Category{Term: subj})
 		}
 	}
-	for _, el := range exts.Find("atom", "category") {
+	for _, el := range findAtomExt(exts, "category") {
 		add(Category{
 			Term:   el.AttrValue("term"),
 			Label:  el.AttrValue("label"),
@@ -639,13 +652,32 @@ func personsFromTexts(raws []string) []Person {
 	return out
 }
 
+func findAtomExt(exts ext.Extensions, name string) []ext.Element {
+	var out []ext.Element
+	for _, el := range exts {
+		if !strings.EqualFold(el.Name, name) {
+			continue
+		}
+		if ext.MatchNamespace(el, "atom") || ext.MatchNamespace(el, "atom03") ||
+			(el.Space == "" && strings.EqualFold(el.Prefix, "atom10")) {
+			out = append(out, el)
+		}
+	}
+	return out
+}
+
 func atomExtValue(exts ext.Extensions, name string) string {
-	return exts.Value("atom", name)
+	for _, el := range findAtomExt(exts, name) {
+		if el.Value != "" {
+			return el.Value
+		}
+	}
+	return ""
 }
 
 func atomExtAuthors(exts ext.Extensions) []Person {
 	var out []Person
-	for _, el := range exts.Find("atom", "author") {
+	for _, el := range findAtomExt(exts, "author") {
 		var p Person
 		for _, c := range el.Children {
 			switch c.Name {
@@ -657,7 +689,7 @@ func atomExtAuthors(exts ext.Extensions) []Person {
 				if p.Email == "" {
 					p.Email = c.Value
 				}
-			case "uri", "url":
+			case "uri", "url", "homepage":
 				if p.URI == "" {
 					p.URI = c.Value
 				}

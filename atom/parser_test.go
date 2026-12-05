@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2/atom"
 	"golang.org/x/text/encoding/unicode"
@@ -205,4 +206,159 @@ func TestParser_FullSpecAndAuditEdgeCases(t *testing.T) {
 	if !errors.Is(err, atom.ErrDocumentTooLarge) {
 		t.Errorf("oversized err = %v, want atom.ErrDocumentTooLarge", err)
 	}
+}
+
+func TestParser_Atom03HistoricalRegressionsAndOptions(t *testing.T) {
+	t.Run("Atom 0.3 fields, mode=escaped/base64, author homepage, source modified", func(t *testing.T) {
+		in := `<feed xmlns="http://purl.org/atom/ns#">
+			<title>Old Feed</title>
+			<tagline>Tag</tagline>
+			<copyright>CP</copyright>
+			<modified>2006-01-02t15:04:05z</modified>
+			<author><name>Alice</name><url>https://alice.example/</url></author>
+			<contributor><name>Bob</name><homepage>https://bob.example/</homepage></contributor>
+			<entry>
+				<title>Escaped &amp; Base64</title>
+				<issued>2006-01-01t00:00:00Z</issued>
+				<modified>2006-01-02T00:00:00z</modified>
+				<content mode="escaped">&lt;p&gt;Café &amp;amp; Brot&lt;/p&gt;</content>
+				<summary mode="base64">SGVsbG8=</summary>
+				<author><name>EAuth</name><email>e@example.org</email></author>
+				<contributor><name>EContrib</name></contributor>
+				<category term="legacy" label="Legacy"/>
+				<source><title>OldSrc</title><modified>2005-05-05T00:00:00Z</modified></source>
+			</entry>
+			<entry>
+				<title>Escaped CDATA</title>
+				<content mode="escaped"><![CDATA[<p>Café &amp; Brot</p>]]></content>
+			</entry>
+		</feed>`
+
+		f, err := atom.NewParser().Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if f.Version != "0.3" || f.Subtitle != "Tag" || f.Rights != "CP" || f.Updated.Year() != 2006 {
+			t.Errorf("feed header = %+v", f)
+		}
+		if len(f.Authors) != 1 || f.Authors[0].URI != "https://alice.example/" {
+			t.Errorf("authors = %+v", f.Authors)
+		}
+		if len(f.Contributors) != 1 || f.Contributors[0].URI != "https://bob.example/" {
+			t.Errorf("contributors = %+v", f.Contributors)
+		}
+		if len(f.Entries) != 2 {
+			t.Fatalf("len(Entries) = %d", len(f.Entries))
+		}
+		e0 := f.Entries[0]
+		if e0.Published.Day() != 1 || e0.Updated.Day() != 2 {
+			t.Errorf("issue #371 dates: pub=%v upd=%v", e0.Published, e0.Updated)
+		}
+		if e0.Content.Value != "<p>Café &amp; Brot</p>" || e0.Summary != "Hello" {
+			t.Errorf("issue #391 escaped/base64: content=%q summary=%q", e0.Content.Value, e0.Summary)
+		}
+		if e0.Source == nil || e0.Source.Updated.Year() != 2005 {
+			t.Errorf("issue #275 source modified: %+v", e0.Source)
+		}
+		if len(e0.Authors) != 1 || len(e0.Contributors) != 1 || len(e0.Categories) != 1 {
+			t.Errorf("entry metadata = %+v / %+v / %+v", e0.Authors, e0.Contributors, e0.Categories)
+		}
+		if f.Entries[1].Content.Value != "<p>Café &amp; Brot</p>" {
+			t.Errorf("issue #391 CDATA content = %q", f.Entries[1].Content.Value)
+		}
+	})
+
+	t.Run("issue #358 nested xml:base file, binary content src, WithDateParser and WithContentType", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.com/feeds/feed.xml">
+			<title>Base</title>
+			<updated>CUSTOM</updated>
+			<link href="post"/>
+			<link href="?page=2"/>
+			<entry xml:base="archive/entry.xml">
+				<title>Nested</title>
+				<link href="post"/>
+				<summary type="html">&lt;a href="#part"&gt;Read&lt;/a&gt;</summary>
+				<content type="image/png" src="img.png"/>
+			</entry>
+			<entry>
+				<title>Inline binary</title>
+				<content type="image/png">iVBORw0KGgo=</content>
+			</entry>
+			<entry>
+				<title>Unparseable date</title>
+				<updated>NOT_A_DATE</updated>
+				<content type="text/plain">Plain text</content>
+			</entry>
+		</feed>`
+
+		wantTime := time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC)
+		p := atom.NewParser(atom.WithDateParser(func(s string) (time.Time, error) {
+			if s == "CUSTOM" {
+				return wantTime, nil
+			}
+			return time.Time{}, errors.New("nope")
+		}))
+		f, err := p.Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if !f.Updated.Equal(wantTime) || f.UpdatedRaw != "CUSTOM" {
+			t.Errorf("Updated = %v / %q", f.Updated, f.UpdatedRaw)
+		}
+		if f.Links[0].Href != "https://example.com/feeds/post" || f.Links[1].Href != "https://example.com/feeds/feed.xml?page=2" {
+			t.Errorf("issue #358 feed links = %+v", f.Links)
+		}
+		e0 := f.Entries[0]
+		if e0.Links[0].Href != "https://example.com/feeds/archive/post" {
+			t.Errorf("issue #358 entry link = %q", e0.Links[0].Href)
+		}
+		if e0.Summary != `<a href="https://example.com/feeds/archive/entry.xml#part">Read</a>` {
+			t.Errorf("issue #358 summary = %q", e0.Summary)
+		}
+		if e0.Content.Src != "https://example.com/feeds/archive/img.png" {
+			t.Errorf("content src = %q", e0.Content.Src)
+		}
+		// Binary inline base64 (image/png) is decoded.
+		if !strings.HasPrefix(f.Entries[1].Content.Value, "\x89PNG") {
+			t.Errorf("binary image/png decode = %q", f.Entries[1].Content.Value)
+		}
+		if !f.Entries[2].Updated.IsZero() || f.Entries[2].UpdatedRaw != "NOT_A_DATE" || f.Entries[2].Content.Value != "Plain text" {
+			t.Errorf("e2 = %+v", f.Entries[2])
+		}
+
+		// WithContentType decodes ISO-8859-1 Atom document.
+		latin := "<feed xmlns=\"http://www.w3.org/2005/Atom\"><title>Caf\xe9</title></feed>"
+		fl, err := atom.NewParser().Parse(strings.NewReader(latin), atom.WithContentType("application/atom+xml; charset=ISO-8859-1"))
+		if err != nil || fl.Title != "Café" {
+			t.Errorf("WithContentType = (%+v, %v)", fl, err)
+		}
+	})
+
+	t.Run("audit regressions: default rel=alternate, RFC 4287 XML MIME types, XHTML xml:lang", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom">
+			<title>Atom</title>
+			<link href="https://example.org/"/>
+			<entry>
+				<title>XML DTD</title>
+				<content type="application/xml-dtd"><doc>x</doc></content>
+			</entry>
+			<entry>
+				<title>XHTML xml:lang</title>
+				<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p lang="fr" xml:lang="fr">Bonjour</p></div></content>
+			</entry>
+		</feed>`
+		f, err := atom.NewParser().Parse(strings.NewReader(in))
+		if err != nil {
+			t.Fatalf("Parse: %v", err)
+		}
+		if len(f.Links) != 1 || f.Links[0].Rel != "alternate" {
+			t.Errorf("default link rel = %+v, want alternate", f.Links)
+		}
+		if f.Entries[0].Content.Value != "<doc>x</doc>" {
+			t.Errorf("application/xml-dtd content = %q, want <doc>x</doc>", f.Entries[0].Content.Value)
+		}
+		if f.Entries[1].Content.Value != `<p lang="fr" xml:lang="fr">Bonjour</p>` {
+			t.Errorf("XHTML xml:lang content = %q", f.Entries[1].Content.Value)
+		}
+	})
 }

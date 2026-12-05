@@ -150,3 +150,72 @@ func TestParser_CoercionBoundariesAndLimits(t *testing.T) {
 		}
 	}
 }
+
+func TestParser_AllFieldsBaseURLAndCoercion(t *testing.T) {
+	// Issue #366: leading UTF-8 BOM is stripped, interior U+FEFF is preserved.
+	in := "\xef\xbb\xbf" + `{
+		"version": "https://jsonfeed.org/version/1.1",
+		"title": "\ufeffFull Feed",
+		"home_page_url": "/home",
+		"feed_url": "/feed.json",
+		"description": "Desc",
+		"user_comment": "Comment",
+		"next_url": "/feed.json?page=2",
+		"icon": "/icon.png",
+		"favicon": "/favicon.ico",
+		"language": "en-US",
+		"expired": "1",
+		"authors": [{"name": "Alice", "url": "/alice", "avatar": "/alice.png"}],
+		"items": [{
+			"id": "item-1",
+			"url": "/p/1",
+			"external_url": "/ext/1",
+			"title": "Post",
+			"content_text": "before\ufeffafter",
+			"content_html": "<p>HTML</p>",
+			"summary": "Sum",
+			"image": "/img.jpg",
+			"banner_image": "/banner.jpg",
+			"date_published": "2026-01-02T03:04:05Z",
+			"date_modified": "2026-01-03T04:05:06Z",
+			"language": "fr",
+			"tags": ["go", "feeds"],
+			"author": {"name": "Legacy", "url": "/legacy", "avatar": "/legacy.png"},
+			"authors": [{"name": "Bob", "url": "/bob", "avatar": "/bob.png"}],
+			"attachments": [{
+				"url": "/ep.mp3",
+				"mime_type": "audio/mpeg",
+				"title": "Ep 1",
+				"size_in_bytes": "not-a-number",
+				"duration_in_seconds": "42.5"
+			}]
+		}]
+	}`
+
+	f, err := jsonfeed.NewParser().Parse(strings.NewReader(in), jsonfeed.WithBaseURL("https://example.org/feeds/main.json"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if f.Title != "\ufeffFull Feed" || f.UserComment != "Comment" || f.Language != "en-US" || !f.Expired {
+		t.Errorf("feed header = %+v", f)
+	}
+	if f.NextURL != "https://example.org/feed.json?page=2" || f.Icon != "https://example.org/icon.png" || f.Favicon != "https://example.org/favicon.ico" {
+		t.Errorf("resolved feed URLs: next=%q icon=%q fav=%q", f.NextURL, f.Icon, f.Favicon)
+	}
+	if len(f.Authors) != 1 || f.Authors[0].URL != "https://example.org/alice" || f.Authors[0].Avatar != "https://example.org/alice.png" {
+		t.Errorf("feed authors = %+v", f.Authors)
+	}
+	it := f.Items[0]
+	if it.ContentText != "before\ufeffafter" || it.ExternalURL != "https://example.org/ext/1" || it.Image != "https://example.org/img.jpg" || it.BannerImage != "https://example.org/banner.jpg" {
+		t.Errorf("item = %+v", it)
+	}
+	if it.Language != "fr" || len(it.Tags) != 2 || it.DatePublished != "2026-01-02T03:04:05Z" || it.DateModified != "2026-01-03T04:05:06Z" {
+		t.Errorf("item metadata = %+v", it)
+	}
+	if it.Author.URL != "https://example.org/legacy" || len(it.Authors) != 1 || it.Authors[0].Avatar != "https://example.org/bob.png" {
+		t.Errorf("item authors = %+v / %+v", it.Author, it.Authors)
+	}
+	if att := it.Attachments[0]; att.Title != "Ep 1" || att.SizeInBytes != 0 || att.DurationInSeconds != 42 {
+		t.Errorf("attachment = %+v", att)
+	}
+}

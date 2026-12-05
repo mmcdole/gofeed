@@ -273,6 +273,7 @@ func TestParseXMLDeclEncoding(t *testing.T) {
 		{`<?xml-stylesheet type="text/xsl" encoding="ISO-8859-1"?>`, ""},
 		{`<?xml version="1.0" myencoding="ISO-8859-1"?>`, ""},
 		{`<?xml version="1.0" foo="encoding='ISO-8859-1'" encoding="UTF-8"?>`, "UTF-8"},
+		{`<!-- leading comment --><?xml version="1.0" encoding="ISO-8859-1"?>`, "ISO-8859-1"},
 		{`<rss version="2.0">`, ""},
 		{`<?xml version="1.0" encoding="ISO-8859-1"`, ""}, // unterminated
 	}

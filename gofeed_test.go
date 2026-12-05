@@ -493,9 +493,6 @@ func TestCorpusSmoke(t *testing.T) {
 			t.Fatal(err)
 		}
 		for _, path := range files {
-			if strings.HasSuffix(path, "_expected.json") {
-				continue
-			}
 			count++
 			data := testutil.ReadFile(t, path)
 			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
@@ -597,6 +594,44 @@ func TestAuditRegressionsAndEdgeCases(t *testing.T) {
 		farRoot := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel/></rss>"
 		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
 			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
+		}
+	})
+
+	t.Run("RSS embedded atom:summary, Atom 0.3, atom:homepage, label-only category, and channel image scan", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:atom="http://purl.org/atom/ns#" xml:base="https://example.org/feeds/">
+			<channel>
+				<title>R</title>
+				<description>&lt;p&gt;&lt;img src="https://example.org/banner.png"&gt;&lt;/p&gt;</description>
+				<atom:link rel="self" href="rss.xml"/>
+				<atom:link href="home"/>
+				<atom:category label="Label Only" scheme="cats/"/>
+				<item>
+					<title>I</title>
+					<atom:summary>Short summary</atom:summary>
+					<atom:content>Full body</atom:content>
+					<atom:author><atom:name>Jane</atom:name><atom:homepage>https://jane.example/</atom:homepage></atom:author>
+				</item>
+			</channel>
+		</rss>`
+		f, err := gofeed.NewParser(gofeed.WithContentImageScan(true)).ParseString(in)
+		if err != nil {
+			t.Fatalf("ParseString: %v", err)
+		}
+		if f.FeedLink != "https://example.org/feeds/rss.xml" || f.Link != "https://example.org/feeds/home" {
+			t.Errorf("links = %q / %q", f.Link, f.FeedLink)
+		}
+		if f.Image.URL != "https://example.org/banner.png" {
+			t.Errorf("channel scanned image = %+v", f.Image)
+		}
+		if len(f.Categories) != 1 || f.Categories[0].Label != "Label Only" || f.Categories[0].Scheme != "https://example.org/feeds/cats/" {
+			t.Errorf("categories = %+v", f.Categories)
+		}
+		it := f.Items[0]
+		if it.Description != "Short summary" || it.Content != "Full body" {
+			t.Errorf("item desc/content = %q / %q", it.Description, it.Content)
+		}
+		if len(it.Authors) != 1 || it.Authors[0].Name != "Jane" || it.Authors[0].URI != "https://jane.example/" {
+			t.Errorf("item authors = %+v", it.Authors)
 		}
 	})
 }

@@ -2,7 +2,11 @@
 // from an ext.Extensions tree on demand.
 package dc
 
-import "github.com/mmcdole/gofeed/v2/ext"
+import (
+	"strings"
+
+	"github.com/mmcdole/gofeed/v2/ext"
+)
 
 // Extension holds Dublin Core metadata decoded from a feed or item.
 type Extension struct {
@@ -34,7 +38,7 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 			continue
 		}
 		found = true
-		switch el.Name {
+		switch strings.ToLower(el.Name) {
 		case "title":
 			d.Title = append(d.Title, el.Value)
 		case "creator":

@@ -80,4 +80,49 @@ func TestDecodeAndNestedContent(t *testing.T) {
 	if img, _, _ := m2.FirstImage(); img != "https://example.org/pic.jpg" {
 		t.Errorf("case-insensitive image type = %q", img)
 	}
+
+	// media:group decoding, medium="image", FirstImage fallbacks, and invalid duration.
+	m3, ok := media.Decode(ext.Extensions{
+		{
+			Space: ns, Name: "group",
+			Children: []ext.Element{
+				{Space: ns, Name: "title", Value: "Group Title"},
+				{Space: ns, Name: "description", Value: "Group Desc"},
+				{Space: ns, Name: "content", Attrs: []ext.Attr{
+					{Name: "url", Value: "https://example.org/v.mp4"},
+					{Name: "type", Value: "video/mp4"},
+					{Name: "duration", Value: "-5"},
+				}},
+				{Space: ns, Name: "thumbnail", Attrs: []ext.Attr{
+					{Name: "url", Value: "https://example.org/group-thumb.jpg"},
+					{Name: "width", Value: "320"},
+					{Name: "height", Value: "180"},
+					{Name: "time", Value: "00:00:05"},
+				}},
+			},
+		},
+	})
+	if !ok || len(m3.Groups) != 1 {
+		t.Fatalf("group decode = (%+v, %v)", m3, ok)
+	}
+	g := m3.Groups[0]
+	if g.Title != "Group Title" || g.Description != "Group Desc" || len(g.Content) != 1 || g.Content[0].Duration != 0 {
+		t.Errorf("group = %+v", g)
+	}
+	if len(g.Thumbnails) != 1 || g.Thumbnails[0].Time != "00:00:05" {
+		t.Errorf("group thumbnails = %+v", g.Thumbnails)
+	}
+	if img, w, h := m3.FirstImage(); img != "https://example.org/group-thumb.jpg" || w != 320 || h != 180 {
+		t.Errorf("group FirstImage = (%q, %d, %d)", img, w, h)
+	}
+
+	// Direct media:thumbnail fallback and empty media FirstImage.
+	m4, _ := media.Decode(ext.Extensions{{Space: ns, Name: "thumbnail", Attrs: []ext.Attr{{Name: "url", Value: "https://example.org/direct.jpg"}}}})
+	if img, _, _ := m4.FirstImage(); img != "https://example.org/direct.jpg" {
+		t.Errorf("direct thumbnail = %q", img)
+	}
+	m5, _ := media.Decode(ext.Extensions{{Space: ns, Name: "title", Value: "No images"}})
+	if img, _, _ := m5.FirstImage(); img != "" {
+		t.Errorf("empty FirstImage = %q", img)
+	}
 }

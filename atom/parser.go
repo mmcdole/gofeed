@@ -425,10 +425,14 @@ func parseVersion(c *xmlutil.Cursor) string {
 
 func parseLink(c *xmlutil.Cursor) (Link, error) {
 	length, _ := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	rel := strings.TrimSpace(c.AttrValue("rel"))
+	if rel == "" {
+		rel = "alternate"
+	}
 	l := Link{
 		Href:     c.AttrURI("href"),
 		Hreflang: strings.TrimSpace(c.AttrValue("hreflang")),
-		Rel:      strings.TrimSpace(c.AttrValue("rel")),
+		Rel:      rel,
 		Type:     strings.TrimSpace(c.AttrValue("type")),
 		Title:    strings.TrimSpace(c.AttrValue("title")),
 		Length:   length,
@@ -451,7 +455,7 @@ func parsePerson(c *xmlutil.Cursor) (Person, error) {
 			person.Name, err = c.ReadText()
 		case "email":
 			person.Email, err = c.ReadText()
-		case "uri", "url":
+		case "uri", "url", "homepage":
 			person.URI, err = c.ReadTextURL()
 		default:
 			err = c.Skip()
@@ -620,7 +624,16 @@ func normalizeMediaType(raw string) string {
 }
 
 func isXMLMediaType(t string) bool {
-	return strings.HasSuffix(t, "+xml") || strings.HasSuffix(t, "/xml")
+	if strings.HasSuffix(t, "+xml") || strings.HasSuffix(t, "/xml") {
+		return true
+	}
+	switch t {
+	case "text/xml-external-parsed-entity",
+		"application/xml-external-parsed-entity",
+		"application/xml-dtd":
+		return true
+	}
+	return false
 }
 
 func isBase64MediaType(t string) bool {
@@ -632,8 +645,19 @@ func isBase64MediaType(t string) bool {
 }
 
 func isBinaryMediaType(t string) bool {
-	return strings.HasPrefix(t, "application/octet-stream") ||
-		strings.HasPrefix(t, "image/") ||
+	if strings.HasPrefix(t, "image/") ||
 		strings.HasPrefix(t, "audio/") ||
-		strings.HasPrefix(t, "video/")
+		strings.HasPrefix(t, "video/") {
+		return true
+	}
+	switch t {
+	case "application/octet-stream",
+		"application/pdf",
+		"application/zip",
+		"application/gzip",
+		"application/x-gzip",
+		"application/ogg":
+		return true
+	}
+	return false
 }

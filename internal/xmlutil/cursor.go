@@ -28,10 +28,11 @@ const (
 // extURIAttrs lists attribute local names on extension elements that hold URI
 // references and should resolve against the active BaseURL when non-empty.
 var extURIAttrs = map[string]bool{
-	"href": true,
-	"src":  true,
-	"uri":  true,
-	"url":  true,
+	"href":   true,
+	"scheme": true,
+	"src":    true,
+	"uri":    true,
+	"url":    true,
 }
 
 // CursorConfig configures a Cursor.
@@ -185,6 +186,12 @@ func (c *Cursor) SpaceAndPrefix() (space, prefix string) {
 // scope, or "" if none is declared.
 func (c *Cursor) DefaultNamespace() string {
 	return strings.TrimSpace(c.p.Namespaces()[""])
+}
+
+// Namespaces returns a map of all XML namespace prefix bindings currently in
+// scope (with "" mapped to the default namespace).
+func (c *Cursor) Namespaces() map[string]string {
+	return c.p.Namespaces()
 }
 
 // InNamespace reports whether the current element's raw namespace matches any
@@ -610,6 +617,9 @@ func renderMarkupNode(buf *strings.Builder, n *markupNode) {
 	buf.WriteString(n.name)
 	for _, a := range n.attrs {
 		buf.WriteByte(' ')
+		if a.Name.Space == XMLNamespace || a.Name.Space == "xml" {
+			buf.WriteString("xml:")
+		}
 		buf.WriteString(a.Name.Local)
 		buf.WriteString(`="`)
 		writeEscapedHTMLAttr(buf, a.Value)
