@@ -75,6 +75,12 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 	e.Attrs = map[string]string{}
 
 	for _, attr := range p.Attrs() {
+		// Skip prefixed namespace declarations (xmlns:prefix="...") so they
+		// never overwrite real attributes sharing the same local name
+		// (e.g. xmlns:type clobbering type="image/jpeg").
+		if attr.Name.Space == "xmlns" {
+			continue
+		}
 		// TODO: Alright that we are stripping
 		// namespace information from attributes ?
 		e.Attrs[attr.Name.Local] = attr.Value
@@ -92,6 +98,9 @@ func parseExtensionElement(p *xpp.Parser) (e ext.Extension, err error) {
 		}
 
 		if tok == xpp.StartTag {
+			if err := resolveAttrs(p); err != nil {
+				return e, err
+			}
 			child, err := parseExtensionElement(p)
 			if err != nil {
 				return e, err
@@ -174,6 +183,7 @@ var canonicalNamespaces = map[string]string{
 	"http://postneo.com/icbm/":                                       "icbm",
 	"http://purl.org/rss/1.0/modules/image/":                         "image",
 	"http://www.itunes.com/DTDs/PodCast-1.0.dtd":                     "itunes",
+	"http://www.itunes.com/dtds/podcast-1.0.dtd":                     "itunes",
 	"http://example.com/DTDs/PodCast-1.0.dtd":                        "itunes",
 	"http://purl.org/rss/1.0/modules/link/":                          "l",
 	"http://search.yahoo.com/mrss":                                   "media",
