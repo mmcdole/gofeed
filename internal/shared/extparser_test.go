@@ -211,6 +211,9 @@ func TestPrefixForNamespace(t *testing.T) {
 	if got := PrefixForNamespace("http://www.itunes.com/DTDs/PodCast-1.0.dtd", p); got != "itunes" {
 		t.Errorf("canonical = %q, want itunes", got)
 	}
+	if got := PrefixForNamespace("http://www.itunes.com/dtds/podcast-1.0.dtd", p); got != "itunes" {
+		t.Errorf("lowercase canonical = %q, want itunes", got)
+	}
 	// Whitespace-padded URIs map the same way.
 	if got := PrefixForNamespace(" http://www.itunes.com/DTDs/PodCast-1.0.dtd ", p); got != "itunes" {
 		t.Errorf("padded canonical = %q, want itunes", got)

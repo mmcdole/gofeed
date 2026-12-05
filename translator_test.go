@@ -471,3 +471,31 @@ func TestRSSRepeatableAuthors(t *testing.T) {
 	assert.Equal(t, &gofeed.Person{Name: "Dave", URL: "https://dave.example/"}, feed.Items[1].Authors[1])
 	assert.Equal(t, feed.Items[1].Authors[0], feed.Items[1].Author)
 }
+
+// Apple Podcasts' official lowercase iTunes namespace URI must map to the
+// canonical "itunes" prefix regardless of the local XML prefix (issue #401).
+func TestLowercaseITunesNamespaceURI(t *testing.T) {
+	in := `<rss version="2.0" xmlns:pod="http://www.itunes.com/dtds/podcast-1.0.dtd">
+		<channel>
+			<title>Show</title>
+			<pod:author>Host</pod:author>
+			<pod:image href="https://example.org/art.jpg"/>
+			<item>
+				<title>Ep 1</title>
+				<pod:duration>1234</pod:duration>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	require.NotNil(t, feed.ITunesExt)
+	assert.Equal(t, "Host", feed.ITunesExt.Author)
+	require.NotNil(t, feed.Author)
+	assert.Equal(t, "Host", feed.Author.Name)
+	require.NotNil(t, feed.Image)
+	assert.Equal(t, "https://example.org/art.jpg", feed.Image.URL)
+	require.Len(t, feed.Items, 1)
+	require.NotNil(t, feed.Items[0].ITunesExt)
+	assert.Equal(t, "1234", feed.Items[0].ITunesExt.Duration)
+}
