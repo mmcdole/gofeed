@@ -243,3 +243,29 @@ func TestJSONFeedItemAuthorFallback(t *testing.T) {
 		assert.Nil(t, feed.Items[0].Authors)
 	})
 }
+
+// Categories from itunes:keywords trim surrounding whitespace and drop empty
+// entries at both feed and item level (issue #367).
+func TestITunesKeywordsCategories(t *testing.T) {
+	in := `<rss version="2.0" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+		<channel>
+			<title>t</title>
+			<itunes:keywords> news, politics , , tech </itunes:keywords>
+			<item>
+				<title>trimmed and empties dropped</title>
+				<itunes:keywords>a,,c, d </itunes:keywords>
+			</item>
+			<item>
+				<title>only separators</title>
+				<itunes:keywords> , , </itunes:keywords>
+			</item>
+		</channel>
+	</rss>`
+
+	feed, err := gofeed.NewParser().ParseString(in)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"news", "politics", "tech"}, feed.Categories)
+	require.Len(t, feed.Items, 2)
+	assert.Equal(t, []string{"a", "c", "d"}, feed.Items[0].Categories)
+	assert.Nil(t, feed.Items[1].Categories)
+}
