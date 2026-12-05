@@ -73,3 +73,36 @@ func TestParser_Parse_NestedExtensionAndTextInputXMLBase(t *testing.T) {
 	require.Len(t, contents, 1)
 	assert.Equal(t, "https://example.org/media/clip.mp4", contents[0].Attrs["url"])
 }
+
+// RSS 1.0/0.9 feeds that declare the RSS namespace on <channel> instead of
+// <rdf:RDF> must still report Version "1.0" / "0.9" (issue #406).
+func TestParser_Parse_RDFVersionOnChannel(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ns   string
+		want string
+	}{
+		{"RSS 1.0", "http://purl.org/rss/1.0/", "1.0"},
+		{"RSS 0.9", "http://my.netscape.com/rdf/simple/0.9/", "0.9"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			feed := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+				<channel xmlns="` + tc.ns + `" rdf:about="https://example.org/feed.rdf">
+					<title>Example</title>
+					<link>https://example.org/</link>
+					<description>d</description>
+				</channel>
+				<item xmlns="` + tc.ns + `" rdf:about="https://example.org/1">
+					<title>Item</title>
+					<link>https://example.org/1</link>
+				</item>
+			</rdf:RDF>`
+
+			f, err := (&rss.Parser{}).Parse(strings.NewReader(feed))
+			require.NoError(t, err)
+			assert.Equal(t, tc.want, f.Version)
+			assert.Equal(t, "Example", f.Title)
+			require.Len(t, f.Items, 1)
+		})
+	}
+}

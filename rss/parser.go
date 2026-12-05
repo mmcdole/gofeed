@@ -51,6 +51,7 @@ func (rp *Parser) parseRoot(p *xpp.Parser) (*Feed, error) {
 	var image *Image
 	items := []*Item{}
 
+	isRDF := strings.EqualFold(p.Name(), "rdf")
 	ver := rp.parseVersion(p)
 
 	// Some feeds stamp a bogus default namespace on <rss>, which every
@@ -71,6 +72,9 @@ func (rp *Parser) parseRoot(p *xpp.Parser) (*Feed, error) {
 		var err error
 		switch name {
 		case "channel":
+			if isRDF && ver == "" {
+				ver = rssVersionForNamespace(p.Space())
+			}
 			channel, err = rp.parseChannel(p, native)
 		case "item":
 			var item *Item
@@ -625,6 +629,16 @@ func (rp *Parser) parseCloud(p *xpp.Parser) (*Cloud, error) {
 	return cloud, nil
 }
 
+func rssVersionForNamespace(ns string) string {
+	switch strings.TrimSpace(ns) {
+	case shared.RSS10Namespace:
+		return "1.0"
+	case shared.RSS09Namespace, shared.RSS09AltNamespace:
+		return "0.9"
+	}
+	return ""
+}
+
 func (rp *Parser) parseVersion(p *xpp.Parser) (ver string) {
 	name := strings.ToLower(p.Name())
 	if name == "rss" {
@@ -633,24 +647,14 @@ func (rp *Parser) parseVersion(p *xpp.Parser) (ver string) {
 		// RSS 0.9 and 1.0 are RDF vocabularies. Their namespace may use
 		// either the default binding or any document-defined prefix.
 		namespaces := p.Namespaces()
-		defaultNamespace := strings.TrimSpace(namespaces[""])
-		known := []struct {
-			namespace string
-			version   string
-		}{
-			{shared.RSS10Namespace, "1.0"},
-			{shared.RSS09Namespace, "0.9"},
-			{shared.RSS09AltNamespace, "0.9"},
+		if v := rssVersionForNamespace(namespaces[""]); v != "" {
+			return v
 		}
-		for _, candidate := range known {
-			if defaultNamespace == candidate.namespace {
-				return candidate.version
-			}
-		}
-		for _, candidate := range known {
+		// Prefer RSS 1.0 over 0.9 if both prefixes are declared on <rdf:RDF>.
+		for _, candidate := range []string{shared.RSS10Namespace, shared.RSS09Namespace, shared.RSS09AltNamespace} {
 			for prefix, namespace := range namespaces {
-				if prefix != "" && strings.TrimSpace(namespace) == candidate.namespace {
-					return candidate.version
+				if prefix != "" && strings.TrimSpace(namespace) == candidate {
+					return rssVersionForNamespace(candidate)
 				}
 			}
 		}
