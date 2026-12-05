@@ -8,6 +8,7 @@ import (
 
 	xpp "github.com/mmcdole/goxpp/v2"
 	"golang.org/x/net/html"
+	htmlatom "golang.org/x/net/html/atom"
 )
 
 var (
@@ -115,7 +116,7 @@ func resolveAttrs(p *xpp.Parser) error {
 
 // resolve u relative to b
 func XmlBaseResolveUrl(b *url.URL, u string) (*url.URL, error) {
-	relURL, err := url.Parse(strings.TrimLeft(u, " "))
+	relURL, err := url.Parse(strings.Trim(u, xmlWhitespace))
 	if err != nil {
 		return nil, err
 	}
@@ -179,9 +180,12 @@ func ResolveHTML(base *url.URL, relHTML string) (string, error) {
 		return relHTML, nil
 	}
 
-	htmlReader := strings.NewReader(relHTML)
-
-	doc, err := html.Parse(htmlReader)
+	body := &html.Node{
+		Type:     html.ElementNode,
+		DataAtom: htmlatom.Body,
+		Data:     "body",
+	}
+	nodes, err := html.ParseFragment(strings.NewReader(relHTML), body)
 	if err != nil {
 		return relHTML, err
 	}
@@ -205,18 +209,13 @@ func ResolveHTML(base *url.URL, relHTML string) (string, error) {
 		}
 	}
 
-	visit(doc)
 	var w bytes.Buffer
-	err = html.Render(&w, doc)
-	if err != nil {
-		return relHTML, err
+	for _, n := range nodes {
+		visit(n)
+		if err := html.Render(&w, n); err != nil {
+			return relHTML, err
+		}
 	}
 
-	// html.Render() always writes a complete html5 document, so strip the html
-	// and body tags
-	absHTML := w.String()
-	absHTML = strings.TrimPrefix(absHTML, "<html><head></head><body>")
-	absHTML = strings.TrimSuffix(absHTML, "</body></html>")
-
-	return absHTML, err
+	return w.String(), nil
 }
