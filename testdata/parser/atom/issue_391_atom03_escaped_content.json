@@ -1,0 +1,17 @@
+{
+  "version": "0.3",
+  "entries": [
+    {
+      "title": "Escaped text",
+      "content": {"value": "<p>Café &amp; Brot</p>"}
+    },
+    {
+      "title": "CDATA",
+      "content": {"value": "<p>Café &amp; Brot</p>"}
+    },
+    {
+      "title": "Literal CDATA markers",
+      "content": {"value": "<![CDATA[<p>Sample</p>]]>"}
+    }
+  ]
+}
