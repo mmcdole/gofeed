@@ -113,8 +113,7 @@ func TestResolveHTMLNilBase(t *testing.T) {
 	}
 }
 
-// Plain text must survive the html.Render round trip: the document wrapper
-// the renderer adds has to be stripped back off.
+// Plain text must survive the html.Render round trip cleanly.
 func TestResolveHTMLPlainTextRoundTrip(t *testing.T) {
 	base, _ := url.Parse("http://example.com/dir/")
 
@@ -124,5 +123,43 @@ func TestResolveHTMLPlainTextRoundTrip(t *testing.T) {
 	}
 	if got != "hello world" {
 		t.Errorf("resolved = %q, want %q", got, "hello world")
+	}
+}
+
+// Fragments starting with comments, style, or script must not gain broken
+// <html>/<head>/<body> wrappers (issue #399).
+func TestResolveHTMLFragmentPreservesLeadingCommentsAndStyle(t *testing.T) {
+	base, _ := url.Parse("https://example.org/")
+
+	for _, tt := range []struct {
+		name string
+		in   string
+		want string
+	}{
+		{
+			"leading comment",
+			`<!-- intro --><p><a href="post">Read</a></p>`,
+			`<!-- intro --><p><a href="https://example.org/post">Read</a></p>`,
+		},
+		{
+			"leading style",
+			`<style>p{color:red}</style><p><a href="post">Read</a></p>`,
+			`<style>p{color:red}</style><p><a href="https://example.org/post">Read</a></p>`,
+		},
+		{
+			"whitespace around href",
+			`<a href="&#9;post&#10; ">Read</a>`,
+			`<a href="https://example.org/post">Read</a>`,
+		},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			got, err := ResolveHTML(base, tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tt.want {
+				t.Errorf("resolved = %q, want %q", got, tt.want)
+			}
+		})
 	}
 }

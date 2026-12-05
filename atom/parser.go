@@ -493,7 +493,7 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 		return "", err
 	}
 
-	result := text.InnerXML
+	result := shared.StripXMLComments(text.InnerXML)
 	result = strings.TrimSpace(result)
 
 	lowerType := strings.ToLower(text.Type)
@@ -543,7 +543,9 @@ func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
 
 	// resolve relative URIs in URI-containing elements according to xml:base
 	name := strings.ToLower(p.Name())
-	if atomUriElements[name] {
+	if name == "id" {
+		result = shared.ResolveIRIIfBase(base, result)
+	} else if atomUriElements[name] {
 		result = shared.ResolveURLIfBase(base, result)
 	}
 

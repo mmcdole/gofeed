@@ -106,3 +106,30 @@ func TestParser_Parse_RDFVersionOnChannel(t *testing.T) {
 		})
 	}
 }
+
+// XML comments and processing instructions inside text elements are not
+// character data (XML 1.0 §2.5-2.6) and must be ignored without corrupting
+// titles, dates, or GUIDs, while preserving comments inside CDATA (issue #398).
+func TestParser_Parse_XMLCommentsInTextElements(t *testing.T) {
+	feed := `<rss version="2.0"><channel>
+		<title>My Blog<!-- v2 --></title>
+		<link>https://example.org/</link>
+		<description><![CDATA[<!-- keep in cdata --><p>News</p>]]></description>
+		<item>
+			<title>Post<?pi ignored?></title>
+			<pubDate><!-- tz -->Mon, 02 Jan 2006 15:04:05 GMT</pubDate>
+			<guid>https://example.org/1<!-- id --></guid>
+		</item>
+	</channel></rss>`
+
+	f, err := (&rss.Parser{}).Parse(strings.NewReader(feed))
+	require.NoError(t, err)
+	assert.Equal(t, "My Blog", f.Title)
+	assert.Equal(t, "<!-- keep in cdata --><p>News</p>", f.Description)
+	require.Len(t, f.Items, 1)
+	assert.Equal(t, "Post", f.Items[0].Title)
+	assert.Equal(t, "Mon, 02 Jan 2006 15:04:05 GMT", f.Items[0].PubDate)
+	require.NotNil(t, f.Items[0].PubDateParsed)
+	assert.Equal(t, "2006-01-02T15:04:05Z", f.Items[0].PubDateParsed.UTC().Format("2006-01-02T15:04:05Z"))
+	assert.Equal(t, "https://example.org/1", f.Items[0].GUID.Value)
+}
