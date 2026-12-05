@@ -780,7 +780,7 @@ func (t *DefaultJSONTranslator) Translate(feed interface{}) (*Feed, error) {
 
 	result.Items = make([]*Item, 0, len(jsonFeed.Items))
 	for _, i := range jsonFeed.Items {
-		result.Items = append(result.Items, t.translateFeedItem(i))
+		result.Items = append(result.Items, t.translateFeedItem(i, result))
 	}
 
 	// TODO UserComment is missing in global Feed
@@ -792,7 +792,7 @@ func (t *DefaultJSONTranslator) Translate(feed interface{}) (*Feed, error) {
 	return result, nil
 }
 
-func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item) *Item {
+func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item, feed *Feed) *Item {
 	item := &Item{
 		GUID:        jsonItem.ID,
 		Link:        jsonItem.URL,
@@ -838,6 +838,22 @@ func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item) *Item {
 		item.Authors = jsonPersons(jsonItem.Authors)
 	} else if item.Author != nil {
 		item.Authors = []*Person{item.Author}
+	}
+
+	if jsonItem.Author == nil && jsonItem.Authors == nil && feed != nil {
+		if feed.Author != nil {
+			a := *feed.Author
+			item.Author = &a
+		}
+		if len(feed.Authors) > 0 {
+			item.Authors = make([]*Person, len(feed.Authors))
+			for i, a := range feed.Authors {
+				if a != nil {
+					cp := *a
+					item.Authors[i] = &cp
+				}
+			}
+		}
 	}
 
 	if len(jsonItem.Tags) > 0 {
