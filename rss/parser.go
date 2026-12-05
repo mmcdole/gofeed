@@ -130,7 +130,8 @@ func WithMaxDepth(n int) Option {
 	}
 }
 
-// WithDateParser overrides the function used to parse RSS dates.
+// WithDateParser overrides the function used to parse RSS dates. A non-nil
+// error leaves the parsed time.Time zero while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
 		p.dateParser = fn

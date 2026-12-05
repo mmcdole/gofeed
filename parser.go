@@ -350,7 +350,9 @@ func WithKeepSource(keep bool) Option {
 
 // WithDateParser overrides the date parser used across RSS, Atom, and JSON
 // Feed parsing. Callers can wrap gofeed.ParseDate to extend it with extra
-// formats.
+// formats. Returning a non-nil error does not abort feed parsing: the parsed
+// time.Time field stays zero while the corresponding *Raw field preserves the
+// original string.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
 		p.dateParser = fn

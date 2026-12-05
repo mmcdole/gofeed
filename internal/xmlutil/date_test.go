@@ -6,8 +6,8 @@ import (
 	"time"
 )
 
-// Named timezone abbreviations must resolve to the right offset, not a silent
-// zero offset (issue #237). The result is checked in UTC.
+// Named timezone abbreviations must resolve deterministically to the right
+// offset without consulting host time.Local (issue #237).
 func TestParseDateNamedZones(t *testing.T) {
 	cases := []struct {
 		in      string
@@ -22,8 +22,12 @@ func TestParseDateNamedZones(t *testing.T) {
 		{"Mon, 02 Jan 2006 15:04:05 CEST", "2006-01-02 13:04:05"},   // +2
 		{"Mon, 02 Jan 2006 15:04:05 GMT", "2006-01-02 15:04:05"},    // 0
 		{"Mon, 02 Jan 2006 15:04:05 UTC", "2006-01-02 15:04:05"},    // 0
-		{"Mon, 02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},  // numeric still works
-		{"2006-01-02T15:04:05Z", "2006-01-02 15:04:05"},             // RFC3339 still works
+		{"Mon, 02 Jan 2006 15:04:05 JST", "2006-01-02 06:04:05"},    // +9
+		{"Mon, 02 Jan 2006 15:04:05 AEST", "2006-01-02 05:04:05"},   // +10
+		{"Mon, 02 Jan 2006 15:04:05 NZST", "2006-01-02 03:04:05"},   // +12
+		{"Mon, 02 Jan 2006 15:04:05 IST", "2006-01-02 09:34:05"},    // +5:30
+		{"Mon, 02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},  // numeric
+		{"2006-01-02T15:04:05Z", "2006-01-02 15:04:05"},             // RFC3339
 	}
 	for _, c := range cases {
 		got, err := ParseDate(c.in)
@@ -37,21 +41,70 @@ func TestParseDateNamedZones(t *testing.T) {
 	}
 }
 
-// A representative sample of the supported layouts must parse to the correct
-// instant, across weekday/no-weekday, offset/no-zone, fractional seconds and
-// date-only forms. Result checked in UTC (issue #119).
+// Explicit numeric offsets must never be clobbered by host time.Local or
+// adjacent zone labels (e.g. "+0800 (CST)" on TZ=Asia/Shanghai, or "UTC-07:00").
+func TestParseDateHostLocalIndependenceAndNumericPrecedence(t *testing.T) {
+	shanghai, err := time.LoadLocation("Asia/Shanghai")
+	if err == nil {
+		orig := time.Local
+		time.Local = shanghai
+		defer func() { time.Local = orig }()
+	}
+
+	cases := []struct {
+		in         string
+		wantUTC    string
+		wantOffset int
+	}{
+		{"Mon, 02 Jan 2006 15:04:05 +0800 (CST)", "2006-01-02 07:04:05", 8 * 3600},
+		{"Mon, 02 Jan 2006 15:04:05 UTC-07:00", "2006-01-02 22:04:05", -7 * 3600},
+		{"Mon, 02 Jan 2006 15:04:05 -0700 UTC", "2006-01-02 22:04:05", -7 * 3600},
+		{"Mon Jan 02 2006 15:04:05 GMT-0700 (MST)", "2006-01-02 22:04:05", -7 * 3600},
+		{"Mon, 02 Jan 2006 15:04:05 -0700 GMT", "2006-01-02 22:04:05", -7 * 3600},
+	}
+	for _, c := range cases {
+		got, err := ParseDate(c.in)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", c.in, err)
+			continue
+		}
+		if g := got.UTC().Format("2006-01-02 15:04:05"); g != c.wantUTC {
+			t.Errorf("%q -> %s UTC, want %s", c.in, g, c.wantUTC)
+		}
+		if _, off := got.Zone(); off != c.wantOffset {
+			t.Errorf("%q -> offset %d, want %d", c.in, off, c.wantOffset)
+		}
+	}
+}
+
+// Representative formats across ISO 8601, RFC 5322, natural month-name,
+// 12-hour AM/PM, Unix/Ruby/ANSIC, dot, and slash dates (issue #119).
 func TestParseDateFormats(t *testing.T) {
 	cases := []struct {
 		in      string
 		wantUTC string
 	}{
-		{"Mon, 02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"}, // RFC1123Z
-		{"Mon, 2 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},  // single-digit day
-		{"02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},      // RFC822Z, no weekday
-		{"2006-01-02T15:04:05-07:00", "2006-01-02 22:04:05"},       // RFC3339 offset
-		{"2006-01-02T15:04:05.500Z", "2006-01-02 15:04:05"},        // fractional seconds
-		{"2006-01-02 15:04:05", "2006-01-02 15:04:05"},             // space separator, no zone
-		{"2006-01-02", "2006-01-02 00:00:00"},                      // date only
+		{"Mon, 02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},
+		{"Mon, 2 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},
+		{"02 Jan 2006 15:04:05 -0700", "2006-01-02 22:04:05"},
+		{"2006-01-02T15:04:05-07:00", "2006-01-02 22:04:05"},
+		{"2006-01-02 15:04:05 +02:00", "2006-01-02 13:04:05"},
+		{"2006-01-02T15:04:05+02", "2006-01-02 13:04:05"},
+		{"2006-01-02T15:04:05.500Z", "2006-01-02 15:04:05"},
+		{"2006-01-02T15:04:05.123456789999Z", "2006-01-02 15:04:05"}, // >9 frac digits
+		{"2006-01-02 15:04:05", "2006-01-02 15:04:05"},
+		{"2006-01-02 at 15:04:05", "2006-01-02 15:04:05"},
+		{"2006-01-02", "2006-01-02 00:00:00"},
+		{"January 2, 2006, 3:04 p.m.", "2006-01-02 15:04:00"}, // properly PM, not AM
+		{"January 2, 2006 12:05 a.m.", "2006-01-02 00:05:00"},
+		{"Mon Jan  2 15:04:05 MST 2006", "2006-01-02 22:04:05"},
+		{"Mon Jan 02 15:04:05 -0700 2006", "2006-01-02 22:04:05"},
+		{"02.01.2006 15:04:05", "2006-01-02 15:04:05"},
+		{"2006/01/02", "2006-01-02 00:00:00"},
+		{"02/01/2006", "2006-01-02 00:00:00"}, // DD/MM preferred when ambiguous
+		{"01/15/2006", "2006-01-15 00:00:00"}, // falls back to MM/DD when day > 12
+		{"Mon, 2006-01-02 15:04", "2006-01-02 15:04:00"},
+		{"2024-02-29T12:00:00Z", "2024-02-29 12:00:00"}, // leap day
 	}
 	for _, c := range cases {
 		got, err := ParseDate(c.in)
@@ -65,8 +118,8 @@ func TestParseDateFormats(t *testing.T) {
 	}
 }
 
-// RFC 5322 4.3 maps two-digit years 50 through 99 to 1900 through 1999,
-// while Go's time.Parse maps 00 through 68 to 2000 through 2068 (issue #387).
+// RFC 5322 §4.3 maps two-digit years 50–99 to 1950–1999 and 00–49 to 2000–2049
+// across all RFC 5322 shapes including weekday-less and commented dates (issue #387).
 func TestParseDateRFC5322TwoDigitYears(t *testing.T) {
 	cases := []struct {
 		in      string
@@ -74,6 +127,8 @@ func TestParseDateRFC5322TwoDigitYears(t *testing.T) {
 	}{
 		{"Mon, 02 Aug 49 12:00:00 -0000", "2049-08-02 12:00:00"},
 		{"Mon, 02 Aug 50 12:00:00 -0000", "1950-08-02 12:00:00"},
+		{"02 Aug 50 12:00:00 -0000", "1950-08-02 12:00:00"},
+		{"Mon, 02 Aug 50 12:00:00 -0000 (UTC)", "1950-08-02 12:00:00"},
 		{"Mon, 02 Aug 68 12:00:00 -0000", "1968-08-02 12:00:00"},
 		{"Mon, 02 Aug 69 12:00:00 -0000", "1969-08-02 12:00:00"},
 		{"02 Aug 50 12:00 MST", "1950-08-02 19:00:00"},
@@ -91,8 +146,7 @@ func TestParseDateRFC5322TwoDigitYears(t *testing.T) {
 	}
 }
 
-// RFC 3339 5.6 allows the "T" separator and "Z" designator in lower case
-// (issue #371).
+// RFC 3339 §5.6 allows lower-case "t" and "z" (issue #371).
 func TestParseDateRFC3339LowerCase(t *testing.T) {
 	for _, in := range []string{
 		"2006-01-02t15:04:05Z",
@@ -112,39 +166,51 @@ func TestParseDateRFC3339LowerCase(t *testing.T) {
 	}
 }
 
-// Every layout must be able to parse its own rendering of the reference time.
-// A malformed layout (like an hour written as 14) consumes fields twice and
-// can never match anything (issue #308).
-func TestDateLayoutsRoundTrip(t *testing.T) {
+// Every fallback layout must round-trip the reference time accurately
+// (checking actual parsed fields, not just err == nil).
+func TestFallbackLayoutsRoundTrip(t *testing.T) {
 	ref := time.Date(2006, time.January, 2, 15, 4, 5, 0, time.FixedZone("MST", -7*3600))
-	all := make([]string, 0, len(dateFormats)+len(dateFormatsWithNamedZone))
-	all = append(all, dateFormats...)
-	all = append(all, dateFormatsWithNamedZone...)
+	all := make([]string, 0,
+		len(fallbackWeekdayNumericLayouts)+len(fallbackWeekdayNamedZoneLayouts)+
+			len(fallbackDigitNumericLayouts)+len(fallbackDigitNamedZoneLayouts))
+	all = append(all, fallbackWeekdayNumericLayouts...)
+	all = append(all, fallbackWeekdayNamedZoneLayouts...)
+	all = append(all, fallbackDigitNumericLayouts...)
+	all = append(all, fallbackDigitNamedZoneLayouts...)
+
 	for _, layout := range all {
 		rendered := ref.Format(layout)
-		if _, err := time.Parse(layout, rendered); err != nil {
+		got, err := time.ParseInLocation(layout, rendered, time.UTC)
+		if err != nil {
 			t.Errorf("layout %q cannot parse its own rendering %q: %v", layout, rendered, err)
+			continue
 		}
-	}
-}
-
-// Guards ParseDate's dispatch. UTC covers the layouts whose zone token is a
-// literal "Z" or an RFC3339 "Z07:00"; a named zone covers the ones that end in
-// a real abbreviation.
-func TestNumericLayoutsNeverEndInZone(t *testing.T) {
-	ref := time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC)
-	for _, zone := range []*time.Location{time.UTC, time.FixedZone("MST", -7*3600)} {
-		for _, layout := range dateFormats {
-			if s := ref.In(zone).Format(layout); endsInZoneAbbreviation(s) {
-				t.Errorf("layout %q renders %q, which ParseDate would match against the named-zone layouts first", layout, s)
+		if got.Year() != 2006 || got.Month() != time.January || got.Day() != 2 {
+			t.Errorf("layout %q rendered %q -> %v, want 2006-01-02", layout, rendered, got)
+		}
+		if strings.Contains(layout, "15") || strings.Contains(layout, "3:") {
+			if got.Hour() != 15 || got.Minute() != 4 {
+				t.Errorf("layout %q rendered %q -> %02d:%02d, want 15:04", layout, rendered, got.Hour(), got.Minute())
+			}
+		}
+		if strings.Contains(layout, "-0700") {
+			if _, off := got.Zone(); off != -7*3600 {
+				t.Errorf("layout %q rendered %q -> offset %d, want -25200", layout, rendered, off)
 			}
 		}
 	}
 }
 
-// A feed writing midnight at the end of a day as hour 24 means the start of
-// the next day, not a date gofeed cannot read at all.
+// End-of-day hour 24:00[:00] rolls cleanly to 00:00 of the next day without
+// host DST interference, while non-midnight 24:xx is rejected.
 func TestParseDateEndOfDayHour(t *testing.T) {
+	la, err := time.LoadLocation("America/Los_Angeles")
+	if err == nil {
+		orig := time.Local
+		time.Local = la
+		defer func() { time.Local = orig }()
+	}
+
 	cases := []struct {
 		in      string
 		wantUTC string
@@ -153,11 +219,12 @@ func TestParseDateEndOfDayHour(t *testing.T) {
 		{"Sun, 07 Dec 2025 24:00:00 +0200", "2025-12-07 22:00:00"},
 		{"Sun, 07 Dec 2025 24:00:00 EST", "2025-12-08 05:00:00"},
 		{"Sun, 07 Dec 2025 24:00:00", "2025-12-08 00:00:00"},
+		{"Sun, 08 Mar 2026 24:00:00 -0800", "2026-03-09 08:00:00"}, // across US spring-forward DST
 		{"2025-12-07T24:00:00Z", "2025-12-08 00:00:00"},
-		{"2025-12-07t24:00:00z", "2025-12-08 00:00:00"}, // with the lower-case form of issue #371
+		{"2025-12-07t24:00:00z", "2025-12-08 00:00:00"},
 		{"2025-12-07 24:00:00", "2025-12-08 00:00:00"},
-		{"Wed, 31 Dec 2025 24:00:00 GMT", "2026-01-01 00:00:00"}, // over a year
-		{"Sat, 28 Feb 2026 24:00:00 GMT", "2026-03-01 00:00:00"}, // over a month
+		{"Wed, 31 Dec 2025 24:00:00 GMT", "2026-01-01 00:00:00"},
+		{"Sat, 28 Feb 2026 24:00:00 GMT", "2026-03-01 00:00:00"},
 		{"2025-12-07T24:00Z", "2025-12-08 00:00:00"},
 	}
 	for _, c := range cases {
@@ -170,54 +237,15 @@ func TestParseDateEndOfDayHour(t *testing.T) {
 			t.Errorf("%q -> %s UTC, want %s", c.in, g, c.wantUTC)
 		}
 	}
-}
 
-// ISO 8601 allows hour 24 only for exact midnight (24:00 / 24:00:00); non-zero
-// minutes, seconds, or subseconds with hour 24 must still be rejected.
-func TestParseDateEndOfDayHourRejectsNonMidnight(t *testing.T) {
-	for _, in := range []string{
+	for _, bad := range []string{
 		"2025-12-07T24:30:00Z",
 		"2025-12-07T24:00:01Z",
 		"2025-12-07T24:00:00.5Z",
 		"Sun, 07 Dec 2025 24:15:00 GMT",
 	} {
-		if got, err := ParseDate(in); err == nil {
-			t.Errorf("ParseDate(%q) = %v, want error", in, got)
-		}
-	}
-}
-
-// The end-of-day rewrite must never fire on a date that already parses, so no
-// feed that works today can change meaning. The reference time puts a 24 in
-// every field one can legitimately appear in - the year, the day, the minute
-// and the second - leaving only the hour.
-func TestNormalizeEndOfDayHourLeavesSupportedLayoutsAlone(t *testing.T) {
-	ref := time.Date(2024, time.January, 24, 15, 24, 24, 0, time.FixedZone("MST", -7*3600))
-	all := make([]string, 0, len(dateFormats)+len(dateFormatsWithNamedZone))
-	all = append(all, dateFormats...)
-	all = append(all, dateFormatsWithNamedZone...)
-	for _, layout := range all {
-		rendered := ref.Format(layout)
-		if got, fired := normalizeEndOfDayHour(rendered); fired {
-			t.Errorf("layout %q renders %q, which the rewrite changed to %q", layout, rendered, got)
-		}
-		if !strings.Contains(rendered, "24") {
-			t.Errorf("layout %q renders %q, which carries no 24 to guard against", layout, rendered)
-		}
-	}
-}
-
-func TestNormalizeEndOfDayHourIgnoresOtherFields(t *testing.T) {
-	for _, in := range []string{
-		"2024:01:02",                    // a 24 that ends a longer number
-		"Sat, 24 Jan 2026 12:24:24 GMT", // a day, minute and second of 24
-		"2026-01-02T15:04:05Z",
-		"",
-		"24",
-		"not a date at all",
-	} {
-		if got, fired := normalizeEndOfDayHour(in); fired {
-			t.Errorf("normalizeEndOfDayHour(%q) = %q, want it left alone", in, got)
+		if got, err := ParseDate(bad); err == nil {
+			t.Errorf("ParseDate(%q) = %v, want error", bad, got)
 		}
 	}
 }
@@ -250,6 +278,28 @@ func TestParseDateRFC5322AndW3CDTF(t *testing.T) {
 	}
 }
 
+// Invalid calendar dates, unknown zones, and garbage must be rejected.
+func TestParseDateRejectsInvalid(t *testing.T) {
+	for _, bad := range []string{
+		"",
+		"   ",
+		"not a date at all",
+		"2025-02-29T12:00:00Z", // non-leap year
+		"2026-02-30",
+		"2026-04-31T00:00:00Z",
+		"2026-13-01",
+		"Mon, 31 Feb 2026 12:00:00 GMT",
+		"Mon, 02 Jan 2006 15:04:05 NOTAZONE",
+		"Mon, 02 Jan 2006 15:04:05 +9900",
+		"Mon, 02 Jan 2006 15:04:05 -0700 (unclosed",
+		"Mon, 99 Xyz 2026 99:99:99 QQQ",
+	} {
+		if got, err := ParseDate(bad); err == nil {
+			t.Errorf("ParseDate(%q) = %v, want error", bad, got)
+		}
+	}
+}
+
 func BenchmarkParseDate(b *testing.B) {
 	cases := []struct {
 		name string
@@ -259,8 +309,6 @@ func BenchmarkParseDate(b *testing.B) {
 		{"NumericOffset", "Mon, 10 Aug 2026 10:00:00 +0000"},
 		{"RFC3339", "2026-08-10T10:00:00Z"},
 		{"Unparseable", "not a date at all"},
-		// Worst case for the dispatch: the predicate fires, so both lists are
-		// exhausted in the reordered order.
 		{"UnparseableZoneTail", "Mon, 99 Xyz 2026 99:99:99 QQQ"},
 	}
 	for _, c := range cases {

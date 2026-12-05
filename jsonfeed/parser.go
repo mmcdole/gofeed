@@ -93,7 +93,8 @@ func WithMaxDocumentSize(n int64) Option {
 }
 
 // WithDateParser overrides the date parser used for date_published and
-// date_modified fields.
+// date_modified fields. A non-nil error leaves the parsed time.Time zero
+// while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
 		p.dateParser = fn

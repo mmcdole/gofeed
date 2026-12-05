@@ -2,370 +2,772 @@ package xmlutil
 
 import (
 	"fmt"
-	"net/mail"
 	"strings"
 	"time"
 )
 
-// ParseDate parses a given date string using a large
-// list of commonly found feed date formats.
+// ParseDate parses a feed date string (RFC 3339 / ISO 8601 / W3CDTF,
+// RFC 5322 / RFC 1123 / RFC 822 / RFC 850, and common CMS/human layouts),
+// preserving the parsed timezone offset deterministically without consulting
+// the host's local timezone.
+//
+// For ambiguous slash or hyphen numeric dates (e.g. "02/01/2006"), day-first
+// (DD/MM/YYYY) is tried before month-first (MM/DD/YYYY).
 func ParseDate(ds string) (time.Time, error) {
 	d := strings.TrimSpace(ds)
 	if d == "" {
 		return time.Time{}, fmt.Errorf("date string is empty")
 	}
-	// RFC 5322 FWS allows tabs and folded newlines between tokens; time.Parse
-	// only collapses ASCII spaces.
+	if !hasASCIIDigit(d) {
+		return time.Time{}, fmt.Errorf("failed to parse date: %s", ds)
+	}
+	// RFC 5322 FWS allows tabs and folded newlines between tokens.
 	if strings.ContainsAny(d, "\t\r\n") {
 		d = strings.Join(strings.Fields(d), " ")
 	}
-	d = normalizeRFC3339(d)
-	if t, ok := parseLayouts(d); ok {
-		return t, nil
-	}
-	// Retried only after every layout has already failed, so no date that
-	// parses today can change meaning.
-	if n, ok := normalizeEndOfDayHour(d); ok {
-		if t, ok := parseLayouts(n); ok &&
-			t.Hour() == 0 && t.Minute() == 0 && t.Second() == 0 && t.Nanosecond() == 0 {
-			return t.AddDate(0, 0, 1), nil
+	// Strip RFC 5322 parenthesized comments such as "(CST)" or "(UTC)".
+	if strings.IndexByte(d, '(') >= 0 {
+		d = stripComments(d)
+		if d == "" {
+			return time.Time{}, fmt.Errorf("failed to parse date: %s", ds)
 		}
 	}
 
+	if t, ok := parseISO8601(d); ok {
+		return t, nil
+	}
+	if t, ok := parseRFC5322(d); ok {
+		return t, nil
+	}
+	if t, ok := parseFallbackLayouts(d); ok {
+		return t, nil
+	}
 	return time.Time{}, fmt.Errorf("failed to parse date: %s", ds)
 }
 
-// parseLayouts tries d against every supported layout.
-func parseLayouts(d string) (time.Time, bool) {
-	// A date ending in a bare zone abbreviation cannot match dateFormats, so
-	// look at the named-zone layouts first. Only the order changes: both lists
-	// are still tried, so a wrong guess costs time and nothing else.
-	namedZoneFirst := endsInZoneAbbreviation(d)
-	if namedZoneFirst {
-		if t, ok := parseNamedZone(d); ok {
-			return t, true
-		}
+// --- Stage 1: ISO 8601 / RFC 3339 / W3CDTF ---
+
+// parseISO8601 parses ISO 8601, RFC 3339, and W3CDTF date/time strings:
+// YYYY-MM, YYYY-MM-DD (or YYYY-M-D), optional time separated by T/t/space/" at "
+// (including 24:00[:00] midnight rollover and arbitrary fractional seconds),
+// and optional Z/z, numeric offset (±HH:MM, ±HHMM, ±HH, ±HH:MM:SS), or named
+// timezone abbreviation.
+func parseISO8601(s string) (time.Time, bool) {
+	// Require 4-digit year followed by '-' (allows optional leading weekday,
+	// e.g. "Mon, 2006-01-02 15:04").
+	s = trimOptionalWeekday(s)
+	if len(s) < 7 || !isDigit(s[0]) || !isDigit(s[1]) || !isDigit(s[2]) || !isDigit(s[3]) || s[4] != '-' {
+		return time.Time{}, false
 	}
-	for _, f := range dateFormats {
-		if t, err := time.Parse(f, d); err == nil {
-			return correctRFC5322TwoDigitYear(f, t), true
-		}
+	year, i, ok := readDigits(s, 0, 4, 4)
+	if !ok || i >= len(s) || s[i] != '-' {
+		return time.Time{}, false
 	}
-	if !namedZoneFirst {
-		if t, ok := parseNamedZone(d); ok {
-			return t, true
-		}
+	i++
+
+	month, i, ok := readDigits(s, i, 1, 2)
+	if !ok {
+		return time.Time{}, false
 	}
-	// Fall back to net/mail.ParseDate for the full RFC 5322 grammar (trailing
-	// comments like "(CST)", optional weekdays/seconds, and obsoleted zones).
-	if t, err := mail.ParseDate(d); err == nil {
-		return applyTimezoneAbbreviation(t), true
+	// W3CDTF YYYY-MM.
+	if i == len(s) {
+		return buildTime(year, month, 1, 0, 0, 0, 0, false, time.UTC)
+	}
+	if s[i] != '-' {
+		return time.Time{}, false
+	}
+	i++
+
+	day, i, ok := readDigits(s, i, 1, 2)
+	if !ok {
+		return time.Time{}, false
+	}
+	if i == len(s) {
+		return buildTime(year, month, day, 0, 0, 0, 0, false, time.UTC)
 	}
 
-	return time.Time{}, false
+	// Separator between date and time: T, t, space, or " at ".
+	switch s[i] {
+	case 'T', 't':
+		i++
+	case ' ':
+		i = skipSpaces(s, i)
+		if strings.HasPrefix(s[i:], "at ") || strings.HasPrefix(s[i:], "AT ") {
+			i = skipSpaces(s, i+3)
+		}
+	default:
+		return time.Time{}, false
+	}
+
+	hour, min, sec, nsec, endOfDay, i, ok := parseClock(s, i)
+	if !ok {
+		return time.Time{}, false
+	}
+
+	i = skipSpaces(s, i)
+	loc := time.UTC
+	if i < len(s) {
+		loc, ok = parseZone(s[i:])
+		if !ok {
+			return time.Time{}, false
+		}
+	}
+	return buildTime(year, month, day, hour, min, sec, nsec, endOfDay, loc)
 }
 
-func parseNamedZone(d string) (time.Time, bool) {
-	for _, f := range dateFormatsWithNamedZone {
-		// ParseInLocation with UTC avoids consulting time.Local, which would
-		// otherwise resolve abbreviations like EST against the host timezone's
-		// historical rules (e.g. America/Chicago turning EST into CST).
+// --- Stage 2: RFC 5322 / RFC 1123 / RFC 822 / RFC 850 / Month-Name Dates ---
+
+// parseRFC5322 parses RSS/RFC 5322/822/850/1123 and natural month-name dates:
+// optional weekday, either "DD Mon YYYY" (or "DD-Mon-YY") or "Mon DD[,] YYYY",
+// optional time (24h or 12h AM/PM, optional seconds, 24:00 midnight rollover),
+// and optional numeric offset or named timezone abbreviation.
+func parseRFC5322(s string) (time.Time, bool) {
+	s = trimOptionalWeekday(s)
+	if s == "" {
+		return time.Time{}, false
+	}
+
+	var year, month, day, i int
+	var ok bool
+
+	if isDigit(s[0]) {
+		// Day-first: "2 Jan 2006", "02-Aug-50", "02 January 2006"
+		day, i, ok = readDigits(s, 0, 1, 2)
+		if !ok || i >= len(s) {
+			return time.Time{}, false
+		}
+		sep := s[i]
+		if sep == ',' {
+			i = skipSpaces(s, i+1)
+		} else if sep == ' ' || sep == '-' {
+			i = skipSpaces(s, i+1)
+		} else {
+			return time.Time{}, false
+		}
+		month, i, ok = readMonthName(s, i)
+		if !ok {
+			return time.Time{}, false
+		}
+		if i < len(s) && (s[i] == ',' || s[i] == '-') {
+			i++
+		}
+		i = skipSpaces(s, i)
+		year, i, ok = readYear(s, i)
+		if !ok {
+			return time.Time{}, false
+		}
+	} else {
+		// Month-first: "Jan 2, 2006", "January 02 2006"
+		month, i, ok = readMonthName(s, 0)
+		if !ok {
+			return time.Time{}, false
+		}
+		if i < len(s) && (s[i] == '.' || s[i] == '-') {
+			i++
+		}
+		i = skipSpaces(s, i)
+		day, i, ok = readDigits(s, i, 1, 2)
+		if !ok {
+			return time.Time{}, false
+		}
+		if i < len(s) && (s[i] == ',' || s[i] == '-') {
+			i++
+		}
+		i = skipSpaces(s, i)
+		// Reject "Mon Jan 2 15:04:05 2006" here (time before year) so Stage 3
+		// UnixDate/ANSIC/RubyDate handles it cleanly.
+		if i < len(s) {
+			if _, next, ok2 := readDigits(s, i, 1, 2); ok2 && next < len(s) && s[next] == ':' {
+				return time.Time{}, false
+			}
+		}
+		year, i, ok = readYear(s, i)
+		if !ok {
+			return time.Time{}, false
+		}
+	}
+
+	// Optional comma after year ("Mon, 2 January 2006, 15:04 -0700").
+	if i < len(s) && s[i] == ',' {
+		i++
+	}
+	i = skipSpaces(s, i)
+
+	// Date-only (no time component).
+	if i == len(s) {
+		return buildTime(year, month, day, 0, 0, 0, 0, false, time.UTC)
+	}
+
+	hour, min, sec, nsec, endOfDay, i, ok := parseClock(s, i)
+	if !ok {
+		return time.Time{}, false
+	}
+
+	i = skipSpaces(s, i)
+	loc := time.UTC
+	if i < len(s) {
+		loc, ok = parseZone(s[i:])
+		if !ok {
+			return time.Time{}, false
+		}
+	}
+	return buildTime(year, month, day, hour, min, sec, nsec, endOfDay, loc)
+}
+
+// --- Stage 3: Compact Fallback Layouts (UnixDate, Dot/Slash Dates) ---
+
+func parseFallbackLayouts(d string) (time.Time, bool) {
+	if isDigit(d[0]) {
+		for _, f := range fallbackDigitNumericLayouts {
+			if t, err := time.ParseInLocation(f, d, time.UTC); err == nil {
+				return t, true
+			}
+		}
+		for _, f := range fallbackDigitNamedZoneLayouts {
+			t, err := time.ParseInLocation(f, d, time.UTC)
+			if err != nil {
+				continue
+			}
+			if t, ok := resolveNamedZone(t); ok {
+				return t, true
+			}
+		}
+		return time.Time{}, false
+	}
+
+	for _, f := range fallbackWeekdayNumericLayouts {
+		if t, err := time.ParseInLocation(f, d, time.UTC); err == nil {
+			return t, true
+		}
+	}
+	for _, f := range fallbackWeekdayNamedZoneLayouts {
 		t, err := time.ParseInLocation(f, d, time.UTC)
 		if err != nil {
 			continue
 		}
-		t = correctRFC5322TwoDigitYear(f, t)
-		return applyTimezoneAbbreviation(t), true
+		if t, ok := resolveNamedZone(t); ok {
+			return t, true
+		}
 	}
-
 	return time.Time{}, false
 }
 
-// applyTimezoneAbbreviation rebuilds t with a deterministic fixed offset when
-// its zone name is a known abbreviation whose parsed offset disagrees (such as
-// zero-offset abbreviations returned by time.ParseInLocation or net/mail).
-func applyTimezoneAbbreviation(t time.Time) time.Time {
-	if name, offset := t.Zone(); name != "" {
-		if want, ok := timezoneAbbreviations[name]; ok && want != offset {
-			return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
-				t.Minute(), t.Second(), t.Nanosecond(), time.FixedZone(name, want))
+// resolveNamedZone maps a zone name parsed by time.ParseInLocation(..., time.UTC)
+// to its deterministic fixed offset. Rejects unrecognized abbreviations so
+// trailing garbage cannot parse silently as UTC.
+func resolveNamedZone(t time.Time) (time.Time, bool) {
+	name, offset := t.Zone()
+	if name == "" {
+		return t, true
+	}
+	want, ok := timezoneAbbreviations[strings.ToUpper(name)]
+	if !ok {
+		return time.Time{}, false
+	}
+	if want == 0 && (name == "UTC" || name == "GMT" || name == "UT") {
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
+			t.Minute(), t.Second(), t.Nanosecond(), time.UTC), true
+	}
+	if want != offset {
+		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
+			t.Minute(), t.Second(), t.Nanosecond(), time.FixedZone(name, want)), true
+	}
+	return t, true
+}
+
+// --- Parsing Primitives ---
+
+func parseClock(s string, i int) (hour, min, sec, nsec int, endOfDay bool, next int, ok bool) {
+	hour, i, ok = readDigits(s, i, 1, 2)
+	if !ok || i >= len(s) || s[i] != ':' {
+		return 0, 0, 0, 0, false, i, false
+	}
+	i++
+
+	min, i, ok = readDigits(s, i, 1, 2)
+	if !ok {
+		return 0, 0, 0, 0, false, i, false
+	}
+
+	if i < len(s) && s[i] == ':' {
+		i++
+		sec, i, ok = readDigits(s, i, 1, 2)
+		if !ok {
+			return 0, 0, 0, 0, false, i, false
+		}
+		// Optional fractional seconds ('.' or ','); accept >9 digits by
+		// keeping the 9 most-significant nanosecond digits.
+		if i < len(s) && (s[i] == '.' || s[i] == ',') {
+			i++
+			fracStart := i
+			scale := 100_000_000
+			for i < len(s) && isDigit(s[i]) {
+				if scale > 0 {
+					nsec += int(s[i]-'0') * scale
+					scale /= 10
+				}
+				i++
+			}
+			if i == fracStart {
+				return 0, 0, 0, 0, false, i, false
+			}
 		}
 	}
-	return t
+
+	// Optional 12-hour meridiem ("AM", "PM", "am", "pm", "a.m.", "p.m.").
+	j := skipSpaces(s, i)
+	if mer, afterMer, hasMer := readMeridiem(s, j); hasMer {
+		if hour < 1 || hour > 12 {
+			return 0, 0, 0, 0, false, i, false
+		}
+		if mer == "pm" && hour != 12 {
+			hour += 12
+		} else if mer == "am" && hour == 12 {
+			hour = 0
+		}
+		i = afterMer
+	} else if hour == 24 {
+		if min != 0 || sec != 0 || nsec != 0 {
+			return 0, 0, 0, 0, false, i, false
+		}
+		hour = 0
+		endOfDay = true
+	}
+
+	return hour, min, sec, nsec, endOfDay, i, true
 }
 
-// endsInZoneAbbreviation reports whether d ends in a bare uppercase timezone
-// abbreviation, in a shape that no layout in dateFormats can match.
-//
-// Three to five characters follows time.parseTimeZone's internal rule, and it also
-// excludes every trailing alphabetic token dateFormats layouts end in ("UT"/"Z"/"PM").
-// The only overlap left is a zone name after a numeric offset ("-0700 MST" and its
-// "GMT" sibling),hence the check on the field in front.
-func endsInZoneAbbreviation(d string) bool {
-	i := len(d)
-	for i > 0 && d[i-1] >= 'A' && d[i-1] <= 'Z' {
-		i--
+// parseZone parses a trailing timezone token: Z/z, numeric offsets (±HHMM,
+// ±HH:MM, ±HH, ±HH:MM:SS, with optional leading or trailing zone label like
+// "GMT-0700" or "-0700 GMT" or "UTC-07:00"), or a known timezone abbreviation.
+// When both a numeric offset and a label appear, the numeric offset always wins.
+func parseZone(z string) (*time.Location, bool) {
+	z = strings.TrimSpace(z)
+	if z == "" {
+		return time.UTC, true
 	}
-	// i == 0 means the whole string is letters, so it carries no date at all.
-	if n := len(d) - i; i == 0 || n < 3 || n > 5 {
+
+	// Single Z/z.
+	if z == "Z" || z == "z" {
+		return time.UTC, true
+	}
+
+	// Numeric offset directly at start: "+0200", "-07:00", "+00", "-0700 MST", "-0700 GMT".
+	if z[0] == '+' || z[0] == '-' {
+		off, rest, ok := parseNumericOffset(z)
+		if !ok {
+			return nil, false
+		}
+		rest = strings.TrimSpace(rest)
+		if rest != "" {
+			// Allow a single trailing alphabetic zone label (e.g. "-0700 MST", "-0700 GMT").
+			if !isASCIIUpperLetters(rest) || len(rest) < 2 || len(rest) > 5 {
+				return nil, false
+			}
+		}
+		if off == 0 {
+			return time.UTC, true
+		}
+		return time.FixedZone("", off), true
+	}
+
+	// Leading zone label followed by a numeric offset: "GMT-0700", "UTC+02:00", "MST -0700".
+	if idx := strings.IndexAny(z, "+-"); idx > 0 {
+		label := strings.TrimSpace(z[:idx])
+		if isASCIIUpperLetters(label) && len(label) >= 2 && len(label) <= 5 {
+			off, rest, ok := parseNumericOffset(z[idx:])
+			if ok && strings.TrimSpace(rest) == "" {
+				if off == 0 {
+					return time.UTC, true
+				}
+				return time.FixedZone("", off), true
+			}
+		}
+	}
+
+	// Bare timezone abbreviation ("GMT", "EST", "JST", "CEST", etc.).
+	if len(z) >= 2 && len(z) <= 5 {
+		var buf [5]byte
+		for i := 0; i < len(z); i++ {
+			b := z[i]
+			if b >= 'a' && b <= 'z' {
+				b -= 'a' - 'A'
+			}
+			buf[i] = b
+		}
+		if off, ok := timezoneAbbreviations[string(buf[:len(z)])]; ok {
+			if off == 0 && (string(buf[:len(z)]) == "UTC" || string(buf[:len(z)]) == "GMT" || string(buf[:len(z)]) == "UT") {
+				return time.UTC, true
+			}
+			return time.FixedZone(string(buf[:len(z)]), off), true
+		}
+	}
+
+	return nil, false
+}
+
+// parseNumericOffset parses ±HHMM, ±HH:MM, ±HH:MM:SS, or ±HH at the start of s.
+func parseNumericOffset(s string) (offsetSec int, rest string, ok bool) {
+	if len(s) < 3 || (s[0] != '+' && s[0] != '-') || !isDigit(s[1]) || !isDigit(s[2]) {
+		return 0, "", false
+	}
+	sign := 1
+	if s[0] == '-' {
+		sign = -1
+	}
+	hh := int(s[1]-'0')*10 + int(s[2]-'0')
+	if hh > 23 {
+		return 0, "", false
+	}
+	i := 3
+	var mm, ss int
+	if i < len(s) && s[i] == ':' {
+		if i+2 >= len(s) || !isDigit(s[i+1]) || !isDigit(s[i+2]) {
+			return 0, "", false
+		}
+		mm = int(s[i+1]-'0')*10 + int(s[i+2]-'0')
+		if mm > 59 {
+			return 0, "", false
+		}
+		i += 3
+		if i < len(s) && s[i] == ':' {
+			if i+2 >= len(s) || !isDigit(s[i+1]) || !isDigit(s[i+2]) {
+				return 0, "", false
+			}
+			ss = int(s[i+1]-'0')*10 + int(s[i+2]-'0')
+			if ss > 59 {
+				return 0, "", false
+			}
+			i += 3
+		}
+	} else if i+1 < len(s) && isDigit(s[i]) && isDigit(s[i+1]) {
+		mm = int(s[i]-'0')*10 + int(s[i+1]-'0')
+		if mm > 59 {
+			return 0, "", false
+		}
+		i += 2
+	}
+	if i < len(s) && isDigit(s[i]) {
+		return 0, "", false
+	}
+	return sign * (hh*3600 + mm*60 + ss), s[i:], true
+}
+
+func buildTime(year, month, day, hour, min, sec, nsec int, endOfDay bool, loc *time.Location) (time.Time, bool) {
+	if month < 1 || month > 12 || day < 1 || day > 31 ||
+		hour < 0 || hour > 23 || min < 0 || min > 59 || sec < 0 || sec > 59 ||
+		nsec < 0 || nsec > 999_999_999 {
+		return time.Time{}, false
+	}
+	if loc == nil {
+		loc = time.UTC
+	}
+	t := time.Date(year, time.Month(month), day, hour, min, sec, nsec, loc)
+	if t.Year() != year || int(t.Month()) != month || t.Day() != day {
+		return time.Time{}, false
+	}
+	if endOfDay {
+		if hour != 0 || min != 0 || sec != 0 || nsec != 0 {
+			return time.Time{}, false
+		}
+		t = t.AddDate(0, 0, 1)
+	}
+	return t, true
+}
+
+// --- Small Token Helpers ---
+
+func trimOptionalWeekday(s string) string {
+	i := 0
+	for i < len(s) && isASCIILetter(s[i]) {
+		i++
+	}
+	if i < 3 || i > 9 || i >= len(s) {
+		return s
+	}
+	if !isWeekdayName(s[:i]) {
+		return s
+	}
+	j := skipSpaces(s, i)
+	if j < len(s) && s[j] == ',' {
+		j = skipSpaces(s, j+1)
+	} else if j == i {
+		// Require whitespace or comma after weekday.
+		return s
+	}
+	return s[j:]
+}
+
+func isWeekdayName(w string) bool {
+	if len(w) < 3 || len(w) > 9 {
 		return false
 	}
-
-	head := strings.TrimRight(d[:i], " ")
-	if j := strings.LastIndexByte(head, ' '); j >= 0 {
-		head = head[j+1:]
+	var buf [9]byte
+	for i := 0; i < len(w); i++ {
+		b := w[i]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		buf[i] = b
 	}
-	return !strings.HasPrefix(head, "+") && !strings.HasPrefix(head, "-")
+	switch string(buf[:len(w)]) {
+	case "mon", "monday",
+		"tue", "tues", "tuesday",
+		"wed", "wednesday",
+		"thu", "thur", "thurs", "thursday",
+		"fri", "friday",
+		"sat", "saturday",
+		"sun", "sunday":
+		return true
+	}
+	return false
 }
 
-// normalizeRFC3339 upper-cases the "t" separator and trailing "z" of an
-// RFC 3339 date-time, which RFC 3339 5.6 allows in lower case (and with a
-// space separator) while time.Parse only matches upper case. Other strings
-// are returned unchanged.
-func normalizeRFC3339(d string) string {
-	if len(d) < 11 || d[4] != '-' || d[7] != '-' || (d[10] != 't' && d[10] != 'T' && d[10] != ' ') {
-		return d
+func readMonthName(s string, i int) (int, int, bool) {
+	start := i
+	for i < len(s) && isASCIILetter(s[i]) {
+		i++
 	}
-	if d[10] == 't' {
-		d = d[:10] + "T" + d[11:]
+	n := i - start
+	if n < 3 || n > 9 {
+		return 0, start, false
 	}
-	if strings.HasSuffix(d, "z") {
-		d = d[:len(d)-1] + "Z"
+	var buf [9]byte
+	for k := 0; k < n; k++ {
+		b := s[start+k]
+		if b >= 'A' && b <= 'Z' {
+			b += 'a' - 'A'
+		}
+		buf[k] = b
 	}
-	return d
+	switch string(buf[:n]) {
+	case "jan", "january":
+		return 1, i, true
+	case "feb", "february":
+		return 2, i, true
+	case "mar", "march":
+		return 3, i, true
+	case "apr", "april":
+		return 4, i, true
+	case "may":
+		return 5, i, true
+	case "jun", "june":
+		return 6, i, true
+	case "jul", "july":
+		return 7, i, true
+	case "aug", "august":
+		return 8, i, true
+	case "sep", "sept", "september":
+		return 9, i, true
+	case "oct", "october":
+		return 10, i, true
+	case "nov", "november":
+		return 11, i, true
+	case "dec", "december":
+		return 12, i, true
+	}
+	return 0, start, false
 }
 
-// normalizeEndOfDayHour rewrites an hour of 24 to 00, reporting whether it
-// found one. Feeds occasionally write midnight at the end of a day that way,
-// e.g. "Sun, 07 Dec 2025 24:00:00 GMT", which means the start of the next day,
-// so the caller adds the day back. RFC 3339 5.7 notes that ISO 8601 permits
-// it while restricting its own hour to 00-23; time.Parse likewise rejects 24
-// as out of range, so no layout here can match one.
-//
-// The hour is the field in front of the first colon, so a minute, second, day
-// or year of 24 is left alone, as is a 24 preceded by another digit.
-func normalizeEndOfDayHour(d string) (string, bool) {
-	i := strings.IndexByte(d, ':')
-	if i < 2 || d[i-2] != '2' || d[i-1] != '4' {
-		return d, false
+// readYear parses a 4-digit year or a 2-digit year pivoted per RFC 5322 §4.3
+// (00–49 -> 2000–2049, 50–99 -> 1950–1999).
+func readYear(s string, i int) (int, int, bool) {
+	start := i
+	val := 0
+	for i < len(s) && isDigit(s[i]) && i-start < 4 {
+		val = val*10 + int(s[i]-'0')
+		i++
 	}
-	if i > 2 && d[i-3] >= '0' && d[i-3] <= '9' {
-		return d, false
+	// Reject 5+ digit numbers.
+	if i < len(s) && isDigit(s[i]) {
+		return 0, start, false
 	}
-	return d[:i-2] + "00" + d[i:], true
+	switch i - start {
+	case 4:
+		return val, i, true
+	case 2:
+		if val >= 50 {
+			return 1900 + val, i, true
+		}
+		return 2000 + val, i, true
+	default:
+		return 0, start, false
+	}
 }
 
-// correctRFC5322TwoDigitYear converts Go's two-digit-year pivot to the pivot
-// required by RFC 5322 4.3 for RFC 822, RFC 850 and RFC 5322 date layouts.
-// Go maps years 00 through 68 to 2000 through 2068, while the RFC maps years
-// 50 through 99 to 1900 through 1999. Years 69 through 99 already agree.
-func correctRFC5322TwoDigitYear(layout string, t time.Time) time.Time {
-	if !strings.Contains(layout, "Jan 06") && !strings.Contains(layout, "-Jan-06") {
-		return t
+func readMeridiem(s string, i int) (string, int, bool) {
+	rem := s[i:]
+	if len(rem) < 2 {
+		return "", i, false
 	}
-	if t.Year() >= 2050 && t.Year() <= 2068 {
-		return t.AddDate(-100, 0, 0)
+	for _, cand := range []struct {
+		text string
+		norm string
+	}{
+		{"a.m.", "am"},
+		{"p.m.", "pm"},
+		{"am", "am"},
+		{"pm", "pm"},
+	} {
+		if len(rem) >= len(cand.text) && strings.EqualFold(rem[:len(cand.text)], cand.text) {
+			end := i + len(cand.text)
+			// Must be end-of-string or followed by whitespace/separator, not another letter.
+			if end == len(s) || !isASCIILetter(s[end]) {
+				return cand.norm, end, true
+			}
+		}
 	}
-	return t
+	return "", i, false
 }
 
-// DateFormats taken from github.com/mjibson/goread
-var dateFormats = []string{
-	// Numeric-offset and zoneless formats only. Named-zone formats (those
-	// ending in "MST") must NOT be here: time.Parse resolves an unknown zone
-	// abbreviation to a zero offset, so a named-zone date matched here returns
-	// silently shifted. Those layouts live in dateFormatsWithNamedZone instead.
-	time.RFC822Z, // RSS
-	time.RFC3339, // Atom
-	time.RubyDate,
-	time.RFC1123Z,
-	time.ANSIC,
-	"Mon, January 2 2006 15:04:05 -0700",
-	"Mon, Jan 2 2006 15:04:05 -700",
-	"Mon, Jan 2 2006 15:04:05 -0700",
+// stripComments removes RFC 5322 parenthesized comments (including nested ones)
+// and collapses resulting whitespace.
+func stripComments(s string) string {
+	var buf strings.Builder
+	buf.Grow(len(s))
+	depth := 0
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			depth++
+		case ')':
+			if depth > 0 {
+				depth--
+			}
+		default:
+			if depth == 0 {
+				buf.WriteByte(s[i])
+			}
+		}
+	}
+	if depth != 0 {
+		// Unbalanced parenthesis: keep original string so invalid inputs fail cleanly.
+		return s
+	}
+	return strings.Join(strings.Fields(buf.String()), " ")
+}
+
+func readDigits(s string, i, minLen, maxLen int) (int, int, bool) {
+	start := i
+	val := 0
+	for i < len(s) && isDigit(s[i]) && i-start < maxLen {
+		val = val*10 + int(s[i]-'0')
+		i++
+	}
+	if i-start < minLen {
+		return 0, start, false
+	}
+	if i < len(s) && isDigit(s[i]) {
+		return 0, start, false
+	}
+	return val, i, true
+}
+
+func skipSpaces(s string, i int) int {
+	for i < len(s) && s[i] == ' ' {
+		i++
+	}
+	return i
+}
+
+func hasASCIIDigit(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if isDigit(s[i]) {
+			return true
+		}
+	}
+	return false
+}
+
+func isDigit(b byte) bool {
+	return b >= '0' && b <= '9'
+}
+
+func isASCIILetter(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
+}
+
+func isASCIIUpperLetters(s string) bool {
+	if s == "" {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		if s[i] < 'A' || s[i] > 'Z' {
+			return false
+		}
+	}
+	return true
+}
+
+// --- Static Tables ---
+
+// Fallback layouts cover uncommon non-ISO, non-RFC5322 feed date formats
+// (Unix/ANSIC/Ruby, dot-separated European dates, and slash/hyphen numeric
+// dates), partitioned by leading token shape. All layouts are parsed with
+// time.ParseInLocation(..., time.UTC) so host time.Local never leaks.
+var fallbackWeekdayNumericLayouts = []string{
+	time.RubyDate, // "Mon Jan 02 15:04:05 -0700 2006"
+	time.ANSIC,    // "Mon Jan _2 15:04:05 2006"
 	"Mon Jan 2 15:04 2006",
-	"Mon Jan 02, 2006 3:04 pm",
-	"Mon Jan 02 2006 15:04:05 -0700",
-	"Mon Jan 02 2006 15:04:05 GMT-0700 (MST)",
-	"Monday, January 2, 2006 03:04 PM",
-	"Monday, January 2, 2006",
-	"Monday, January 02, 2006",
-	"Monday, 2 January 2006 15:04:05 -0700",
-	"Monday, 2 Jan 2006 15:04:05 -0700",
-	"Monday, 02 January 2006 15:04:05 -0700",
-	"Monday, 02 January 2006 15:04:05",
-	"Mon, 2 January 2006, 15:04 -0700",
-	"Mon, 2 January 2006 15:04:05 -0700",
-	"Mon, 2 January 2006",
-	"Mon, 2 Jan 2006 3:04:05 PM -0700",
-	"Mon, 2 Jan 2006 15:4:5 -0700 GMT",
-	"Mon, 2, Jan 2006 15:4",
-	"Mon, 2 Jan 2006, 15:04 -0700",
-	"Mon, 2 Jan 2006 15:04 -0700",
-	"Mon, 2 Jan 2006 15:04:05 UT",
-	"Mon, 2 Jan 2006 15:04:05 -0700 MST",
-	"Mon, 2 Jan 2006 15:04:05-0700",
-	"Mon, 2 Jan 2006 15:04:05-07:00",
-	"Mon, 2 Jan 2006 15:04:05 -0700",
-	"Mon, 2 Jan 2006 15:04:05",
-	"Mon, 2 Jan 2006 15:04",
-	"Mon,2 Jan 2006",
-	"Mon, 2 Jan 2006",
-	"Mon, 2 Jan 06 15:04:05 -0700",
-	"Mon, 2006-01-02 15:04",
-	"Mon, 02 January 2006",
-	"Mon, 02 Jan 2006 15 -0700",
-	"Mon, 02 Jan 2006 15:04 -0700",
-	"Mon, 2 Jan 2006 15:04:05 Z",
-	"Mon, 02 Jan 2006 15:04:05 UT",
-	"Mon, 02 Jan 2006 15:04:05 MST-07:00",
-	"Mon, 02 Jan 2006 15:04:05 MST -0700",
-	"Mon, 02 Jan 2006 15:04:05 GMT-0700",
-	"Mon,02 Jan 2006 15:04:05 -0700",
-	"Mon, 02 Jan 2006 15:04:05 -0700",
-	"Mon, 02 Jan 2006 15:04:05 -07:00",
-	"Mon, 02 Jan 2006 15:04:05 --0700",
-	"Mon 02 Jan 2006 15:04:05 -0700",
-	"Mon, 02 Jan 2006 15:04:05 -07",
-	"Mon, 02 Jan 2006 15:04:05 00",
-	"Mon, 02 Jan 2006 15:04:05",
-	"Mon, 02 Jan 2006 15:4:5 Z",
-	"Mon, 02 Jan 2006",
-	"January 2, 2006 3:04 PM",
-	"January 2, 2006, 3:04 p.m.",
-	"January 2, 2006 15:04:05",
-	"January 2, 2006 03:04 PM",
-	"January 2, 2006",
-	"January 02, 2006 15:04",
-	"January 02, 2006 03:04 PM",
-	"January 02, 2006",
-	"Jan 2, 2006 3:04:05 PM",
-	"Jan 2, 2006",
-	"Jan 02 2006 03:04:05PM",
-	"Jan 02, 2006",
-	"Jan 2 2006 15:04:05",
-	"6/1/2 15:04",
-	"6-1-2 15:04",
-	"2 January 2006 15:04:05 -0700",
-	"2 January 2006",
-	"2 Jan 2006 15:04:05 Z",
-	"2 Jan 2006 15:04:05 -0700",
-	"2 Jan 2006",
+}
+
+var fallbackWeekdayNamedZoneLayouts = []string{
+	time.UnixDate, // "Mon Jan _2 15:04:05 MST 2006"
+	"Mon Jan 2 15:04:05 2006 MST",
+}
+
+var fallbackDigitNumericLayouts = []string{
+	"2006/01/02",
+	"2006 January 2",
 	"2.1.2006 15:04:05",
+	"2.1.2006 15:04",
+	"2.1.2006 -0700",
+	"2.1.2006",
+	"15:04 2.1.2006 -0700",
+	"2/1/2006 15:04:05",
+	"2/1/2006 15:04",
+	"2/1/2006 - 15:04",
 	"2/1/2006",
 	"2-1-2006",
-	"2006 January 02",
-	"2006-1-2T15:04:05Z",
-	"2006-1-2 15:04:05",
-	"2006-1-2",
-	"2006-1-02T15:04:05Z",
-	"2006-01-02T15:04Z",
-	"2006-01-02T15:04-07:00",
-	"2006-01-02T15:04:05Z",
-	"2006-01-02T15:04:05-07:00:00",
-	"2006-01-02T15:04:05:-0700",
-	"2006-01-02T15:04:05-0700",
-	"2006-01-02T15:04:05-07:00",
-	"2006-01-02T15:04:05 -0700",
-	"2006-01-02T15:04:05:00",
-	"2006-01-02T15:04:05",
-	"2006-01-02 at 15:04:05",
-	"2006-01-02 15:04:05Z",
-	"2006-01-02 15:04:05-0700",
-	"2006-01-02 15:04:05-07:00",
-	"2006-01-02 15:04:05 -0700",
-	"2006-01-02 15:04",
-	"2006-01-02 00:00:00.0 15:04:05.0 -0700",
-	"2006/01/02",
-	"2006-01-02",
-	"2006-01",
-	"15:04 02.01.2006 -0700",
 	"1/2/2006 3:04:05 PM",
+	"1/2/2006 3:04 PM",
+	"1/2/2006 15:04:05",
+	"1/2/2006 - 15:04",
 	"1/2/2006",
+	"1-2-2006",
 	"06/1/2 15:04",
 	"06-1-2 15:04",
-	"02 Monday, Jan 2006 15:04",
-	"02 Jan 2006 15:04:05 UT",
-	"02 Jan 2006 15:04:05 -0700",
-	"02 Jan 2006 15:04:05",
-	"02 Jan 2006",
-	"02.01.2006 15:04:05",
-	"02/01/2006 15:04:05",
-	"02.01.2006 15:04",
-	"02/01/2006 - 15:04",
-	"02.01.2006 -0700",
-	"02/01/2006",
-	"02-01-2006",
-	"01/02/2006 3:04 PM",
-	"01/02/2006 - 15:04",
-	"01/02/2006",
-	"01-02-2006",
 }
 
-// Named zone cannot be consistently loaded, so handle separately
-var dateFormatsWithNamedZone = []string{
-	time.RFC1123,  // "Mon, 02 Jan 2006 15:04:05 MST"
-	time.RFC850,   // "Monday, 02-Jan-06 15:04:05 MST"
-	time.RFC822,   // "02 Jan 06 15:04 MST"
-	time.UnixDate, // "Mon Jan _2 15:04:05 MST 2006"
-	"Mon, January 02, 2006, 15:04:05 MST",
-	"Mon, January 02, 2006 15:04:05 MST",
-	"Mon, Jan 2, 2006 15:04 MST",
-	"Mon, Jan 2 2006 15:04 MST",
-	"Mon, Jan 2, 2006 15:04:05 MST",
-	"Mon Jan 2 15:04:05 2006 MST",
-	"Mon, Jan 02,2006 15:04:05 MST",
-	"Monday, January 2, 2006 15:04:05 MST",
-	"Monday, 2 January 2006 15:04:05 MST",
-	"Monday, 2 Jan 2006 15:04:05 MST",
-	"Monday, 02 January 2006 15:04:05 MST",
-	"Mon, 2 January 2006 15:04 MST",
-	"Mon, 2 January 2006, 15:04:05 MST",
-	"Mon, 2 January 2006 15:04:05 MST",
-	"Mon, 2 Jan 2006 15:4:5 MST",
-	"Mon, 2 Jan 2006 15:04 MST",
-	"Mon, 2 Jan 2006 15:04:05MST",
-	"Mon, 2 Jan 2006 15:04:05 MST",
-	"Mon 2 Jan 2006 15:04:05 MST",
-	"mon,2 Jan 2006 15:04:05 MST",
-	"Mon, 2 Jan 15:04:05 MST",
-	"Mon, 2 Jan 06 15:04:05 MST",
-	"Mon,02 January 2006 15:04:05 MST",
-	"Mon, 02 Jan 2006 3:04:05 PM MST",
-	"Mon,02 Jan 2006 15:04 MST",
-	"Mon, 02 Jan 2006 15:04 MST",
-	"Mon, 02 Jan 2006, 15:04:05 MST",
-	"Mon, 02 Jan 2006 15:04:05MST",
-	"Mon, 02 Jan 2006 15:04:05 MST",
-	"Mon , 02 Jan 2006 15:04:05 MST",
-	"Mon, 02 Jan 06 15:04:05 MST",
-	"January 2, 2006 15:04:05 MST",
-	"January 02, 2006 15:04:05 MST",
-	"Jan 2, 2006 3:04:05 PM MST",
-	"Jan 2, 2006 15:04:05 MST",
-	"2 January 2006 15:04:05 MST",
-	"2 Jan 2006 15:04:05 MST",
-	"2006-01-02 15:04:05 MST",
+var fallbackDigitNamedZoneLayouts = []string{
+	"2/1/2006 15:04 MST",
+	"2-1-2006 15:04:05 MST",
 	"1/2/2006 3:04:05 PM MST",
 	"1/2/2006 15:04:05 MST",
-	"02 Jan 2006 15:04 MST",
-	"02 Jan 2006 15:04:05 MST",
-	"02/01/2006 15:04 MST",
-	"02-01-2006 15:04:05 MST",
-	"01/02/2006 15:04:05 MST",
 }
 
-// timezoneAbbreviations maps the zone abbreviations seen in feed dates to their
-// offset in seconds. Go's time package only knows UTC and the host's local
-// zone, so it parses any other abbreviation as a zero offset (and its handling
-// of the ones it does know depends on where the code runs). We resolve them
-// ourselves for a deterministic result. A few abbreviations are genuinely
-// ambiguous (CST, BST); we use the North American / Western European reading
-// that dominates real-world feeds.
+// timezoneAbbreviations maps common feed timezone abbreviations to their fixed
+// offset in seconds from UTC. Resolved deterministically without consulting
+// time.Local. Where abbreviations are globally ambiguous (e.g. CST, BST, EST),
+// we use the North American / Western European reading that dominates
+// real-world feeds.
 var timezoneAbbreviations = map[string]int{
 	"UT":   0,
 	"GMT":  0,
 	"UTC":  0,
+	"WET":  0,
+	"WEST": 1 * 3600,
+	"BST":  1 * 3600,
+	"CET":  1 * 3600,
+	"CEST": 2 * 3600,
+	"EET":  2 * 3600,
+	"EEST": 3 * 3600,
+	"MSK":  3 * 3600,
+
+	"NST":  -3*3600 - 1800,
+	"NDT":  -2*3600 - 1800,
+	"AST":  -4 * 3600,
+	"ADT":  -3 * 3600,
 	"EST":  -5 * 3600,
 	"EDT":  -4 * 3600,
 	"CST":  -6 * 3600,
@@ -374,11 +776,21 @@ var timezoneAbbreviations = map[string]int{
 	"MDT":  -6 * 3600,
 	"PST":  -8 * 3600,
 	"PDT":  -7 * 3600,
-	"WET":  0,
-	"WEST": 1 * 3600,
-	"BST":  1 * 3600,
-	"CET":  1 * 3600,
-	"CEST": 2 * 3600,
-	"EET":  2 * 3600,
-	"EEST": 3 * 3600,
+	"AKST": -9 * 3600,
+	"AKDT": -8 * 3600,
+	"HST":  -10 * 3600,
+	"BRT":  -3 * 3600,
+
+	"IST":  5*3600 + 1800,
+	"SGT":  8 * 3600,
+	"HKT":  8 * 3600,
+	"AWST": 8 * 3600,
+	"JST":  9 * 3600,
+	"KST":  9 * 3600,
+	"ACST": 9*3600 + 1800,
+	"ACDT": 10*3600 + 1800,
+	"AEST": 10 * 3600,
+	"AEDT": 11 * 3600,
+	"NZST": 12 * 3600,
+	"NZDT": 13 * 3600,
 }
