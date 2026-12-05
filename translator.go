@@ -827,8 +827,19 @@ func (t *DefaultJSONTranslator) translateFeedItem(jsonItem *json.Item, feed *Fee
 	}
 
 	if jsonItem.Author == nil && jsonItem.Authors == nil && feed != nil {
-		item.Author = feed.Author
-		item.Authors = feed.Authors
+		if feed.Author != nil {
+			a := *feed.Author
+			item.Author = &a
+		}
+		if len(feed.Authors) > 0 {
+			item.Authors = make([]*Person, len(feed.Authors))
+			for i, a := range feed.Authors {
+				if a != nil {
+					cp := *a
+					item.Authors[i] = &cp
+				}
+			}
+		}
 	}
 
 	if len(jsonItem.Tags) > 0 {

@@ -214,4 +214,32 @@ func TestJSONFeedItemAuthorFallback(t *testing.T) {
 		assert.Nil(t, feed.Items[0].Author)
 		assert.Nil(t, feed.Items[0].Authors)
 	})
+
+	t.Run("Multiple inherited authors are cloned per item", func(t *testing.T) {
+		in := `{"version":"https://jsonfeed.org/version/1.1","title":"t",
+ "authors":[{"name":"Ann"},{"name":"Ben"}],
+ "items":[{"id":"1","content_text":"x"},{"id":"2","content_text":"x"}]}`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		require.Len(t, feed.Items, 2)
+		require.Len(t, feed.Items[0].Authors, 2)
+		assert.Equal(t, "Ann", feed.Items[0].Authors[0].Name)
+		assert.Equal(t, "Ben", feed.Items[0].Authors[1].Name)
+
+		feed.Items[0].Authors[0].Name = "Changed"
+		assert.Equal(t, "Ann", feed.Authors[0].Name)
+		assert.Equal(t, "Ann", feed.Items[1].Authors[0].Name)
+	})
+
+	t.Run("Empty top-level authors leaves omitted item authors nil", func(t *testing.T) {
+		in := `{"version":"https://jsonfeed.org/version/1.1","title":"t",
+ "authors":[],
+ "items":[{"id":"1","content_text":"x"}]}`
+
+		feed, err := gofeed.NewParser().ParseString(in)
+		require.NoError(t, err)
+		require.Len(t, feed.Items, 1)
+		assert.Nil(t, feed.Items[0].Authors)
+	})
 }
