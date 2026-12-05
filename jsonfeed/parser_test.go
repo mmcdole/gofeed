@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"testing/iotest"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 )
@@ -53,7 +54,7 @@ func TestParser_Parse(t *testing.T) {
 		t.Fatalf("items = %+v", f.Items)
 	}
 	att := f.Items[0].Attachments[0]
-	if att.URL != "https://example.org/a.mp3" || att.SizeInBytes != 1234 || att.DurationInSeconds != 90 {
+	if att.URL != "https://example.org/a.mp3" || att.SizeInBytes != 1234 || att.DurationInSeconds != 90.7 {
 		t.Errorf("attachment = %+v", att)
 	}
 	if string(f.Items[0].Extensions["_meta"]) != "true" {
@@ -100,9 +101,9 @@ func TestParser_CoercionBoundariesAndLimits(t *testing.T) {
 			"id": 9007199254740993,
 			"summary": null,
 			"attachments": [
-				{"url": "https://example.org/1", "size_in_bytes": 1e300, "duration_in_seconds": -1e300},
-				{"url": "https://example.org/2", "size_in_bytes": "1e300", "duration_in_seconds": "9223372036854775807"},
-				{"url": "https://example.org/3", "size_in_bytes": 9223372036854775807, "duration_in_seconds": -9223372036854775808, "_att": "ok"}
+				{"url": "https://example.org/1", "size_in_bytes": 1e300, "duration_in_seconds": "NaN"},
+				{"url": "https://example.org/2", "size_in_bytes": "1e300", "duration_in_seconds": "12.5"},
+				{"url": "https://example.org/3", "size_in_bytes": 9223372036854775807, "duration_in_seconds": 3600.25, "_att": "ok"}
 			]
 		}]
 	}`
@@ -116,13 +117,13 @@ func TestParser_CoercionBoundariesAndLimits(t *testing.T) {
 	}
 	atts := f.Items[0].Attachments
 	if atts[0].SizeInBytes != 0 || atts[0].DurationInSeconds != 0 {
-		t.Errorf("overflow float must coerce to 0, got %+v", atts[0])
+		t.Errorf("overflow/NaN must coerce to 0, got %+v", atts[0])
 	}
-	if atts[1].SizeInBytes != 0 || atts[1].DurationInSeconds != 9223372036854775807 {
+	if atts[1].SizeInBytes != 0 || atts[1].DurationInSeconds != 12.5 {
 		t.Errorf("string boundary = %+v", atts[1])
 	}
-	if atts[2].SizeInBytes != 9223372036854775807 || atts[2].DurationInSeconds != -9223372036854775808 || string(atts[2].Extensions["_att"]) != `"ok"` {
-		t.Errorf("int64 boundary = %+v", atts[2])
+	if atts[2].SizeInBytes != 9223372036854775807 || atts[2].DurationInSeconds != 3600.25 || string(atts[2].Extensions["_att"]) != `"ok"` {
+		t.Errorf("int64/float64 boundary = %+v", atts[2])
 	}
 
 	// ErrDocumentTooLarge and reader error propagation.
@@ -209,13 +210,29 @@ func TestParser_AllFieldsBaseURLAndCoercion(t *testing.T) {
 	if it.ContentText != "before\ufeffafter" || it.ExternalURL != "https://example.org/ext/1" || it.Image != "https://example.org/img.jpg" || it.BannerImage != "https://example.org/banner.jpg" {
 		t.Errorf("item = %+v", it)
 	}
-	if it.Language != "fr" || len(it.Tags) != 2 || it.DatePublished != "2026-01-02T03:04:05Z" || it.DateModified != "2026-01-03T04:05:06Z" {
+	if it.Language != "fr" || len(it.Tags) != 2 || it.DatePublishedRaw != "2026-01-02T03:04:05Z" || it.DatePublished.Year() != 2026 || it.DateModifiedRaw != "2026-01-03T04:05:06Z" || it.DateModified.Day() != 3 {
 		t.Errorf("item metadata = %+v", it)
 	}
 	if it.Author.URL != "https://example.org/legacy" || len(it.Authors) != 1 || it.Authors[0].Avatar != "https://example.org/bob.png" {
 		t.Errorf("item authors = %+v / %+v", it.Author, it.Authors)
 	}
-	if att := it.Attachments[0]; att.Title != "Ep 1" || att.SizeInBytes != 0 || att.DurationInSeconds != 42 {
+	if att := it.Attachments[0]; att.Title != "Ep 1" || att.SizeInBytes != 0 || att.DurationInSeconds != 42.5 {
 		t.Errorf("attachment = %+v", att)
+	}
+
+	// Custom WithDateParser works on jsonfeed standalone.
+	wantTime := time.Date(2026, 7, 8, 9, 10, 11, 0, time.UTC)
+	cp := jsonfeed.NewParser(jsonfeed.WithDateParser(func(s string) (time.Time, error) {
+		if s == "CUSTOM" {
+			return wantTime, nil
+		}
+		return time.Time{}, errors.New("bad")
+	}))
+	cf, err := cp.Parse(strings.NewReader(`{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","date_published":"CUSTOM","date_modified":"BAD"}]}`))
+	if err != nil {
+		t.Fatalf("custom date parse: %v", err)
+	}
+	if !cf.Items[0].DatePublished.Equal(wantTime) || !cf.Items[0].DateModified.IsZero() || cf.Items[0].DateModifiedRaw != "BAD" {
+		t.Errorf("custom date item = %+v", cf.Items[0])
 	}
 }

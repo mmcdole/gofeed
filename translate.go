@@ -563,10 +563,10 @@ func (p *Parser) translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item
 		Description:  ji.Summary,
 		Content:      ji.ContentHTML,
 		Link:         ji.URL,
-		PublishedRaw: ji.DatePublished,
-		Published:    p.parseDate(ji.DatePublished),
-		UpdatedRaw:   ji.DateModified,
-		Updated:      p.parseDate(ji.DateModified),
+		Published:    ji.DatePublished,
+		PublishedRaw: ji.DatePublishedRaw,
+		Updated:      ji.DateModified,
+		UpdatedRaw:   ji.DateModifiedRaw,
 	}
 
 	if item.Content != "" {

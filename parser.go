@@ -170,7 +170,10 @@ func NewParser(opts ...Option) *Parser {
 		atom.WithMaxDepth(p.maxElementDepth()),
 		atom.WithDateParser(p.dateParser),
 	)
-	p.jp = jsonfeed.NewParser(jsonfeed.WithMaxDocumentSize(0))
+	p.jp = jsonfeed.NewParser(
+		jsonfeed.WithMaxDocumentSize(0),
+		jsonfeed.WithDateParser(p.dateParser),
+	)
 	return p
 }
 

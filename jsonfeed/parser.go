@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
 )
@@ -17,7 +18,7 @@ import (
 var (
 	// ErrNotJSONFeed is returned when valid JSON does not represent a JSON Feed
 	// document (missing a valid JSON Feed "version" and "items" array).
-	ErrNotJSONFeed = errors.New("gofeed: JSON document is not a JSON Feed")
+	ErrNotJSONFeed = errors.New("jsonfeed: document is not a JSON Feed")
 
 	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
 	// document size.
@@ -35,6 +36,14 @@ func WithMaxDocumentSize(n int64) Option {
 		}
 		p.maxBytes = n
 		p.maxBytesSet = true
+	}
+}
+
+// WithDateParser overrides the date parser used for date_published and
+// date_modified fields.
+func WithDateParser(fn func(string) (time.Time, error)) Option {
+	return func(p *Parser) {
+		p.dateParser = fn
 	}
 }
 
@@ -58,6 +67,7 @@ func WithBaseURL(rawURL string) ParseOption {
 type Parser struct {
 	maxBytes    int64
 	maxBytesSet bool
+	dateParser  func(string) (time.Time, error)
 }
 
 // NewParser returns a configured immutable JSON Feed parser.
@@ -76,6 +86,21 @@ func (p *Parser) limit() int64 {
 		return p.maxBytes
 	}
 	return xmlutil.DefaultMaxDocumentSize
+}
+
+func (p *Parser) parseDate(raw string) time.Time {
+	if raw == "" {
+		return time.Time{}
+	}
+	fn := p.dateParser
+	if fn == nil {
+		fn = xmlutil.ParseDate
+	}
+	t, err := fn(raw)
+	if err != nil {
+		return time.Time{}
+	}
+	return t
 }
 
 // Parse decodes a JSON Feed from r. A single leading UTF-8 BOM is ignored.
@@ -101,10 +126,10 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	if err != nil {
 		return nil, err
 	}
-	return parseBytes(data, cfg.baseURL)
+	return p.parseBytes(data, cfg.baseURL)
 }
 
-func parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
+func (p *Parser) parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
 
 	var rawMap map[string]json.RawMessage
@@ -137,7 +162,7 @@ func parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 		return nil, ErrNotJSONFeed
 	}
 
-	f, err := decodeFeedMap(rawMap)
+	f, err := p.decodeFeedMap(rawMap)
 	if err != nil {
 		return nil, err
 	}
@@ -150,7 +175,7 @@ func parseBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	return f, nil
 }
 
-func decodeFeedMap(m map[string]json.RawMessage) (*Feed, error) {
+func (p *Parser) decodeFeedMap(m map[string]json.RawMessage) (*Feed, error) {
 	f := &Feed{}
 	for k, v := range m {
 		if strings.HasPrefix(k, "_") {
@@ -230,9 +255,9 @@ func decodeFeedMap(m map[string]json.RawMessage) (*Feed, error) {
 			f.Items = make([]Item, len(rawItems))
 			for i, raw := range rawItems {
 				if isNullJSON(raw) {
-					return nil, fmt.Errorf("gofeed: JSON feed items[%d] must not be null", i)
+					return nil, fmt.Errorf("jsonfeed: items[%d] must not be null", i)
 				}
-				it, err := decodeItem(raw)
+				it, err := p.decodeItem(raw)
 				if err != nil {
 					return nil, err
 				}
@@ -243,7 +268,7 @@ func decodeFeedMap(m map[string]json.RawMessage) (*Feed, error) {
 	return f, nil
 }
 
-func decodeItem(data []byte) (Item, error) {
+func (p *Parser) decodeItem(data []byte) (Item, error) {
 	var m map[string]json.RawMessage
 	if err := json.Unmarshal(data, &m); err != nil {
 		return Item{}, err
@@ -296,13 +321,15 @@ func decodeItem(data []byte) (Item, error) {
 				return Item{}, err
 			}
 		case "date_published":
-			if err := json.Unmarshal(v, &it.DatePublished); err != nil {
+			if err := json.Unmarshal(v, &it.DatePublishedRaw); err != nil {
 				return Item{}, err
 			}
+			it.DatePublished = p.parseDate(it.DatePublishedRaw)
 		case "date_modified":
-			if err := json.Unmarshal(v, &it.DateModified); err != nil {
+			if err := json.Unmarshal(v, &it.DateModifiedRaw); err != nil {
 				return Item{}, err
 			}
+			it.DateModified = p.parseDate(it.DateModifiedRaw)
 		case "language":
 			if err := json.Unmarshal(v, &it.Language); err != nil {
 				return Item{}, err
@@ -331,7 +358,7 @@ func decodeItem(data []byte) (Item, error) {
 			it.Attachments = make([]Attachment, len(rawAtts))
 			for i, raw := range rawAtts {
 				if isNullJSON(raw) {
-					return Item{}, fmt.Errorf("gofeed: JSON feed attachments[%d] must not be null", i)
+					return Item{}, fmt.Errorf("jsonfeed: attachments[%d] must not be null", i)
 				}
 				att, err := decodeAttachment(raw)
 				if err != nil {
@@ -352,7 +379,7 @@ func decodeAuthors(data []byte, field string) ([]Author, error) {
 	out := make([]Author, len(rawAuthors))
 	for i, raw := range rawAuthors {
 		if isNullJSON(raw) {
-			return nil, fmt.Errorf("gofeed: JSON feed %s[%d] must not be null", field, i)
+			return nil, fmt.Errorf("jsonfeed: %s[%d] must not be null", field, i)
 		}
 		a, err := decodeAuthor(raw)
 		if err != nil {
@@ -431,7 +458,7 @@ func decodeAttachment(data []byte) (Attachment, error) {
 		case "size_in_bytes":
 			a.SizeInBytes = coerceInt64(v)
 		case "duration_in_seconds":
-			a.DurationInSeconds = coerceInt64(v)
+			a.DurationInSeconds = coerceFloat64(v)
 		}
 	}
 	return a, nil
@@ -539,6 +566,26 @@ func coerceInt64(raw json.RawMessage) int64 {
 		}
 		if f, err := strconv.ParseFloat(s, 64); err == nil {
 			return floatToInt64(f)
+		}
+	}
+	return 0
+}
+
+func coerceFloat64(raw json.RawMessage) float64 {
+	if isNullJSON(raw) {
+		return 0
+	}
+	var n json.Number
+	if err := json.Unmarshal(raw, &n); err == nil {
+		if f, err := n.Float64(); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+			return f
+		}
+		return 0
+	}
+	var s string
+	if err := json.Unmarshal(raw, &s); err == nil {
+		if f, err := strconv.ParseFloat(strings.TrimSpace(s), 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) {
+			return f
 		}
 	}
 	return 0
