@@ -22,6 +22,8 @@ import (
 	"github.com/mmcdole/gofeed/rss"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/unicode"
 )
 
 func TestParser_NullJSONElements(t *testing.T) {
@@ -592,4 +594,169 @@ func TestParser_ParseURL_EmptyHTMLChallenge(t *testing.T) {
 	assert.ErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
 	assert.Contains(t, err.Error(), "text/html")
 	assert.Contains(t, err.Error(), "202")
+}
+
+// Issue #285: decode-first charset handling supports valid UTF-16 (with and
+// without BOM), ISO-2022-JP, Shift_JIS, ISO-8859-1/Windows-1252, and sanitizes
+// illegal XML 1.0 characters (C0 controls, U+FFFE, U+FFFF) and invalid UTF-8
+// sequences after decoding.
+func TestParser_Parse_CharsetHardening(t *testing.T) {
+	mustEncode := func(t *testing.T, fn func([]byte) ([]byte, error), s string) []byte {
+		t.Helper()
+		b, err := fn([]byte(s))
+		require.NoError(t, err)
+		return b
+	}
+
+	rssTemplate := `<?xml version="1.0" encoding="%s"?><rss version="2.0"><channel><title>%s</title><item><title>%s</title></item></channel></rss>`
+	atomTemplate := `<?xml version="1.0" encoding="%s"?><feed xmlns="http://www.w3.org/2005/Atom"><title>%s</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated><entry><title>%s</title><id>urn:uuid:2</id><updated>2026-01-01T00:00:00Z</updated></entry></feed>`
+
+	tests := []struct {
+		name      string
+		data      []byte
+		wantType  string
+		wantTitle string
+		wantItem  string
+	}{
+		{
+			name:      "utf16le bom rss with emoji",
+			data:      mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes, fmt.Sprintf(rssTemplate, "UTF-16", "Café 🚀", "Item 1")),
+			wantType:  "rss",
+			wantTitle: "Café 🚀",
+			wantItem:  "Item 1",
+		},
+		{
+			name:      "utf16be bom atom with japanese",
+			data:      mustEncode(t, unicode.UTF16(unicode.BigEndian, unicode.UseBOM).NewEncoder().Bytes, fmt.Sprintf(atomTemplate, "UTF-16", "日本語フィード", "記事 🚀")),
+			wantType:  "atom",
+			wantTitle: "日本語フィード",
+			wantItem:  "記事 🚀",
+		},
+		{
+			name:      "utf16le without bom rss",
+			data:      mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes, fmt.Sprintf(rssTemplate, "UTF-16LE", "No BOM", "Résumé")),
+			wantType:  "rss",
+			wantTitle: "No BOM",
+			wantItem:  "Résumé",
+		},
+		{
+			name:      "utf16be without bom atom",
+			data:      mustEncode(t, unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM).NewEncoder().Bytes, fmt.Sprintf(atomTemplate, "UTF-16BE", "BE Atom", "Entry")),
+			wantType:  "atom",
+			wantTitle: "BE Atom",
+			wantItem:  "Entry",
+		},
+		{
+			name:      "iso-2022-jp rss preserves escape sequences",
+			data:      mustEncode(t, japanese.ISO2022JP.NewEncoder().Bytes, fmt.Sprintf(rssTemplate, "ISO-2022-JP", "日本語", "東京ニュース")),
+			wantType:  "rss",
+			wantTitle: "日本語",
+			wantItem:  "東京ニュース",
+		},
+		{
+			name:      "shift_jis rss",
+			data:      mustEncode(t, japanese.ShiftJIS.NewEncoder().Bytes, fmt.Sprintf(rssTemplate, "Shift_JIS", "東京", "大阪")),
+			wantType:  "rss",
+			wantTitle: "東京",
+			wantItem:  "大阪",
+		},
+		{
+			name:      "iso-8859-1 with windows-1252 smart quotes",
+			data:      []byte("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><rss version=\"2.0\"><channel><title>Caf\xe9</title><item><title>\x93Quote\x94 \x80</title></item></channel></rss>"),
+			wantType:  "rss",
+			wantTitle: "Café",
+			wantItem:  "“Quote” €",
+		},
+		{
+			name:      "utf8 with C0 controls, U+FFFE/U+FFFF, and invalid UTF-8 mojibake",
+			data:      []byte("<rss version=\"2.0\"><channel><title>A\x00B\x08\xef\xbf\xbeC\xef\xbf\xbfD</title><item><title>caf\xe9 \xff ok</title></item></channel></rss>"),
+			wantType:  "rss",
+			wantTitle: "ABCD",
+			wantItem:  "caf\uFFFD \uFFFD ok",
+		},
+		{
+			name:      "utf8 bytes misdeclared as utf-16",
+			data:      []byte(fmt.Sprintf(rssTemplate, "utf-16", "Misdeclared Café", "Works")),
+			wantType:  "rss",
+			wantTitle: "Misdeclared Café",
+			wantItem:  "Works",
+		},
+	}
+
+	fp := gofeed.NewParser()
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			feed, err := fp.Parse(bytes.NewReader(tc.data))
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantType, feed.FeedType)
+			assert.Equal(t, tc.wantTitle, feed.Title)
+			require.Len(t, feed.Items, 1)
+			assert.Equal(t, tc.wantItem, feed.Items[0].Title)
+		})
+	}
+}
+
+// A UTF-16 feed larger than detectionPeekSize (4096 bytes) must stream cleanly
+// from start to finish (issue #285).
+func TestParser_Parse_LargeUTF16Feed(t *testing.T) {
+	var sb strings.Builder
+	sb.WriteString(`<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>Big UTF-16</title>`)
+	for i := 0; i < 300; i++ {
+		fmt.Fprintf(&sb, `<item><title>Item %d café</title><guid>g-%d</guid></item>`, i, i)
+	}
+	sb.WriteString(`</channel></rss>`)
+
+	raw, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes([]byte(sb.String()))
+	require.NoError(t, err)
+	require.Greater(t, len(raw), 8192)
+
+	feed, err := gofeed.NewParser().Parse(bytes.NewReader(raw))
+	require.NoError(t, err)
+	assert.Equal(t, "Big UTF-16", feed.Title)
+	require.Len(t, feed.Items, 300)
+	assert.Equal(t, "Item 299 café", feed.Items[299].Title)
+}
+
+// A UTF-16 HTML page must still be recognized as HTML on detection failure
+// (issues #285 and #294).
+func TestParser_Parse_UTF16HTMLNotFeed(t *testing.T) {
+	raw, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes(
+		[]byte("<!DOCTYPE html><html><body>Access denied</body></html>"),
+	)
+	require.NoError(t, err)
+
+	_, err = gofeed.NewParser().Parse(bytes.NewReader(raw))
+	assert.ErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
+	assert.Contains(t, err.Error(), "HTML")
+}
+
+// ParseURL uses the HTTP Content-Type charset parameter when the XML payload
+// omits an encoding declaration, while letting an explicit XML encoding win
+// over a misconfigured server header (issue #285).
+func TestParser_ParseURL_ContentTypeCharset(t *testing.T) {
+	t.Run("unlabeled iso-8859-1 uses http content-type", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/rss+xml; charset=ISO-8859-1")
+			w.Write([]byte("<rss version=\"2.0\"><channel><title>Caf\xe9</title></channel></rss>"))
+		}))
+		defer srv.Close()
+
+		p := gofeed.NewParser()
+		p.MaxByteSize = 10_000
+		feed, err := p.ParseURL(srv.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "Café", feed.Title)
+	})
+
+	t.Run("explicit xml utf-8 beats misconfigured http iso-8859-1", func(t *testing.T) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "text/xml; charset=ISO-8859-1")
+			io.WriteString(w, `<?xml version="1.0" encoding="UTF-8"?><rss version="2.0"><channel><title>Café 日本語</title></channel></rss>`)
+		}))
+		defer srv.Close()
+
+		feed, err := gofeed.NewParser().ParseURL(srv.URL)
+		require.NoError(t, err)
+		assert.Equal(t, "Café 日本語", feed.Title)
+	})
 }

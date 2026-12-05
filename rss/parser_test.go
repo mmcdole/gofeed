@@ -1,6 +1,7 @@
 package rss_test
 
 import (
+	"bytes"
 	"strings"
 	"testing"
 
@@ -8,6 +9,8 @@ import (
 	"github.com/mmcdole/gofeed/rss"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/unicode"
 )
 
 func TestParser_Parse(t *testing.T) {
@@ -132,4 +135,24 @@ func TestParser_Parse_XMLCommentsInTextElements(t *testing.T) {
 	require.NotNil(t, f.Items[0].PubDateParsed)
 	assert.Equal(t, "2006-01-02T15:04:05Z", f.Items[0].PubDateParsed.UTC().Format("2006-01-02T15:04:05Z"))
 	assert.Equal(t, "https://example.org/1", f.Items[0].GUID.Value)
+}
+
+// Standalone rss.Parser.Parse must handle UTF-16 and ISO-2022-JP feeds
+// directly without going through gofeed.Parser (issue #285).
+func TestParser_Parse_UTF16AndISO2022JP(t *testing.T) {
+	utf16Raw, err := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes(
+		[]byte(`<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>Café 🚀</title></channel></rss>`),
+	)
+	require.NoError(t, err)
+	f, err := (&rss.Parser{}).Parse(bytes.NewReader(utf16Raw))
+	require.NoError(t, err)
+	assert.Equal(t, "Café 🚀", f.Title)
+
+	jpRaw, err := japanese.ISO2022JP.NewEncoder().Bytes(
+		[]byte(`<?xml version="1.0" encoding="ISO-2022-JP"?><rss version="2.0"><channel><title>日本語</title></channel></rss>`),
+	)
+	require.NoError(t, err)
+	f2, err := (&rss.Parser{}).Parse(bytes.NewReader(jpRaw))
+	require.NoError(t, err)
+	assert.Equal(t, "日本語", f2.Title)
 }

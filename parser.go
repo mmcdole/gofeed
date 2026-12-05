@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed/atom"
+	"github.com/mmcdole/gofeed/internal/shared"
 	"github.com/mmcdole/gofeed/json"
 	"github.com/mmcdole/gofeed/rss"
 )
@@ -108,6 +109,10 @@ const detectionPeekSize = 4096
 // content is then parsed incrementally from the reader. JSON feeds are read
 // fully into memory, as JSON decoding needs the complete document.
 func (f *Parser) Parse(feed io.Reader) (*Feed, error) {
+	return f.parse(feed, "")
+}
+
+func (f *Parser) parse(feed io.Reader, contentType string) (*Feed, error) {
 	// Peek at the start of the stream to detect the feed type, without
 	// consuming it: the format parser below reads from the beginning. A
 	// reader error here surfaces as itself rather than as a failed type
@@ -118,11 +123,11 @@ func (f *Parser) Parse(feed io.Reader) (*Feed, error) {
 		return nil, err
 	}
 
-	switch DetectFeedType(bytes.NewReader(prefix)) {
+	switch detectFeedType(prefix, contentType) {
 	case FeedTypeAtom:
-		return f.parseAtomFeed(br)
+		return f.parseAtomFeed(shared.NewXMLReader(br, contentType))
 	case FeedTypeRSS:
-		return f.parseRSSFeed(br)
+		return f.parseRSSFeed(shared.NewXMLReader(br, contentType))
 	case FeedTypeJSON:
 		return f.parseJSONFeed(br)
 	}
@@ -130,7 +135,7 @@ func (f *Parser) Parse(feed io.Reader) (*Feed, error) {
 	// When the input isn't a recognizable feed, distinguish an HTML document
 	// (error page, login wall, bot challenge) from a bare detection failure
 	// while keeping errors.Is(err, ErrFeedTypeNotDetected) true.
-	if looksLikeHTML(prefix) {
+	if looksLikeHTML(prefix, contentType) {
 		return nil, fmt.Errorf("%w: got an HTML document, not a feed", ErrFeedTypeNotDetected)
 	}
 	return nil, ErrFeedTypeNotDetected
@@ -141,8 +146,12 @@ func (f *Parser) Parse(feed io.Reader) (*Feed, error) {
 // only to make the "not a feed" error clearer, never to parse anything.
 // Recognized starts are an HTML doctype and the html/head/body root elements
 // (optionally preceded by whitespace, BOM, or comments).
-func looksLikeHTML(data []byte) bool {
-	trimmed := skipLeadingHTMLTrivia(data)
+func looksLikeHTML(data []byte, contentType string) bool {
+	decoded, err := io.ReadAll(shared.NewXMLReader(bytes.NewReader(data), contentType))
+	if err != nil {
+		decoded = data
+	}
+	trimmed := skipLeadingHTMLTrivia(decoded)
 
 	// Lowercase a short, bounded prefix for a case-insensitive match; only the
 	// opening tag matters, so a small window is plenty and avoids copying a
@@ -159,13 +168,14 @@ func looksLikeHTML(data []byte) bool {
 		startsWithTag(head, "body")
 }
 
-// skipLeadingHTMLTrivia strips leading whitespace, BOM bytes, and HTML
-// comments so pages that open with a comment before <!DOCTYPE html> or <html>
-// are still recognized without treating bare comments as HTML.
+// skipLeadingHTMLTrivia strips leading whitespace and HTML comments so pages
+// that open with a comment before <!DOCTYPE html> or <html> are still
+// recognized without treating bare comments as HTML. Any leading BOM has
+// already been stripped by shared.NewXMLReader.
 func skipLeadingHTMLTrivia(data []byte) []byte {
-	const wsAndBOM = " \r\n\t\x00\xEF\xBB\xBF\xFE\xFF"
+	const ws = " \r\n\t"
 	for {
-		data = bytes.TrimLeft(data, wsAndBOM)
+		data = bytes.TrimLeft(data, ws)
 		if !bytes.HasPrefix(data, []byte("<!--")) {
 			return data
 		}
@@ -244,15 +254,16 @@ func (f *Parser) ParseURLWithContext(feedURL string, ctx context.Context) (feed 
 		}
 	}
 
+	contentType := resp.Header.Get("Content-Type")
 	if f.MaxByteSize <= 0 {
-		feed, err = f.Parse(resp.Body)
+		feed, err = f.parse(resp.Body, contentType)
 		if err != nil {
 			return nil, annotateNonFeedResponse(err, resp)
 		}
 		return feed, nil
 	}
 	body := &limitedReader{r: resp.Body, left: f.MaxByteSize}
-	feed, err = f.Parse(body)
+	feed, err = f.parse(body, contentType)
 	if body.err == ErrResponseTooLarge {
 		return nil, ErrResponseTooLarge
 	}
