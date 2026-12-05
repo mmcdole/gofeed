@@ -57,7 +57,7 @@ feed, err := gofeed.ParseResponse(resp)
 p := gofeed.NewParser(
 	gofeed.WithMaxDocumentSize(16<<20),
 	gofeed.WithMaxDepth(128),
-	gofeed.WithContentImageScan(false), // default false in v2
+	gofeed.WithContentImageScan(false), // default false
 	gofeed.WithKeepSource(true),
 )
 
@@ -86,15 +86,16 @@ if ep, ok := itunes.DecodeItem(item.Extensions); ok {
 	fmt.Println(ep.Duration, ep.Season, ep.Episode)
 }
 if m, ok := media.Decode(item.Extensions); ok {
-	url, w, h := m.FirstImage()
-	fmt.Println(url, w, h)
+	if img, ok := m.FirstImage(); ok {
+		fmt.Println(img.URL, img.Width, img.Height)
+	}
 }
 if d, ok := dc.Decode(item.Extensions); ok {
 	fmt.Println(d.Creator)
 }
 
-// Or query any namespace URI, canonical prefix, declared prefix, or plain tag:
-custom := item.Extensions.CustomValue("myTag")
+// Or query any namespace URI, canonical prefix, declared prefix, or plain tag (""):
+custom := item.Extensions.Value("", "myTag")
 ```
 
 ### Packages

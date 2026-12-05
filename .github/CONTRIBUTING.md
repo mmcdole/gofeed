@@ -31,7 +31,7 @@ dependencies so `go.mod` stays minimal for downstream consumers:
 - Add focused, table-driven unit tests in the package you changed
   (`gofeed_test.go`, `rss/parser_test.go`, `atom/parser_test.go`,
   `jsonfeed/parser_test.go`, `ext/...`, or `internal/xmlutil/`).
-- Real-world XML and JSON feed samples under `testdata/` are parsed as a
-  regression corpus by `TestCorpusSmoke` in `gofeed_test.go`.
+- Curated real-world sample feeds and golden outputs live in `testdata/samples/`
+  (verified by `TestSampleFeeds` in `gofeed_test.go`).
 - Public API additions should include runnable `Example*` tests in
-  `example_test.go` where appropriate.
+  `gofeed_test.go` where appropriate.

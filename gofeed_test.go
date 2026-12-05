@@ -22,10 +22,18 @@ import (
 	"github.com/mmcdole/gofeed/v2/ext/dc"
 	"github.com/mmcdole/gofeed/v2/ext/itunes"
 	"github.com/mmcdole/gofeed/v2/ext/media"
-	"github.com/mmcdole/gofeed/v2/internal/testutil"
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/unicode"
 )
+
+func mustReadFile(t *testing.T, path string) []byte {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatalf("read %s: %v", path, err)
+	}
+	return b
+}
 
 func TestDetect(t *testing.T) {
 	mustEncode := func(t *testing.T, fn func([]byte) ([]byte, error), s string) []byte {
@@ -87,18 +95,29 @@ func TestParse_UniversalFixtures(t *testing.T) {
 		{"rdf_feed.xml", gofeed.FormatRSS, "Feed Title"},
 		{"json10_feed.json", gofeed.FormatJSON, "title"},
 		{"json11_feed.json", gofeed.FormatJSON, "title"},
+		{"sample.json", gofeed.FormatJSON, "title"},
+		{"issue_368_html_entities.xml", gofeed.FormatRSS, "Café"},
 	}
 
 	p := gofeed.NewParser()
 	for _, tc := range fixtures {
 		t.Run(tc.file, func(t *testing.T) {
-			data := testutil.ReadFile(t, "testdata/parser/universal/"+tc.file)
+			data := mustReadFile(t, "testdata/parser/universal/"+tc.file)
 			f, err := p.Parse(bytes.NewReader(data))
 			if err != nil {
 				t.Fatalf("Parse(%s): %v", tc.file, err)
 			}
 			if f.Format != tc.format || f.Title != tc.title {
 				t.Errorf("got format=%q title=%q, want %q / %q", f.Format, f.Title, tc.format, tc.title)
+			}
+		})
+	}
+
+	for _, bad := range []string{"empty_feed.xml", "unknown_feed.xml", "invalid.json"} {
+		t.Run(bad, func(t *testing.T) {
+			data := mustReadFile(t, "testdata/parser/universal/"+bad)
+			if _, err := p.Parse(bytes.NewReader(data)); err == nil {
+				t.Errorf("Parse(%s): expected error, got nil", bad)
 			}
 		})
 	}
@@ -498,7 +517,7 @@ func TestCorpusSmoke(t *testing.T) {
 		}
 		for _, path := range files {
 			count++
-			data := testutil.ReadFile(t, path)
+			data := mustReadFile(t, path)
 			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
 				t.Errorf("Parse(%s): %v", path, err)
 			}
