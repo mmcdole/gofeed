@@ -3,13 +3,13 @@ package gofeed_test
 import (
 	"bytes"
 	"context"
+	stdjson "encoding/json"
 	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -17,9 +17,63 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/internal/testutil"
+	jsonfeed "github.com/mmcdole/gofeed/json"
 	"github.com/mmcdole/gofeed/rss"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
+
+func TestParser_NullJSONElements(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		path string
+	}{
+		{"first_item", "items[0]"},
+		{"later_item", "items[1]"},
+		{"first_author", "authors[0]"},
+		{"later_author", "authors[1]"},
+		{"first_item_author", "items[0].authors[0]"},
+		{"later_item_author", "items[1].authors[1]"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data := testutil.ReadFile(t, "testdata/parser/json/invalid/issue_355_"+tc.name+".json")
+			want := "gofeed: JSON feed " + tc.path + " must not be null"
+			t.Run("json", func(t *testing.T) {
+				feed, err := (&jsonfeed.Parser{}).Parse(bytes.NewReader(data))
+				require.EqualError(t, err, want)
+				require.Nil(t, feed)
+			})
+			t.Run("universal", func(t *testing.T) {
+				feed, err := gofeed.NewParser().Parse(bytes.NewReader(data))
+				require.EqualError(t, err, want)
+				require.Nil(t, feed)
+			})
+		})
+	}
+}
+
+func TestParser_NullOptionalJSONFields(t *testing.T) {
+	for _, items := range []string{"null", `[{"id":"a","content_text":"text","author":null,"authors":null}]`} {
+		t.Run(items, func(t *testing.T) {
+			data := `{"version":"https://jsonfeed.org/version/1.1","title":"Null fields","author":null,"authors":null,"items":` + items + `}`
+			feed, err := gofeed.NewParser().ParseString(data)
+			require.NoError(t, err)
+			require.NotNil(t, feed)
+			require.Nil(t, feed.Author)
+			require.Nil(t, feed.Authors)
+			if items == "null" {
+				require.Empty(t, feed.Items)
+			} else {
+				require.Len(t, feed.Items, 1)
+				require.Equal(t, "a", feed.Items[0].GUID)
+				require.Equal(t, "text", feed.Items[0].Content)
+				require.Nil(t, feed.Items[0].Author)
+				require.Nil(t, feed.Items[0].Authors)
+			}
+		})
+	}
+}
 
 func TestParser_Parse(t *testing.T) {
 	var feedTests = []struct {
@@ -43,26 +97,25 @@ func TestParser_Parse(t *testing.T) {
 	}
 
 	for _, test := range feedTests {
-		fmt.Printf("Testing %s... ", test.file)
-
-		// Get feed content
-		path := fmt.Sprintf("testdata/parser/universal/%s", test.file)
-		f, _ := os.ReadFile(path)
-
-		// Get actual value
-		fp := gofeed.NewParser()
-		feed, err := fp.Parse(bytes.NewReader(f))
-
-		if test.hasError {
-			assert.NotNil(t, err)
-			assert.Nil(t, feed)
-		} else {
-			assert.NotNil(t, feed)
-			assert.Nil(t, err)
-			assert.Equal(t, feed.FeedType, test.feedType)
-			assert.Equal(t, feed.Title, test.feedTitle)
-		}
+		t.Run(test.file, func(t *testing.T) {
+			data := testutil.ReadFile(t, "testdata/parser/universal/"+test.file)
+			fp := gofeed.NewParser()
+			feed, err := fp.Parse(bytes.NewReader(data))
+			if test.hasError {
+				assert.Error(t, err)
+				assert.Nil(t, feed)
+			} else {
+				require.NoError(t, err)
+				require.NotNil(t, feed)
+				assert.Equal(t, test.feedType, feed.FeedType)
+				assert.Equal(t, test.feedTitle, feed.Title)
+			}
+		})
 	}
+}
+
+func TestParser_ParseHTMLEntities(t *testing.T) {
+	testutil.RunFixtures(t, "testdata/parser/universal/issue_368_html_entities.xml", gofeed.NewParser().Parse)
 }
 
 func TestParser_ParseString(t *testing.T) {
@@ -85,25 +138,20 @@ func TestParser_ParseString(t *testing.T) {
 	}
 
 	for _, test := range feedTests {
-		fmt.Printf("Testing %s... ", test.file)
-
-		// Get feed content
-		path := fmt.Sprintf("testdata/parser/universal/%s", test.file)
-		f, _ := os.ReadFile(path)
-
-		// Get actual value
-		fp := gofeed.NewParser()
-		feed, err := fp.ParseString(string(f))
-
-		if test.hasError {
-			assert.NotNil(t, err)
-			assert.Nil(t, feed)
-		} else {
-			assert.NotNil(t, feed)
-			assert.Nil(t, err)
-			assert.Equal(t, feed.FeedType, test.feedType)
-			assert.Equal(t, feed.Title, test.feedTitle)
-		}
+		t.Run(test.file, func(t *testing.T) {
+			data := testutil.ReadFile(t, "testdata/parser/universal/"+test.file)
+			fp := gofeed.NewParser()
+			feed, err := fp.ParseString(string(data))
+			if test.hasError {
+				assert.Error(t, err)
+				assert.Nil(t, feed)
+			} else {
+				require.NoError(t, err)
+				require.NotNil(t, feed)
+				assert.Equal(t, test.feedType, feed.FeedType)
+				assert.Equal(t, test.feedTitle, feed.Title)
+			}
+		})
 	}
 }
 
@@ -127,42 +175,38 @@ func TestParser_ParseURL_Success(t *testing.T) {
 	}
 
 	for _, test := range feedTests {
-		fmt.Printf("Testing %s... ", test.file)
-
-		// Get feed content
-		path := fmt.Sprintf("testdata/parser/universal/%s", test.file)
-		f, _ := os.ReadFile(path)
-
-		// Get actual value
-		server, client := mockServerResponse(200, string(f), 0)
-		fp := gofeed.NewParser()
-		fp.Client = client
-		feed, err := fp.ParseURL(server.URL)
-
-		if test.hasError {
-			assert.NotNil(t, err)
-			assert.Nil(t, feed)
-		} else {
-			assert.NotNil(t, feed)
-			assert.Nil(t, err)
-			assert.Equal(t, feed.FeedType, test.feedType)
-			assert.Equal(t, feed.Title, test.feedTitle)
-		}
+		t.Run(test.file, func(t *testing.T) {
+			data := testutil.ReadFile(t, "testdata/parser/universal/"+test.file)
+			fp := gofeed.NewParser()
+			server, client := mockServerResponse(t, 200, string(data), 0)
+			fp.Client = client
+			feed, err := fp.ParseURL(server.URL)
+			if test.hasError {
+				assert.Error(t, err)
+				assert.Nil(t, feed)
+			} else {
+				require.NoError(t, err)
+				require.NotNil(t, feed)
+				assert.Equal(t, test.feedType, feed.FeedType)
+				assert.Equal(t, test.feedTitle, feed.Title)
+			}
+		})
 	}
 }
 
 func TestParser_ParseURLWithContext(t *testing.T) {
-	server, client := mockServerResponse(404, "", 1*time.Minute)
+	server, client := mockServerResponse(t, 404, "", 1*time.Minute)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	fp := gofeed.NewParser()
 	fp.Client = client
 	_, err := fp.ParseURLWithContext(server.URL, ctx)
-	assert.True(t, strings.Contains(err.Error(), ctx.Err().Error()))
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 func TestParser_ParseURL_Failure(t *testing.T) {
-	server, client := mockServerResponse(404, "", 0)
+	server, client := mockServerResponse(t, 404, "", 0)
 	fp := gofeed.NewParser()
 	fp.Client = client
 	feed, err := fp.ParseURL(server.URL)
@@ -173,7 +217,7 @@ func TestParser_ParseURL_Failure(t *testing.T) {
 }
 
 func TestParser_ParseURLWithContextAndBasicAuth(t *testing.T) {
-	server, client := mockServerResponse(404, "", 1*time.Minute)
+	server, client := mockServerResponse(t, 404, "", 1*time.Minute)
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 	fp := gofeed.NewParser()
@@ -183,44 +227,42 @@ func TestParser_ParseURLWithContextAndBasicAuth(t *testing.T) {
 	}
 	fp.Client = client
 	_, err := fp.ParseURLWithContext(server.URL, ctx)
-	assert.True(t, strings.Contains(err.Error(), ctx.Err().Error()))
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
 }
 
 // to detect race conditions, run with go test -race
 func TestParser_Concurrent(t *testing.T) {
-
-	var feedTests = []string{"atom03_feed.xml", "atom10_feed.xml", "rss_feed.xml", "rss_feed_bom.xml",
-		"rss_feed_leading_spaces.xml", "rdf_feed.xml", "json10_feed.json",
-		"json11_feed.json"}
-
+	files := []string{"atom03_feed.xml", "atom10_feed.xml", "rss_feed.xml", "rss_feed_bom.xml",
+		"rss_feed_leading_spaces.xml", "rdf_feed.xml", "json10_feed.json", "json11_feed.json"}
 	fp := gofeed.NewParser()
 	fp.AtomTranslator = &gofeed.DefaultAtomTranslator{}
 	fp.RSSTranslator = &gofeed.DefaultRSSTranslator{}
 	fp.JSONTranslator = &gofeed.DefaultJSONTranslator{}
-	wg := sync.WaitGroup{}
-	for _, test := range feedTests {
-		fmt.Printf("\nTesting concurrently %s... ", test)
-
-		// Get feed content
-		path := fmt.Sprintf("testdata/parser/universal/%s", test)
-		f, _ := os.ReadFile(path)
-
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			fp.ParseString(string(f))
-		}()
+	for _, file := range files {
+		t.Run(file, func(t *testing.T) {
+			t.Parallel()
+			data := testutil.ReadFile(t, "testdata/parser/universal/"+file)
+			_, err := fp.ParseString(string(data))
+			require.NoError(t, err)
+		})
 	}
-	wg.Wait()
 }
 
 // Test Helpers
 
-func mockServerResponse(code int, body string, delay time.Duration) (*httptest.Server, *http.Client) {
+func mockServerResponse(t *testing.T, code int, body string, delay time.Duration) (*httptest.Server, *http.Client) {
+	t.Helper()
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		time.Sleep(delay)
-		w.WriteHeader(code)
+		timer := time.NewTimer(delay)
+		defer timer.Stop()
+		select {
+		case <-timer.C:
+		case <-r.Context().Done():
+			return
+		}
 		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(code)
 		io.WriteString(w, body)
 	}))
 
@@ -231,6 +273,10 @@ func mockServerResponse(code int, body string, delay time.Duration) (*httptest.S
 	}
 
 	client := &http.Client{Transport: transport}
+	t.Cleanup(func() {
+		transport.CloseIdleConnections()
+		server.Close()
+	})
 	return server, client
 }
 
@@ -421,9 +467,44 @@ func TestParser_Parse_LargeFeed(t *testing.T) {
 	sb.WriteString(`</channel></rss>`)
 
 	feed, err := gofeed.NewParser().Parse(strings.NewReader(sb.String()))
-	assert.NoError(t, err)
-	assert.Len(t, feed.Items, 2000)
+	require.NoError(t, err)
+	require.NotNil(t, feed)
+	require.Len(t, feed.Items, 2000)
+	require.NotNil(t, feed.Items[1999])
 	assert.Equal(t, "item 1999", feed.Items[1999].Title)
+}
+
+// JSON feeds larger than the detection window must be classified from their
+// prefix and then validated and decoded from the complete stream (issue #344).
+func TestParser_Parse_LargeJSONFeed(t *testing.T) {
+	content := strings.Repeat("x", 8192)
+	body := fmt.Sprintf(
+		`{"version":"https://jsonfeed.org/version/1.1","title":"big","items":[{"id":"1","content_text":%q}]}`,
+		content,
+	)
+
+	feed, err := gofeed.NewParser().Parse(strings.NewReader(body))
+	require.NoError(t, err)
+	if assert.NotNil(t, feed) && assert.Len(t, feed.Items, 1) {
+		require.NotNil(t, feed.Items[0])
+		assert.Equal(t, "json", feed.FeedType)
+		assert.Equal(t, "big", feed.Title)
+		assert.Equal(t, content, feed.Items[0].Content)
+	}
+}
+
+// Once a large JSON document is detected, syntax errors beyond the detection
+// window must come from the JSON parser rather than being masked as a type
+// detection failure.
+func TestParser_Parse_LargeMalformedJSON(t *testing.T) {
+	body := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` +
+		strings.Repeat("x", 8192) + `"}`
+
+	feed, err := gofeed.NewParser().Parse(strings.NewReader(body))
+	assert.Nil(t, feed)
+	var syntaxError *stdjson.SyntaxError
+	assert.ErrorAs(t, err, &syntaxError)
+	assert.NotErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
 }
 
 // Detection only inspects the first few KB; a root element pushed beyond
@@ -432,6 +513,16 @@ func TestParser_Parse_RootBeyondDetectionWindow(t *testing.T) {
 	pad := "<!-- " + strings.Repeat("x", 8192) + " -->"
 	_, err := gofeed.NewParser().Parse(strings.NewReader(pad + `<rss version="2.0"><channel></channel></rss>`))
 	assert.ErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
+}
+
+func TestParser_ParseJSONUTF8BOM(t *testing.T) {
+	data := testutil.ReadFile(t, "testdata/parser/json/issue_366_utf8_bom.json")
+	require.Equal(t, gofeed.FeedTypeJSON, gofeed.DetectFeedType(bytes.NewReader(data)))
+	expected, err := gofeed.NewParser().Parse(bytes.NewReader(data[3:]))
+	require.NoError(t, err)
+	actual, err := gofeed.NewParser().Parse(bytes.NewReader(data))
+	require.NoError(t, err)
+	assert.Equal(t, expected, actual)
 }
 
 // An HTML page served in place of a feed — a login wall, error page, or
@@ -443,6 +534,7 @@ func TestParser_Parse_HTMLNotFeed(t *testing.T) {
 		`<html lang="en"><body>403 Forbidden</body></html>`,
 		"\n  \t<HTML>\n<BODY>Checking your browser...</BODY>\n</HTML>",
 		"\uFEFF<!doctype html><html></html>",
+		"<!-- cached -->\n<!DOCTYPE html><html></html>",
 		"<head><meta charset=\"utf-8\"></head>",
 	}
 	for _, page := range pages {
@@ -461,6 +553,7 @@ func TestParser_Parse_NonHTMLNotFeed(t *testing.T) {
 		"<note><to>Tove</to><from>Jani</from></note>",
 		"<!-- just a comment --><data>value</data>",
 		"<htmlish>not actually html</htmlish>",
+		"<!doctype htmlish><data/>",
 		"plain text, not markup at all",
 	}
 	for _, in := range inputs {
@@ -483,4 +576,20 @@ func TestParser_ParseURL_HTMLBody(t *testing.T) {
 	_, err := gofeed.NewParser().ParseURL(srv.URL)
 	assert.ErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
 	assert.Contains(t, err.Error(), "HTML")
+}
+
+// An empty 202 text/html response (e.g. bot-challenge portal from issue #294)
+// cannot be sniffed from its body, so ParseURL surfaces the HTML content-type
+// and HTTP status while preserving ErrFeedTypeNotDetected.
+func TestParser_ParseURL_EmptyHTMLChallenge(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusAccepted)
+	}))
+	defer srv.Close()
+
+	_, err := gofeed.NewParser().ParseURL(srv.URL)
+	assert.ErrorIs(t, err, gofeed.ErrFeedTypeNotDetected)
+	assert.Contains(t, err.Error(), "text/html")
+	assert.Contains(t, err.Error(), "202")
 }

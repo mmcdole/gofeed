@@ -5,12 +5,12 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"os"
 	"strings"
 	"testing"
 	"testing/iotest"
 
 	"github.com/mmcdole/gofeed"
+	"github.com/mmcdole/gofeed/internal/testutil"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -31,20 +31,11 @@ func TestDetectFeedType(t *testing.T) {
 	}
 
 	for _, test := range feedTypeTests {
-		fmt.Printf("Testing %s... ", test.file)
-
-		// Get feed content
-		path := fmt.Sprintf("testdata/parser/universal/%s", test.file)
-		f, _ := os.ReadFile(path)
-
-		// Get actual value
-		actual := gofeed.DetectFeedType(bytes.NewReader(f))
-
-		if assert.Equal(t, actual, test.expected, "Feed file %s did not match expected type %d", test.file, test.expected) {
-			fmt.Printf("OK\n")
-		} else {
-			fmt.Printf("Failed\n")
-		}
+		t.Run(test.file, func(t *testing.T) {
+			data := testutil.ReadFile(t, "testdata/parser/universal/"+test.file)
+			actual := gofeed.DetectFeedType(bytes.NewReader(data))
+			assert.Equal(t, test.expected, actual)
+		})
 	}
 }
 
@@ -67,4 +58,11 @@ func ExampleDetectFeedType() {
 func TestDetectFeedType_ReaderError(t *testing.T) {
 	r := io.MultiReader(strings.NewReader(`<rss version="2.0"></rss>`), iotest.ErrReader(errors.New("boom")))
 	assert.Equal(t, gofeed.FeedTypeUnknown, gofeed.DetectFeedType(r))
+}
+
+// JSON detection must work from a bounded prefix; the JSON parser validates
+// the complete document after detection (issue #344).
+func TestDetectFeedType_JSONPrefix(t *testing.T) {
+	prefix := `{"version":"https://jsonfeed.org/version/1.1","items":[{`
+	assert.Equal(t, gofeed.FeedTypeJSON, gofeed.DetectFeedType(strings.NewReader(prefix)))
 }
