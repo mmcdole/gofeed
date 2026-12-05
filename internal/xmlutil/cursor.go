@@ -151,7 +151,7 @@ func (c *Cursor) FindRoot() error {
 			return nil
 		}
 		if ev == xpp.EndDocument {
-			return fmt.Errorf("gofeed: failed to find root element before end of document")
+			return fmt.Errorf("failed to find root element before end of document")
 		}
 	}
 }

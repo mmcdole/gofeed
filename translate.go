@@ -762,11 +762,11 @@ func mediaFirstImage(exts ext.Extensions) Image {
 	if !ok {
 		return Image{}
 	}
-	u, w, h := m.FirstImage()
-	if u == "" {
+	img, ok := m.FirstImage()
+	if !ok {
 		return Image{}
 	}
-	return Image{URL: u, Width: w, Height: h}
+	return Image{URL: img.URL, Width: img.Width, Height: img.Height}
 }
 
 func firstImageFromHTML(doc string) Image {

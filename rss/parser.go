@@ -192,7 +192,7 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 	rootName := strings.ToLower(c.Name())
 	if rootName != "rss" && rootName != "rdf" {
-		return nil, fmt.Errorf("gofeed: expected <rss> or <rdf> root element, got <%s>", c.Name())
+		return nil, fmt.Errorf("rss: expected <rss> or <rdf> root element, got <%s>", c.Name())
 	}
 
 	isRDF := rootName == "rdf"
@@ -401,9 +401,9 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 		case "rating":
 			f.Rating, err = c.ReadText()
 		case "skiphours":
-			f.SkipHours, err = p.parseSkipList(c, "hour")
+			f.SkipHours, err = p.parseSkipHours(c)
 		case "skipdays":
-			f.SkipDays, err = p.parseSkipList(c, "day")
+			f.SkipDays, err = p.parseSkipDays(c)
 		case "category":
 			cat, cerr := p.parseCategory(c)
 			if cerr != nil {
@@ -649,17 +649,37 @@ func (p *Parser) parseCloud(c *xmlutil.Cursor) (Cloud, error) {
 	return cl, nil
 }
 
-func (p *Parser) parseSkipList(c *xmlutil.Cursor, itemTag string) ([]string, error) {
-	var out []string
+func (p *Parser) parseSkipHours(c *xmlutil.Cursor) ([]int, error) {
+	var out []int
 	err := c.ForEachChild(func(name string) error {
-		if name != itemTag {
+		if name != "hour" {
 			return c.Skip()
 		}
 		v, err := c.ReadText()
 		if err != nil {
 			return err
 		}
-		out = append(out, v)
+		if h, perr := strconv.Atoi(strings.TrimSpace(v)); perr == nil && h >= 0 && h <= 23 {
+			out = append(out, h)
+		}
+		return nil
+	})
+	return out, err
+}
+
+func (p *Parser) parseSkipDays(c *xmlutil.Cursor) ([]string, error) {
+	var out []string
+	err := c.ForEachChild(func(name string) error {
+		if name != "day" {
+			return c.Skip()
+		}
+		v, err := c.ReadText()
+		if err != nil {
+			return err
+		}
+		if v != "" {
+			out = append(out, v)
+		}
 		return nil
 	})
 	return out, err

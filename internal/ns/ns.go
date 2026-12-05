@@ -71,7 +71,6 @@ var canonicalNamespaces = map[string]string{
 	"https://www.itunes.com/DTDs/PodCast-1.0.dtd":                    "itunes",
 	"http://www.itunes.com/dtds/podcast-1.0.dtd":                     "itunes",
 	"https://www.itunes.com/dtds/podcast-1.0.dtd":                    "itunes",
-	"http://example.com/DTDs/PodCast-1.0.dtd":                        "itunes",
 	"http://purl.org/rss/1.0/modules/link/":                          "l",
 	"http://search.yahoo.com/mrss":                                   "media",
 	"http://search.yahoo.com/mrss/":                                  "media",

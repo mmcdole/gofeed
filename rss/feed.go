@@ -27,7 +27,7 @@ type Feed struct {
 	TTL              int            `json:"ttl,omitzero"`
 	Image            Image          `json:"image,omitzero"`
 	Rating           string         `json:"rating,omitzero"`
-	SkipHours        []string       `json:"skipHours,omitzero"`
+	SkipHours        []int          `json:"skipHours,omitzero"`
 	SkipDays         []string       `json:"skipDays,omitzero"`
 	Cloud            Cloud          `json:"cloud,omitzero"`
 	TextInput        TextInput      `json:"textInput,omitzero"`

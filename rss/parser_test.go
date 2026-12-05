@@ -62,7 +62,7 @@ func TestParser_RSS20AndExtensions(t *testing.T) {
 	if f.Image.URL != "https://example.org/logo.png" || f.Image.Width != 120 || f.Image.Height != 40 {
 		t.Errorf("Image = %+v", f.Image)
 	}
-	if got := f.Extensions.CustomValue("channelCustom"); got != "val" {
+	if got := f.Extensions.Value("", "channelCustom"); got != "val" {
 		t.Errorf("channelCustom = %q", got)
 	}
 	if it, ok := itunes.DecodeFeed(f.Extensions); !ok || it.Author != "Host" {
@@ -94,7 +94,7 @@ func TestParser_RSS20AndExtensions(t *testing.T) {
 	if d, ok := dc.Decode(it.Extensions); !ok || len(d.Creator) != 2 || d.Creator[0] != "Alice" || d.Creator[1] != "Bob" {
 		t.Errorf("dc = (%+v, %v)", d, ok)
 	}
-	if els := it.Extensions.Custom("customTag"); len(els) != 1 || els[0].Value != "hello" || els[0].AttrValue("attr") != "x" {
+	if els := it.Extensions.Find("", "customTag"); len(els) != 1 || els[0].Value != "hello" || els[0].AttrValue("attr") != "x" {
 		t.Errorf("customTag = %+v", els)
 	}
 }
@@ -182,7 +182,7 @@ func TestParser_ElementsEdgeCasesAndLimits(t *testing.T) {
 	if f.Cloud.Port != 80 || f.Cloud.Domain != "rpc.example.org" || f.TextInput.Link != "https://example.org/search" {
 		t.Errorf("cloud/textInput = %+v / %+v", f.Cloud, f.TextInput)
 	}
-	if len(f.SkipHours) != 2 || len(f.SkipDays) != 1 || len(f.Categories) != 1 {
+	if len(f.SkipHours) != 2 || f.SkipHours[0] != 1 || f.SkipHours[1] != 2 || len(f.SkipDays) != 1 || len(f.Categories) != 1 {
 		t.Errorf("skip/cats = %v / %v / %+v", f.SkipHours, f.SkipDays, f.Categories)
 	}
 	it := f.Items[0]
@@ -290,9 +290,9 @@ func TestParser_HistoricalRegressionsAndOptions(t *testing.T) {
 		if it.PubDate.Year() != 1950 {
 			t.Errorf("issue #387 two-digit year = %d, want 1950", it.PubDate.Year())
 		}
-		// Issue #303: unnamespaced <encoded> stays in custom extensions, not Content.
-		if it.Content != "" || it.Extensions.CustomValue("encoded") != "not-content-encoded" {
-			t.Errorf("issue #303 unnamespaced encoded: Content=%q custom=%q", it.Content, it.Extensions.CustomValue("encoded"))
+		// Issue #303: unnamespaced <encoded> stays in plain extensions, not Content.
+		if it.Content != "" || it.Extensions.Value("", "encoded") != "not-content-encoded" {
+			t.Errorf("issue #303 unnamespaced encoded: Content=%q custom=%q", it.Content, it.Extensions.Value("", "encoded"))
 		}
 		// Issue #217 & #372: enclosure with children + xml:base resolution.
 		if len(it.Enclosures) != 1 || it.Enclosures[0].URL != "https://example.org/podcast/ep1.mp3" {

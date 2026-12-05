@@ -61,9 +61,9 @@ func TestDecodeAndNestedContent(t *testing.T) {
 		t.Errorf("unexpected content: %+v", c)
 	}
 	// FirstImage finds nested thumbnail inside media:content!
-	u, w, h := m.FirstImage()
-	if u != "https://example.org/nested-thumb.jpg" || w != 640 || h != 360 {
-		t.Errorf("FirstImage = (%q, %d, %d)", u, w, h)
+	img, ok := m.FirstImage()
+	if !ok || img.URL != "https://example.org/nested-thumb.jpg" || img.Width != 640 || img.Height != 360 {
+		t.Errorf("FirstImage = (%+v, %v)", img, ok)
 	}
 	if !reflect.DeepEqual(m.Keywords, []string{"news", "video"}) {
 		t.Errorf("Keywords = %v", m.Keywords)
@@ -77,8 +77,8 @@ func TestDecodeAndNestedContent(t *testing.T) {
 		Space: ns, Name: "content",
 		Attrs: []ext.Attr{{Name: "url", Value: "https://example.org/pic.jpg"}, {Name: "type", Value: "IMAGE/JPEG"}},
 	}})
-	if img, _, _ := m2.FirstImage(); img != "https://example.org/pic.jpg" {
-		t.Errorf("case-insensitive image type = %q", img)
+	if img, ok := m2.FirstImage(); !ok || img.URL != "https://example.org/pic.jpg" {
+		t.Errorf("case-insensitive image type = (%+v, %v)", img, ok)
 	}
 
 	// media:group decoding, medium="image", FirstImage fallbacks, and invalid duration.
@@ -112,17 +112,17 @@ func TestDecodeAndNestedContent(t *testing.T) {
 	if len(g.Thumbnails) != 1 || g.Thumbnails[0].Time != "00:00:05" {
 		t.Errorf("group thumbnails = %+v", g.Thumbnails)
 	}
-	if img, w, h := m3.FirstImage(); img != "https://example.org/group-thumb.jpg" || w != 320 || h != 180 {
-		t.Errorf("group FirstImage = (%q, %d, %d)", img, w, h)
+	if img, ok := m3.FirstImage(); !ok || img.URL != "https://example.org/group-thumb.jpg" || img.Width != 320 || img.Height != 180 {
+		t.Errorf("group FirstImage = (%+v, %v)", img, ok)
 	}
 
 	// Direct media:thumbnail fallback and empty media FirstImage.
 	m4, _ := media.Decode(ext.Extensions{{Space: ns, Name: "thumbnail", Attrs: []ext.Attr{{Name: "url", Value: "https://example.org/direct.jpg"}}}})
-	if img, _, _ := m4.FirstImage(); img != "https://example.org/direct.jpg" {
-		t.Errorf("direct thumbnail = %q", img)
+	if img, ok := m4.FirstImage(); !ok || img.URL != "https://example.org/direct.jpg" {
+		t.Errorf("direct thumbnail = (%+v, %v)", img, ok)
 	}
 	m5, _ := media.Decode(ext.Extensions{{Space: ns, Name: "title", Value: "No images"}})
-	if img, _, _ := m5.FirstImage(); img != "" {
-		t.Errorf("empty FirstImage = %q", img)
+	if img, ok := m5.FirstImage(); ok {
+		t.Errorf("empty FirstImage = (%+v, %v)", img, ok)
 	}
 }

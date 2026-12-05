@@ -56,14 +56,14 @@ func TestExtensionsQuery(t *testing.T) {
 	if got := exts.Value("dc", "creator"); got != "Alice" {
 		t.Errorf("undeclared prefix match = %q, want Alice", got)
 	}
-	if got := exts.Custom("creator"); len(got) != 0 {
-		t.Errorf("undeclared prefix matched Custom: %+v", got)
+	if got := exts.Find("", "creator"); len(got) != 0 {
+		t.Errorf("undeclared prefix matched plain Find: %+v", got)
 	}
 
 	// Plain custom elements preserve order and unprefixed attr preference.
-	customs := exts.Custom("customTag")
+	customs := exts.Find("", "customTag")
 	if len(customs) != 2 || customs[0].Value != "plain" || customs[1].Value != "second" {
-		t.Fatalf("Custom = %+v", customs)
+		t.Fatalf("Find(\"\", customTag) = %+v", customs)
 	}
 	if got := customs[0].AttrValue("id"); got != "plain-val" {
 		t.Errorf("AttrValue(id) = %q, want plain-val", got)
@@ -74,11 +74,11 @@ func TestExtensionsQuery(t *testing.T) {
 	if _, ok := customs[0].AttrNS("urn:missing", "id"); ok {
 		t.Error("AttrNS(urn:missing, id) should be false")
 	}
-	if got := exts.CustomValue("customTag"); got != "plain" {
-		t.Errorf("CustomValue(customTag) = %q, want plain", got)
+	if got := exts.Value("", "customTag"); got != "plain" {
+		t.Errorf("Value(\"\", customTag) = %q, want plain", got)
 	}
-	if got := exts.CustomValue("nonexistent"); got != "" {
-		t.Errorf("CustomValue(nonexistent) = %q", got)
+	if got := exts.Value("", "nonexistent"); got != "" {
+		t.Errorf("Value(\"\", nonexistent) = %q", got)
 	}
 	if vals := exts.Values("itunes", "AUTHOR"); !reflect.DeepEqual(vals, []string{"Host"}) {
 		t.Errorf("case-insensitive Values(itunes, AUTHOR) = %v", vals)
@@ -174,9 +174,9 @@ func TestMediaDecodeAndOmitZero(t *testing.T) {
 	if !ok {
 		t.Fatal("expected ok=true")
 	}
-	u, w, h := m.FirstImage()
-	if u != "https://example.org/t.jpg" || w != 480 || h != 360 {
-		t.Errorf("FirstImage = (%q, %d, %d)", u, w, h)
+	img, ok := m.FirstImage()
+	if !ok || img.URL != "https://example.org/t.jpg" || img.Width != 480 || img.Height != 360 {
+		t.Errorf("FirstImage = (%+v, %v)", img, ok)
 	}
 
 	b, err := json.Marshal(m)

@@ -144,38 +144,38 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 	return m, found
 }
 
-// FirstImage returns the URL and optional dimensions of the first image found
-// across direct media:content (image type/medium or nested media:thumbnail),
-// direct media:thumbnail, and nested media:group elements.
-func (m Extension) FirstImage() (url string, width, height int) {
-	if u, w, h := firstImageFrom(m.Content, m.Thumbnails); u != "" {
-		return u, w, h
+// FirstImage returns the first image thumbnail found across direct
+// media:content (image type/medium or nested media:thumbnail), direct
+// media:thumbnail, and nested media:group elements.
+func (m Extension) FirstImage() (Thumbnail, bool) {
+	if th, ok := firstImageFrom(m.Content, m.Thumbnails); ok {
+		return th, true
 	}
 	for _, g := range m.Groups {
-		if u, w, h := firstImageFrom(g.Content, g.Thumbnails); u != "" {
-			return u, w, h
+		if th, ok := firstImageFrom(g.Content, g.Thumbnails); ok {
+			return th, true
 		}
 	}
-	return "", 0, 0
+	return Thumbnail{}, false
 }
 
-func firstImageFrom(contents []Content, thumbs []Thumbnail) (string, int, int) {
+func firstImageFrom(contents []Content, thumbs []Thumbnail) (Thumbnail, bool) {
 	for _, c := range contents {
 		if c.URL != "" && (containsImage(c.Type) || containsImage(c.Medium)) {
-			return c.URL, c.Width, c.Height
+			return Thumbnail{URL: c.URL, Width: c.Width, Height: c.Height}, true
 		}
 		for _, th := range c.Thumbnails {
 			if th.URL != "" {
-				return th.URL, th.Width, th.Height
+				return th, true
 			}
 		}
 	}
 	for _, th := range thumbs {
 		if th.URL != "" {
-			return th.URL, th.Width, th.Height
+			return th, true
 		}
 	}
-	return "", 0, 0
+	return Thumbnail{}, false
 }
 
 func containsImage(s string) bool {

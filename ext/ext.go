@@ -145,18 +145,6 @@ func (e Extensions) Values(space, name string) []string {
 	return out
 }
 
-// Custom returns all plain unnamespaced elements with the given name
-// (case-insensitive). It is shorthand for Find("", name).
-func (e Extensions) Custom(name string) []Element {
-	return e.Find("", name)
-}
-
-// CustomValue returns the text value of the first plain unnamespaced element
-// with the given name (case-insensitive), or "" if absent.
-func (e Extensions) CustomValue(name string) string {
-	return e.Value("", name)
-}
-
 // MatchNamespace reports whether el belongs to namespace space, matching exact
 // URI, canonical prefix, or declared prefix.
 //

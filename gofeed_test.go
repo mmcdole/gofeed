@@ -851,8 +851,8 @@ func TestSampleFeeds(t *testing.T) {
 			if !ok || len(m.Groups) == 0 {
 				t.Fatalf("youtube media = (%+v, %v)", m, ok)
 			}
-			if img, w, h := m.FirstImage(); img == "" || w == 0 || h == 0 {
-				t.Errorf("youtube FirstImage = (%q, %d, %d)", img, w, h)
+			if img, ok := m.FirstImage(); !ok || img.URL == "" || img.Width == 0 || img.Height == 0 {
+				t.Errorf("youtube FirstImage = (%+v, %v)", img, ok)
 			}
 			if f.Items[0].Image.URL == "" {
 				t.Errorf("youtube item Image should be promoted from media:thumbnail")
@@ -943,13 +943,13 @@ func FuzzParse(f *testing.F) {
 		_, _ = itunes.DecodeFeed(feed.Extensions)
 		_, _ = dc.Decode(feed.Extensions)
 		if m, ok := media.Decode(feed.Extensions); ok {
-			_, _, _ = m.FirstImage()
+			_, _ = m.FirstImage()
 		}
 		if len(feed.Items) > 0 {
 			_, _ = itunes.DecodeItem(feed.Items[0].Extensions)
 			_, _ = dc.Decode(feed.Items[0].Extensions)
 			if m, ok := media.Decode(feed.Items[0].Extensions); ok {
-				_, _, _ = m.FirstImage()
+				_, _ = m.FirstImage()
 			}
 		}
 	})
@@ -1073,7 +1073,7 @@ func Example_extensions() {
 	show, _ := itunes.DecodeFeed(feed.Extensions)
 	ep, _ := itunes.DecodeItem(feed.Items[0].Extensions)
 	m, _ := media.Decode(feed.Items[0].Extensions)
-	imgURL, _, _ := m.FirstImage()
-	fmt.Println(show.Author, ep.Duration, imgURL)
+	img, _ := m.FirstImage()
+	fmt.Println(show.Author, ep.Duration, img.URL)
 	// Output: Host 1m30s https://example.org/ep1.jpg
 }

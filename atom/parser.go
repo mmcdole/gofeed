@@ -176,7 +176,7 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 
 func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 	if !strings.EqualFold(c.Name(), "feed") {
-		return nil, fmt.Errorf("gofeed: expected <feed> root element, got <%s>", c.Name())
+		return nil, fmt.Errorf("atom: expected <feed> root element, got <%s>", c.Name())
 	}
 
 	f := &Feed{
