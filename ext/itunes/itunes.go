@@ -23,7 +23,7 @@ type Feed struct {
 	Summary    string     `json:"summary,omitzero"`
 	Image      string     `json:"image,omitzero"`
 	Complete   bool       `json:"complete,omitzero"`
-	NewFeedURL string     `json:"newFeedUrl,omitzero"`
+	NewFeedURL string     `json:"newFeedURL,omitzero"`
 	Type       string     `json:"type,omitzero"`
 }
 
