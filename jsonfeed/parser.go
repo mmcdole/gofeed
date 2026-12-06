@@ -1,7 +1,6 @@
 package jsonfeed
 
 import (
-	"bufio"
 	"bytes"
 	"encoding/json"
 	"errors"
@@ -58,8 +57,7 @@ func ParseString(s string, opts ...ParseOption) (*Feed, error) {
 	return defaultParser.ParseString(s, opts...)
 }
 
-// Parse decodes a JSON Feed from r in a single streaming pass. A single
-// leading UTF-8 BOM is ignored.
+// Parse decodes a JSON Feed from r. A single leading UTF-8 BOM is ignored.
 func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	if r == nil {
 		return nil, errors.New("jsonfeed: nil reader")
@@ -73,20 +71,16 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	}
 
 	r, lr := p.cfg.WrapReader(r)
-
-	br := bufio.NewReader(r)
-	if peek, err := br.Peek(len(utf8BOM)); err == nil && bytes.Equal(peek, utf8BOM) {
-		_, _ = br.Discard(len(utf8BOM))
-	}
-
-	f, err := p.decodeStream(br, cfg.baseURL)
+	data, err := io.ReadAll(r)
 	if lr != nil && lr.Err() == ErrDocumentTooLarge {
 		return nil, ErrDocumentTooLarge
 	}
 	if err != nil {
 		return nil, err
 	}
-	return f, nil
+	data = bytes.TrimPrefix(data, utf8BOM)
+
+	return p.decodeBytes(data, cfg.baseURL)
 }
 
 // ParseString decodes a JSON Feed string.
@@ -132,8 +126,8 @@ func (p *Parser) parseDate(raw string) time.Time {
 	return p.cfg.ParseDate(raw)
 }
 
-func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {
-	dec := json.NewDecoder(r)
+func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 
 	tok, err := dec.Token()
@@ -148,10 +142,8 @@ func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {
 	// validate syntax and trailing tokens so malformed input still returns a
 	// syntax error.
 	if tok != json.Delim('{') {
-		if tok == json.Delim('[') {
-			if err := skipAfterDelim(dec, ']'); err != nil {
-				return nil, err
-			}
+		if err := skipTokenRemainder(dec, tok); err != nil {
+			return nil, err
 		}
 		if err := expectEOF(dec); err != nil {
 			return nil, err
@@ -162,10 +154,8 @@ func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {
 	f := &Feed{}
 	var validVersion bool
 	var validItems bool
-	var rootTypeErr error
-	var itemsErr error
 
-	handleRootField := func(k string) error {
+	err = decodeObjectBody(dec, &f.Extensions, func(k string) error {
 		switch k {
 		case "version":
 			if err := decodeString(dec, &f.Version); err != nil {
@@ -216,57 +206,47 @@ func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {
 			}
 			f.Hubs = hubs
 		case "items":
-			items, ok, ierr := p.decodeItemsValue(dec)
-			if ierr != nil {
-				var fte fieldTypeError
-				if errors.As(ierr, &fte) {
-					validItems = false
-					itemsErr = fte.err
-					return nil
+			items := []Item{}
+			isArr, ierr := decodeObjectArray(dec, "items", func() error {
+				it, err := p.decodeItemBody(dec)
+				if err != nil {
+					return err
 				}
+				items = append(items, it)
+				return nil
+			})
+			if ierr != nil {
 				return ierr
 			}
 			f.Items = items
-			validItems = ok
-			itemsErr = nil
+			validItems = isArr
 		default:
 			return skipJSONValue(dec)
 		}
 		return nil
-	}
-
-	err = decodeObjectBody(dec, &f.Extensions, func(k string) error {
-		ferr := handleRootField(k)
-		if ferr == nil {
-			return nil
-		}
-		var fte fieldTypeError
-		if errors.As(ferr, &fte) {
-			// Value decoders leave dec positioned cleanly after the mismatched
-			// value, so defer type errors until we know whether this document
-			// is actually a JSON Feed (or unrelated JSON like package.json).
-			if rootTypeErr == nil {
-				rootTypeErr = fte.err
-			}
-			return nil
-		}
-		return ferr
 	})
 	if err != nil {
+		// On a schema/type mismatch before seeing a valid root "version" (e.g.
+		// package.json with `"author": "Alice"` or `{"items":[1,2,3]}`), verify
+		// whether the document is actually a syntactically valid non-feed JSON
+		// object before surfacing the field error.
+		var syn *json.SyntaxError
+		if !validVersion && !errors.As(err, &syn) && !errors.Is(err, io.ErrUnexpectedEOF) {
+			hasVer, scanErr := scanRootVersion(data)
+			if scanErr != nil {
+				return nil, scanErr
+			}
+			if !hasVer {
+				return nil, ErrNotJSONFeed
+			}
+		}
 		return nil, err
 	}
 	if err := expectEOF(dec); err != nil {
 		return nil, err
 	}
 
-	if validVersion {
-		if rootTypeErr != nil {
-			return nil, rootTypeErr
-		}
-		if itemsErr != nil {
-			return nil, itemsErr
-		}
-	} else if !validItems || rootTypeErr != nil || itemsErr != nil {
+	if !validVersion && !validItems {
 		return nil, ErrNotJSONFeed
 	}
 
@@ -279,67 +259,57 @@ func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {
 	return f, nil
 }
 
-// decodeItemsValue decodes the root "items" field, always leaving dec
-// positioned cleanly after the "items" value when returning a fieldTypeError.
-func (p *Parser) decodeItemsValue(dec *json.Decoder) ([]Item, bool, error) {
+// scanRootVersion validates top-level JSON syntax and reports whether the root
+// object contains a valid JSON Feed "version" string. Only called on the cold
+// error path when a field type mismatch occurs before "version" is seen.
+func scanRootVersion(data []byte) (bool, error) {
+	dec := json.NewDecoder(bytes.NewReader(data))
 	tok, err := dec.Token()
 	if err != nil {
-		return nil, false, err
-	}
-	if tok == nil {
-		return nil, false, nil
-	}
-	if tok != json.Delim('[') {
-		if serr := skipTokenRemainder(dec, tok); serr != nil {
-			return nil, false, serr
+		if err == io.EOF {
+			return false, io.ErrUnexpectedEOF
 		}
-		return nil, false, fieldTypeError{errors.New("jsonfeed: items must be an array")}
+		return false, err
 	}
-
-	items := []Item{}
-	var firstErr error
-	for i := 0; dec.More(); i++ {
-		etok, err := dec.Token()
+	if tok != json.Delim('{') {
+		return false, nil
+	}
+	var validVersion bool
+	for dec.More() {
+		ktok, err := dec.Token()
 		if err != nil {
-			return nil, false, err
+			return false, err
 		}
-		if etok != json.Delim('{') {
-			if serr := skipTokenRemainder(dec, etok); serr != nil {
-				return nil, false, serr
+		k, ok := ktok.(string)
+		if !ok {
+			return false, fmt.Errorf("jsonfeed: expected object key, got %T", ktok)
+		}
+		if k == "version" {
+			vtok, err := dec.Token()
+			if err != nil {
+				return false, err
 			}
-			if firstErr == nil {
-				if etok == nil {
-					firstErr = fmt.Errorf("jsonfeed: items[%d] must not be null", i)
-				} else {
-					firstErr = fmt.Errorf("jsonfeed: items[%d] must be an object", i)
+			if s, ok := vtok.(string); ok {
+				validVersion = isJSONFeedVersion(s)
+			} else {
+				validVersion = false
+				if err := skipTokenRemainder(dec, vtok); err != nil {
+					return false, err
 				}
 			}
 			continue
 		}
-		if firstErr != nil {
-			if serr := skipAfterDelim(dec, '}'); serr != nil {
-				return nil, false, serr
-			}
-			continue
+		if err := skipJSONValue(dec); err != nil {
+			return false, err
 		}
-		it, err := p.decodeItemBody(dec)
-		if err != nil {
-			var fte fieldTypeError
-			if errors.As(err, &fte) {
-				firstErr = fte.err
-				continue
-			}
-			return nil, false, err
-		}
-		items = append(items, it)
 	}
-	if err := expectDelim(dec, ']'); err != nil {
-		return nil, false, err
+	if err := expectDelim(dec, '}'); err != nil {
+		return false, err
 	}
-	if firstErr != nil {
-		return nil, false, fieldTypeError{firstErr}
+	if err := expectEOF(dec); err != nil {
+		return false, err
 	}
-	return items, true, nil
+	return validVersion, nil
 }
 
 func (p *Parser) decodeItemBody(dec *json.Decoder) (Item, error) {
@@ -421,10 +391,7 @@ func decodeTagsValue(dec *json.Decoder) ([]string, error) {
 		return nil, nil
 	}
 	if tok != json.Delim('[') {
-		if serr := skipTokenRemainder(dec, tok); serr != nil {
-			return nil, serr
-		}
-		return nil, fieldTypeError{errors.New("jsonfeed: tags must be an array")}
+		return nil, errors.New("jsonfeed: tags must be an array")
 	}
 	var out []string
 	for dec.More() {
@@ -442,13 +409,7 @@ func decodeTagsValue(dec *json.Decoder) ([]string, error) {
 		case bool:
 			out = append(out, strconv.FormatBool(v))
 		default:
-			if serr := skipTokenRemainder(dec, etok); serr != nil {
-				return nil, serr
-			}
-			if serr := skipAfterDelim(dec, ']'); serr != nil {
-				return nil, serr
-			}
-			return nil, fieldTypeError{errors.New("jsonfeed: tag must be a string")}
+			return nil, errors.New("jsonfeed: tag must be a string")
 		}
 	}
 	if err := expectDelim(dec, ']'); err != nil {
@@ -459,7 +420,7 @@ func decodeTagsValue(dec *json.Decoder) ([]string, error) {
 
 func decodeAuthorsValue(dec *json.Decoder, field string) ([]Author, error) {
 	var out []Author
-	err := decodeObjectArray(dec, field, func() error {
+	_, err := decodeObjectArray(dec, field, func() error {
 		a, err := decodeAuthorBody(dec)
 		if err != nil {
 			return err
@@ -479,10 +440,7 @@ func decodeAuthorValue(dec *json.Decoder) (Author, error) {
 		return Author{}, nil
 	}
 	if tok != json.Delim('{') {
-		if serr := skipTokenRemainder(dec, tok); serr != nil {
-			return Author{}, serr
-		}
-		return Author{}, fieldTypeError{errors.New("jsonfeed: author must be an object")}
+		return Author{}, errors.New("jsonfeed: author must be an object")
 	}
 	return decodeAuthorBody(dec)
 }
@@ -506,7 +464,7 @@ func decodeAuthorBody(dec *json.Decoder) (Author, error) {
 
 func decodeHubsValue(dec *json.Decoder) ([]Hub, error) {
 	var out []Hub
-	err := decodeObjectArray(dec, "hubs", func() error {
+	_, err := decodeObjectArray(dec, "hubs", func() error {
 		h, err := decodeHubBody(dec)
 		if err != nil {
 			return err
@@ -534,7 +492,7 @@ func decodeHubBody(dec *json.Decoder) (Hub, error) {
 
 func decodeAttachmentsValue(dec *json.Decoder) ([]Attachment, error) {
 	var out []Attachment
-	err := decodeObjectArray(dec, "attachments", func() error {
+	_, err := decodeObjectArray(dec, "attachments", func() error {
 		a, err := decodeAttachmentBody(dec)
 		if err != nil {
 			return err
@@ -575,18 +533,8 @@ func decodeAttachmentBody(dec *json.Decoder) (Attachment, error) {
 	return a, err
 }
 
-// fieldTypeError marks a JSON value type mismatch where the decoder has
-// already been synchronized past the mismatched value/container. Syntax and
-// I/O errors are never wrapped in fieldTypeError and always abort immediately.
-type fieldTypeError struct{ err error }
-
-func (e fieldTypeError) Error() string { return e.err.Error() }
-func (e fieldTypeError) Unwrap() error { return e.err }
-
 // decodeObjectBody reads key/value pairs of an already-opened JSON object,
 // capturing "_" extension keys into *exts and dispatching all other keys to fn.
-// On a fieldTypeError from fn, it drains the remainder of the object before
-// returning so callers stay synchronized with dec.
 func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn func(key string) error) error {
 	for dec.More() {
 		ktok, err := dec.Token()
@@ -609,13 +557,6 @@ func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn fu
 			continue
 		}
 		if err := fn(k); err != nil {
-			var fte fieldTypeError
-			if errors.As(err, &fte) {
-				if serr := skipAfterDelim(dec, '}'); serr != nil {
-					return serr
-				}
-				return fte
-			}
 			return err
 		}
 	}
@@ -623,54 +564,38 @@ func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn fu
 }
 
 // decodeObjectArray decodes a JSON array of non-null objects, calling elemFn
-// immediately after consuming each element's opening '{'. On a type mismatch
-// it drains the remainder of the array so callers stay synchronized with dec.
-func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) error {
+// immediately after consuming each element's opening '{'. It reports whether
+// the value was a JSON array (false for null).
+func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) (bool, error) {
 	tok, err := dec.Token()
 	if err != nil {
-		return err
+		return false, err
 	}
 	if tok == nil {
-		return nil
+		return false, nil
 	}
 	if tok != json.Delim('[') {
-		if serr := skipTokenRemainder(dec, tok); serr != nil {
-			return serr
-		}
-		return fieldTypeError{fmt.Errorf("jsonfeed: %s must be an array", field)}
+		return false, fmt.Errorf("jsonfeed: %s must be an array", field)
 	}
 	for i := 0; dec.More(); i++ {
 		etok, err := dec.Token()
 		if err != nil {
-			return err
+			return false, err
 		}
 		if etok == nil {
-			if serr := skipAfterDelim(dec, ']'); serr != nil {
-				return serr
-			}
-			return fieldTypeError{fmt.Errorf("jsonfeed: %s[%d] must not be null", field, i)}
+			return false, fmt.Errorf("jsonfeed: %s[%d] must not be null", field, i)
 		}
 		if etok != json.Delim('{') {
-			if serr := skipTokenRemainder(dec, etok); serr != nil {
-				return serr
-			}
-			if serr := skipAfterDelim(dec, ']'); serr != nil {
-				return serr
-			}
-			return fieldTypeError{fmt.Errorf("jsonfeed: %s[%d] must be an object", field, i)}
+			return false, fmt.Errorf("jsonfeed: %s[%d] must be an object", field, i)
 		}
 		if err := elemFn(); err != nil {
-			var fte fieldTypeError
-			if errors.As(err, &fte) {
-				if serr := skipAfterDelim(dec, ']'); serr != nil {
-					return serr
-				}
-				return fte
-			}
-			return err
+			return false, err
 		}
 	}
-	return expectDelim(dec, ']')
+	if err := expectDelim(dec, ']'); err != nil {
+		return false, err
+	}
+	return true, nil
 }
 
 func decodeString(dec *json.Decoder, dst *string) error {
@@ -683,22 +608,9 @@ func decodeString(dec *json.Decoder, dst *string) error {
 	}
 	s, ok := tok.(string)
 	if !ok {
-		if serr := skipTokenRemainder(dec, tok); serr != nil {
-			return serr
-		}
-		return fieldTypeError{fmt.Errorf("jsonfeed: expected string, got %T", tok)}
+		return fmt.Errorf("jsonfeed: expected string, got %T", tok)
 	}
 	*dst = s
-	return nil
-}
-
-func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
-	switch tok {
-	case json.Delim('{'):
-		return skipAfterDelim(dec, '}')
-	case json.Delim('['):
-		return skipAfterDelim(dec, ']')
-	}
 	return nil
 }
 
@@ -731,6 +643,10 @@ func skipJSONValue(dec *json.Decoder) error {
 	if err != nil {
 		return err
 	}
+	return skipTokenRemainder(dec, tok)
+}
+
+func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
 	switch tok {
 	case json.Delim('{'):
 		return skipAfterDelim(dec, '}')
@@ -743,7 +659,6 @@ func skipJSONValue(dec *json.Decoder) error {
 func skipAfterDelim(dec *json.Decoder, closeDelim rune) error {
 	for dec.More() {
 		if closeDelim == '}' {
-			// Consume object key.
 			if _, err := dec.Token(); err != nil {
 				return err
 			}
@@ -753,6 +668,31 @@ func skipAfterDelim(dec *json.Decoder, closeDelim rune) error {
 		}
 	}
 	return expectDelim(dec, closeDelim)
+}
+
+func isJSONFeedVersion(raw string) bool {
+	s := strings.ToLower(strings.TrimRight(strings.TrimSpace(raw), "/"))
+	var ver string
+	switch {
+	case strings.HasPrefix(s, "https://jsonfeed.org/version/"):
+		ver = s[len("https://jsonfeed.org/version/"):]
+	case strings.HasPrefix(s, "http://jsonfeed.org/version/"):
+		ver = s[len("http://jsonfeed.org/version/"):]
+	default:
+		return false
+	}
+	if ver == "1" {
+		return true
+	}
+	if !strings.HasPrefix(ver, "1.") || len(ver) == 2 {
+		return false
+	}
+	for i := 2; i < len(ver); i++ {
+		if ver[i] < '0' || ver[i] > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 func resolveFeedURLs(f *Feed, base *url.URL) {
@@ -789,23 +729,25 @@ func resolveFeedURLs(f *Feed, base *url.URL) {
 }
 
 func coerceString(dec *json.Decoder) (string, error) {
-	var raw json.RawMessage
-	if err := dec.Decode(&raw); err != nil {
+	tok, err := dec.Token()
+	if err != nil {
 		return "", err
 	}
-	s := bytes.TrimSpace(raw)
-	if len(s) == 0 || bytes.Equal(s, []byte("null")) {
+	switch v := tok.(type) {
+	case nil:
+		return "", nil
+	case string:
+		return v, nil
+	case json.Number:
+		return v.String(), nil
+	case bool:
+		return strconv.FormatBool(v), nil
+	default:
+		if err := skipTokenRemainder(dec, tok); err != nil {
+			return "", err
+		}
 		return "", nil
 	}
-	var str string
-	if err := json.Unmarshal(s, &str); err == nil {
-		return str, nil
-	}
-	var n json.Number
-	if err := json.Unmarshal(s, &n); err == nil {
-		return n.String(), nil
-	}
-	return string(s), nil
 }
 
 func coerceBool(dec *json.Decoder) (bool, error) {
@@ -827,10 +769,7 @@ func coerceBool(dec *json.Decoder) (bool, error) {
 		b, _ := strconv.ParseBool(strings.TrimSpace(v))
 		return b, nil
 	case json.Delim:
-		if v == '{' {
-			return false, skipAfterDelim(dec, '}')
-		}
-		return false, skipAfterDelim(dec, ']')
+		return false, skipTokenRemainder(dec, v)
 	default:
 		return false, nil
 	}
@@ -845,74 +784,6 @@ func nonNegFloatToInt64(f float64) int64 {
 		return 0
 	}
 	return int64(f)
-}
-
-func isValidDecimalNumberString(s string) bool {
-	if s == "" {
-		return false
-	}
-	i := 0
-	if s[i] == '+' || s[i] == '-' {
-		i++
-	}
-	if i >= len(s) {
-		return false
-	}
-	var digits int
-	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-		digits++
-		i++
-	}
-	if i < len(s) && s[i] == '.' {
-		i++
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			digits++
-			i++
-		}
-	}
-	if digits == 0 {
-		return false
-	}
-	if i < len(s) && (s[i] == 'e' || s[i] == 'E') {
-		i++
-		if i < len(s) && (s[i] == '+' || s[i] == '-') {
-			i++
-		}
-		expDigits := 0
-		for i < len(s) && s[i] >= '0' && s[i] <= '9' {
-			expDigits++
-			i++
-		}
-		if expDigits == 0 {
-			return false
-		}
-	}
-	return i == len(s)
-}
-
-func isJSONFeedVersion(raw string) bool {
-	s := strings.ToLower(strings.TrimRight(strings.TrimSpace(raw), "/"))
-	var ver string
-	switch {
-	case strings.HasPrefix(s, "https://jsonfeed.org/version/"):
-		ver = s[len("https://jsonfeed.org/version/"):]
-	case strings.HasPrefix(s, "http://jsonfeed.org/version/"):
-		ver = s[len("http://jsonfeed.org/version/"):]
-	default:
-		return false
-	}
-	if ver == "1" {
-		return true
-	}
-	if !strings.HasPrefix(ver, "1.") || len(ver) == 2 {
-		return false
-	}
-	for i := 2; i < len(ver); i++ {
-		if ver[i] < '0' || ver[i] > '9' {
-			return false
-		}
-	}
-	return true
 }
 
 func coerceNonNegInt64(dec *json.Decoder) (int64, error) {
@@ -936,7 +807,7 @@ func coerceNonNegInt64(dec *json.Decoder) (int64, error) {
 		return 0, nil
 	case string:
 		s := strings.TrimSpace(v)
-		if !isValidDecimalNumberString(s) {
+		if !feed.IsDecimalNumber(s) {
 			return 0, nil
 		}
 		if i, err := strconv.ParseInt(s, 10, 64); err == nil {
@@ -950,10 +821,7 @@ func coerceNonNegInt64(dec *json.Decoder) (int64, error) {
 		}
 		return 0, nil
 	case json.Delim:
-		if v == '{' {
-			return 0, skipAfterDelim(dec, '}')
-		}
-		return 0, skipAfterDelim(dec, ']')
+		return 0, skipTokenRemainder(dec, v)
 	default:
 		return 0, nil
 	}
@@ -974,7 +842,7 @@ func coerceNonNegFloat64(dec *json.Decoder) (float64, error) {
 		return 0, nil
 	case string:
 		s := strings.TrimSpace(v)
-		if !isValidDecimalNumberString(s) {
+		if !feed.IsDecimalNumber(s) {
 			return 0, nil
 		}
 		if f, err := strconv.ParseFloat(s, 64); err == nil && !math.IsNaN(f) && !math.IsInf(f, 0) && f >= 0 {
@@ -982,10 +850,7 @@ func coerceNonNegFloat64(dec *json.Decoder) (float64, error) {
 		}
 		return 0, nil
 	case json.Delim:
-		if v == '{' {
-			return 0, skipAfterDelim(dec, '}')
-		}
-		return 0, skipAfterDelim(dec, ']')
+		return 0, skipTokenRemainder(dec, v)
 	default:
 		return 0, nil
 	}
