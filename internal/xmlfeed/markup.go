@@ -51,7 +51,7 @@ func (c *Cursor) ReadMarkup() (string, error) {
 			if err := c.writeHTMLElement(&out, false); err != nil {
 				return "", err
 			}
-			if err := c.writeHTMLChildren(&out, false, false); err != nil {
+			if err := c.writeHTMLChildren(&out, false); err != nil {
 				return "", err
 			}
 			return strings.TrimSpace(out.String()), nil
@@ -116,7 +116,7 @@ func (c *Cursor) ReadXHTML() (string, error) {
 				c.writeHTMLOpenTag(&openBuf, true)
 				divOpen = openBuf.String()
 				divClose = "</" + c.Name() + ">"
-				if err := c.writeHTMLChildren(&divInner, true, false); err != nil {
+				if err := c.writeHTMLChildren(&divInner, true); err != nil {
 					return "", err
 				}
 				hasPendingDiv = true
@@ -223,7 +223,7 @@ func (c *Cursor) writeHTMLElement(buf *strings.Builder, resolveBase bool) error 
 	}
 }
 
-func (c *Cursor) writeHTMLChildren(buf *strings.Builder, resolveBase, rawText bool) error {
+func (c *Cursor) writeHTMLChildren(buf *strings.Builder, resolveBase bool) error {
 	for {
 		ev, err := c.Next()
 		if err != nil {
@@ -235,11 +235,7 @@ func (c *Cursor) writeHTMLChildren(buf *strings.Builder, resolveBase, rawText bo
 		case EndDocument:
 			return io.ErrUnexpectedEOF
 		case Text:
-			if rawText {
-				buf.WriteString(c.Text())
-			} else {
-				writeEscapedHTMLText(buf, c.Text())
-			}
+			writeEscapedHTMLText(buf, c.Text())
 		case StartTag:
 			if err := c.writeHTMLElement(buf, resolveBase); err != nil {
 				return err

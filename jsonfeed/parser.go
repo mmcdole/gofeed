@@ -130,11 +130,8 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.UseNumber()
 
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
-		if err == io.EOF {
-			return nil, io.ErrUnexpectedEOF
-		}
 		return nil, err
 	}
 
@@ -264,11 +261,8 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 // error path when a field type mismatch occurs before "version" is seen.
 func scanRootVersion(data []byte) (bool, error) {
 	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
-		if err == io.EOF {
-			return false, io.ErrUnexpectedEOF
-		}
 		return false, err
 	}
 	if tok != json.Delim('{') {
@@ -276,7 +270,7 @@ func scanRootVersion(data []byte) (bool, error) {
 	}
 	var validVersion bool
 	for dec.More() {
-		ktok, err := dec.Token()
+		ktok, err := nextToken(dec)
 		if err != nil {
 			return false, err
 		}
@@ -285,7 +279,7 @@ func scanRootVersion(data []byte) (bool, error) {
 			return false, fmt.Errorf("jsonfeed: expected object key, got %T", ktok)
 		}
 		if k == "version" {
-			vtok, err := dec.Token()
+			vtok, err := nextToken(dec)
 			if err != nil {
 				return false, err
 			}
@@ -383,7 +377,7 @@ func (p *Parser) decodeItemBody(dec *json.Decoder) (Item, error) {
 }
 
 func decodeTagsValue(dec *json.Decoder) ([]string, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return nil, err
 	}
@@ -395,7 +389,7 @@ func decodeTagsValue(dec *json.Decoder) ([]string, error) {
 	}
 	var out []string
 	for dec.More() {
-		etok, err := dec.Token()
+		etok, err := nextToken(dec)
 		if err != nil {
 			return nil, err
 		}
@@ -432,7 +426,7 @@ func decodeAuthorsValue(dec *json.Decoder, field string) ([]Author, error) {
 }
 
 func decodeAuthorValue(dec *json.Decoder) (Author, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return Author{}, err
 	}
@@ -537,7 +531,7 @@ func decodeAttachmentBody(dec *json.Decoder) (Attachment, error) {
 // capturing "_" extension keys into *exts and dispatching all other keys to fn.
 func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn func(key string) error) error {
 	for dec.More() {
-		ktok, err := dec.Token()
+		ktok, err := nextToken(dec)
 		if err != nil {
 			return err
 		}
@@ -548,6 +542,9 @@ func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn fu
 		if strings.HasPrefix(k, "_") {
 			var raw json.RawMessage
 			if err := dec.Decode(&raw); err != nil {
+				if err == io.EOF {
+					return io.ErrUnexpectedEOF
+				}
 				return err
 			}
 			if *exts == nil {
@@ -567,7 +564,7 @@ func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn fu
 // immediately after consuming each element's opening '{'. It reports whether
 // the value was a JSON array (false for null).
 func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) (bool, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return false, err
 	}
@@ -578,7 +575,7 @@ func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) (bo
 		return false, fmt.Errorf("jsonfeed: %s must be an array", field)
 	}
 	for i := 0; dec.More(); i++ {
-		etok, err := dec.Token()
+		etok, err := nextToken(dec)
 		if err != nil {
 			return false, err
 		}
@@ -599,7 +596,7 @@ func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) (bo
 }
 
 func decodeString(dec *json.Decoder, dst *string) error {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return err
 	}
@@ -614,12 +611,19 @@ func decodeString(dec *json.Decoder, dst *string) error {
 	return nil
 }
 
-func expectDelim(dec *json.Decoder, want rune) error {
+// nextToken reads the next expected JSON token, translating premature io.EOF
+// (such as EOF right after ':' or ',') to io.ErrUnexpectedEOF.
+func nextToken(dec *json.Decoder) (json.Token, error) {
 	tok, err := dec.Token()
+	if err == io.EOF {
+		return nil, io.ErrUnexpectedEOF
+	}
+	return tok, err
+}
+
+func expectDelim(dec *json.Decoder, want rune) error {
+	tok, err := nextToken(dec)
 	if err != nil {
-		if err == io.EOF {
-			return io.ErrUnexpectedEOF
-		}
 		return err
 	}
 	if tok != json.Delim(want) {
@@ -639,7 +643,7 @@ func expectEOF(dec *json.Decoder) error {
 }
 
 func skipJSONValue(dec *json.Decoder) error {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return err
 	}
@@ -659,7 +663,7 @@ func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
 func skipAfterDelim(dec *json.Decoder, closeDelim rune) error {
 	for dec.More() {
 		if closeDelim == '}' {
-			if _, err := dec.Token(); err != nil {
+			if _, err := nextToken(dec); err != nil {
 				return err
 			}
 		}
@@ -729,7 +733,7 @@ func resolveFeedURLs(f *Feed, base *url.URL) {
 }
 
 func coerceString(dec *json.Decoder) (string, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return "", err
 	}
@@ -751,7 +755,7 @@ func coerceString(dec *json.Decoder) (string, error) {
 }
 
 func coerceBool(dec *json.Decoder) (bool, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return false, err
 	}
@@ -787,7 +791,7 @@ func nonNegFloatToInt64(f float64) int64 {
 }
 
 func coerceNonNegInt64(dec *json.Decoder) (int64, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return 0, err
 	}
@@ -828,7 +832,7 @@ func coerceNonNegInt64(dec *json.Decoder) (int64, error) {
 }
 
 func coerceNonNegFloat64(dec *json.Decoder) (float64, error) {
-	tok, err := dec.Token()
+	tok, err := nextToken(dec)
 	if err != nil {
 		return 0, err
 	}

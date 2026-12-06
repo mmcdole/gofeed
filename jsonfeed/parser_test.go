@@ -90,6 +90,11 @@ func TestParser_RejectsNonJSONFeedAndNullElements(t *testing.T) {
 		{"null attachment element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","attachments":[null]}]}`, nil},
 		{"null hub element", `{"version":"https://jsonfeed.org/version/1.1","hubs":[null],"items":[]}`, nil},
 		{"truncated json", `{"version": "1.0"`, nil},
+		{"truncated after colon", `{"version":`, nil},
+		{"truncated after comma", `{"version":"https://jsonfeed.org/version/1.1",`, nil},
+		{"truncated after items colon", `{"version":"https://jsonfeed.org/version/1.1","items":`, nil},
+		{"truncated after item comma", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1"},`, nil},
+		{"truncated after ext colon", `{"_ext":`, nil},
 		{"trailing garbage", `{"version":"https://jsonfeed.org/version/1.1","items":[]} extra`, nil},
 		{"double utf8 bom", "\xef\xbb\xbf\xef\xbb\xbf" + `{"version":"https://jsonfeed.org/version/1.1","items":[]}`, nil},
 	}
@@ -100,8 +105,15 @@ func TestParser_RejectsNonJSONFeedAndNullElements(t *testing.T) {
 			if err == nil {
 				t.Fatalf("expected error for %s", tc.name)
 			}
-			if tc.want != nil && !errors.Is(err, tc.want) {
-				t.Errorf("err = %v, want %v", err, tc.want)
+			if errors.Is(err, io.EOF) {
+				t.Errorf("err = %v, must not return bare io.EOF", err)
+			}
+			if tc.want != nil {
+				if !errors.Is(err, tc.want) {
+					t.Errorf("err = %v, want %v", err, tc.want)
+				}
+			} else if errors.Is(err, jsonfeed.ErrNotJSONFeed) {
+				t.Errorf("err = %v, should not be ErrNotJSONFeed", err)
 			}
 		})
 	}
