@@ -807,11 +807,18 @@ func TestParse_DetectionCharsetsAndErrors(t *testing.T) {
 	})
 
 	t.Run("detection window bounds, non-feed JSON, and *ParseError wrapping", func(t *testing.T) {
-		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
-		_, err := gofeed.Parse(strings.NewReader(badJSON))
+		badSyntaxJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `", bad}]}`
+		_, err := gofeed.Parse(strings.NewReader(badSyntaxJSON))
 		var synErr *json.SyntaxError
 		if !errors.As(err, &synErr) {
 			t.Errorf("err = %v, want *json.SyntaxError", err)
+		}
+
+		truncJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
+		_, err = gofeed.Parse(strings.NewReader(truncJSON))
+		var jpe *gofeed.ParseError
+		if !errors.As(err, &jpe) || jpe.Format != gofeed.FormatJSON {
+			t.Errorf("truncated JSON err = %v, want *ParseError{Format: json}", err)
 		}
 
 		if _, err := gofeed.Parse(strings.NewReader(`{"name":"pkg","version":"1.0.0"}`)); !errors.Is(err, gofeed.ErrUnknownFormat) {

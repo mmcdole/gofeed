@@ -735,6 +735,9 @@ func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
 func expectDelim(dec *json.Decoder, want rune) error {
 	tok, err := dec.Token()
 	if err != nil {
+		if err == io.EOF {
+			return io.ErrUnexpectedEOF
+		}
 		return err
 	}
 	if tok != json.Delim(want) {
