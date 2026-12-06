@@ -718,23 +718,6 @@ func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 	return out
 }
 
-func atomContentMediaType(raw string) string {
-	s := strings.ToLower(strings.TrimSpace(raw))
-	if semi := strings.IndexByte(s, ';'); semi >= 0 {
-		s = strings.TrimSpace(s[:semi])
-	}
-	switch s {
-	case "", "text":
-		return "text/plain"
-	case "html":
-		return "text/html"
-	case "xhtml":
-		return "application/xhtml+xml"
-	default:
-		return s
-	}
-}
-
 func atomExtValue(exts ext.Extensions, name string) string {
 	for _, el := range findAtomExt(exts, name) {
 		if el.Value != "" {
@@ -751,15 +734,6 @@ func atomExtTextOrXHTML(exts ext.Extensions, name string) string {
 		}
 	}
 	return ""
-}
-
-func hasEnclosureURL(encs []Enclosure, u string) bool {
-	for _, e := range encs {
-		if e.URL == u {
-			return true
-		}
-	}
-	return false
 }
 
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
@@ -794,6 +768,27 @@ func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	return out
 }
 
+func atomContentMediaType(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if semi := strings.IndexByte(s, ';'); semi >= 0 {
+		s = strings.TrimSpace(s[:semi])
+	}
+	switch s {
+	case "", "text":
+		return "text/plain"
+	case "html":
+		return "text/html"
+	case "xhtml":
+		return "application/xhtml+xml"
+	default:
+		return s
+	}
+}
+
+func canonicalAtomRel(rel string) string {
+	return strings.TrimPrefix(rel, ianaRelationPrefix)
+}
+
 func translateItemImage(itunesImg string, exts ext.Extensions, enclosures []Enclosure) Image {
 	if itunesImg != "" {
 		return Image{URL: itunesImg}
@@ -813,6 +808,15 @@ func firstImageEnclosure(enclosures []Enclosure) Image {
 	return Image{}
 }
 
+func hasEnclosureURL(encs []Enclosure, u string) bool {
+	for _, e := range encs {
+		if e.URL == u {
+			return true
+		}
+	}
+	return false
+}
+
 func mediaFirstImage(exts ext.Extensions) Image {
 	m, ok := media.Decode(exts)
 	if !ok {
@@ -823,10 +827,6 @@ func mediaFirstImage(exts ext.Extensions) Image {
 		return Image{}
 	}
 	return Image{URL: img.URL, Width: img.Width, Height: img.Height}
-}
-
-func canonicalAtomRel(rel string) string {
-	return strings.TrimPrefix(rel, ianaRelationPrefix)
 }
 
 func hasImageMIME(typ string) bool {

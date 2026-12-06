@@ -55,8 +55,8 @@ feed, err := gofeed.ParseResponse(resp)
 
 ```go
 p := gofeed.NewParser(
-	gofeed.WithMaxDocumentSize(16<<20),
-	gofeed.WithMaxDepth(128),
+	gofeed.WithMaxDocumentSize(16<<20), // 0 = default (32 MiB), <0 = unlimited
+	gofeed.WithMaxDepth(128),           // 0 = default (128), <0 = unlimited
 )
 
 // Safe to share across goroutines; pass per-document options via ParseOption:

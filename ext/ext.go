@@ -22,11 +22,69 @@ import (
 	"github.com/mmcdole/gofeed/v2/internal/ns"
 )
 
-// Attr represents a single XML attribute on an Element.
-type Attr struct {
-	Space string `json:"space,omitzero"` // namespace URI; empty for unprefixed attributes
-	Name  string `json:"name"`
-	Value string `json:"value"`
+// Extensions is an ordered list of non-schema XML elements.
+type Extensions []Element
+
+// Find returns all elements matching namespace space and local name
+// (case-insensitive).
+//
+// Namespace matching checks canonical prefix (e.g. "itunes", "media", "dc"),
+// declared XML prefix, or full namespace URI. Pass space == "" to match plain
+// unnamespaced elements (Space == "" && Prefix == ""). Pass name == "" or "*"
+// to match any element name within space.
+func (e Extensions) Find(space, name string) []Element {
+	var out []Element
+	for _, el := range e {
+		if !MatchNamespace(el, space) {
+			continue
+		}
+		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
+			continue
+		}
+		out = append(out, el)
+	}
+	return out
+}
+
+// First returns the first element matching namespace space and local name
+// (case-insensitive). Pass name == "" or "*" to match any element name.
+func (e Extensions) First(space, name string) (Element, bool) {
+	for _, el := range e {
+		if !MatchNamespace(el, space) {
+			continue
+		}
+		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
+			continue
+		}
+		return el, true
+	}
+	return Element{}, false
+}
+
+// Value returns the Value of the first element matching namespace space and
+// local name (case-insensitive; "" or "*" matches any name), or "" if none
+// match.
+func (e Extensions) Value(space, name string) string {
+	if el, ok := e.First(space, name); ok {
+		return el.Value
+	}
+	return ""
+}
+
+// Values returns the Value of all elements matching namespace space and local
+// name (case-insensitive; "" or "*" matches any name).
+func (e Extensions) Values(space, name string) []string {
+	var out []string
+	for _, el := range e {
+		if !MatchNamespace(el, space) {
+			continue
+		}
+		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
+			continue
+		}
+		out = append(out, el.Value)
+	}
+	return out
 }
 
 // Element represents a single non-schema XML element, preserving document
@@ -111,69 +169,11 @@ func (e Element) AttrNS(space, name string) (string, bool) {
 	return "", false
 }
 
-// Extensions is an ordered list of non-schema XML elements.
-type Extensions []Element
-
-// Find returns all elements matching namespace space and local name
-// (case-insensitive).
-//
-// Namespace matching checks canonical prefix (e.g. "itunes", "media", "dc"),
-// declared XML prefix, or full namespace URI. Pass space == "" to match plain
-// unnamespaced elements (Space == "" && Prefix == ""). Pass name == "" or "*"
-// to match any element name within space.
-func (e Extensions) Find(space, name string) []Element {
-	var out []Element
-	for _, el := range e {
-		if !MatchNamespace(el, space) {
-			continue
-		}
-		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
-			continue
-		}
-		out = append(out, el)
-	}
-	return out
-}
-
-// First returns the first element matching namespace space and local name
-// (case-insensitive). Pass name == "" or "*" to match any element name.
-func (e Extensions) First(space, name string) (Element, bool) {
-	for _, el := range e {
-		if !MatchNamespace(el, space) {
-			continue
-		}
-		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
-			continue
-		}
-		return el, true
-	}
-	return Element{}, false
-}
-
-// Value returns the Value of the first element matching namespace space and
-// local name (case-insensitive; "" or "*" matches any name), or "" if none
-// match.
-func (e Extensions) Value(space, name string) string {
-	if el, ok := e.First(space, name); ok {
-		return el.Value
-	}
-	return ""
-}
-
-// Values returns the Value of all elements matching namespace space and local
-// name (case-insensitive; "" or "*" matches any name).
-func (e Extensions) Values(space, name string) []string {
-	var out []string
-	for _, el := range e {
-		if !MatchNamespace(el, space) {
-			continue
-		}
-		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
-			continue
-		}
-		out = append(out, el.Value)
-	}
-	return out
+// Attr represents a single XML attribute on an Element.
+type Attr struct {
+	Space string `json:"space,omitzero"` // namespace URI; empty for unprefixed attributes
+	Name  string `json:"name"`
+	Value string `json:"value"`
 }
 
 // MatchNamespace reports whether el belongs to namespace space, matching

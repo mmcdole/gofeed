@@ -41,79 +41,6 @@ import (
 	"github.com/mmcdole/gofeed/v2/rss"
 )
 
-// Format identifies a feed's wire format.
-type Format string
-
-const (
-	FormatUnknown Format = ""
-	FormatRSS     Format = "rss"
-	FormatAtom    Format = "atom"
-	FormatJSON    Format = "json"
-)
-
-var (
-	// ErrUnknownFormat is returned when input is not a recognized RSS, Atom,
-	// or JSON Feed document.
-	ErrUnknownFormat = errors.New("gofeed: unknown feed format")
-
-	// ErrHTMLDocument is returned when input appears to be an HTML document
-	// rather than a feed. It wraps ErrUnknownFormat so errors.Is(err,
-	// ErrUnknownFormat) is also true.
-	ErrHTMLDocument = fmt.Errorf("%w: got HTML document, not a feed", ErrUnknownFormat)
-
-	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
-	// document size.
-	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
-
-	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
-	// maximum element depth.
-	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
-)
-
-// HTTPError is returned by ParseResponse and ParseURL when an HTTP server
-// responds with a non-2xx status code. Header contains a clone of the HTTP
-// response headers (for example to inspect Retry-After on 429/503 responses).
-type HTTPError struct {
-	StatusCode int
-	Status     string
-	URL        string
-	Header     http.Header
-}
-
-func (e *HTTPError) Error() string {
-	if e.Status != "" {
-		return fmt.Sprintf("gofeed: http error: %s", e.Status)
-	}
-	return fmt.Sprintf("gofeed: http error: status %d", e.StatusCode)
-}
-
-// ParseError is returned when a stream is recognized as a specific feed format
-// (RSS, Atom, or JSON Feed) but fails to parse (for example due to malformed
-// XML or JSON, or a truncated document).
-type ParseError struct {
-	Format Format
-	Err    error
-}
-
-func (e *ParseError) Error() string {
-	if e.Format != FormatUnknown {
-		return fmt.Sprintf("gofeed: parse %s: %v", e.Format, e.Err)
-	}
-	return fmt.Sprintf("gofeed: parse: %v", e.Err)
-}
-
-func (e *ParseError) Unwrap() error {
-	return e.Err
-}
-
-// ParseDate parses a feed date string using gofeed's built-in date parser
-// (RFC 5322, RFC 3339, W3CDTF, and common feed layouts), preserving the parsed
-// timezone offset. Exported so callers using WithDateParser can compose with
-// the built-in parser.
-func ParseDate(s string) (time.Time, error) {
-	return feed.ParseDate(s)
-}
-
 // Feed is the universal representation of an RSS, Atom, or JSON Feed.
 //
 // Text fields (Title, Description, Copyright) hold the feed's lossless decoded
@@ -248,4 +175,77 @@ type Enclosure struct {
 	URL    string `json:"url,omitzero"`
 	Type   string `json:"type,omitzero"`
 	Length int64  `json:"length,omitzero"`
+}
+
+// Format identifies a feed's wire format.
+type Format string
+
+const (
+	FormatUnknown Format = ""
+	FormatRSS     Format = "rss"
+	FormatAtom    Format = "atom"
+	FormatJSON    Format = "json"
+)
+
+var (
+	// ErrUnknownFormat is returned when input is not a recognized RSS, Atom,
+	// or JSON Feed document.
+	ErrUnknownFormat = errors.New("gofeed: unknown feed format")
+
+	// ErrHTMLDocument is returned when input appears to be an HTML document
+	// rather than a feed. It wraps ErrUnknownFormat so errors.Is(err,
+	// ErrUnknownFormat) is also true.
+	ErrHTMLDocument = fmt.Errorf("%w: got HTML document, not a feed", ErrUnknownFormat)
+
+	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
+	// document size.
+	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
+
+	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
+	// maximum element depth.
+	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
+)
+
+// HTTPError is returned by ParseResponse and ParseURL when an HTTP server
+// responds with a non-2xx status code. Header contains a clone of the HTTP
+// response headers (for example to inspect Retry-After on 429/503 responses).
+type HTTPError struct {
+	StatusCode int
+	Status     string
+	URL        string
+	Header     http.Header
+}
+
+func (e *HTTPError) Error() string {
+	if e.Status != "" {
+		return fmt.Sprintf("gofeed: http error: %s", e.Status)
+	}
+	return fmt.Sprintf("gofeed: http error: status %d", e.StatusCode)
+}
+
+// ParseError is returned when a stream is recognized as a specific feed format
+// (RSS, Atom, or JSON Feed) but fails to parse (for example due to malformed
+// XML or JSON, or a truncated document).
+type ParseError struct {
+	Format Format
+	Err    error
+}
+
+func (e *ParseError) Error() string {
+	if e.Format != FormatUnknown {
+		return fmt.Sprintf("gofeed: parse %s: %v", e.Format, e.Err)
+	}
+	return fmt.Sprintf("gofeed: parse: %v", e.Err)
+}
+
+func (e *ParseError) Unwrap() error {
+	return e.Err
+}
+
+// ParseDate parses a feed date string using gofeed's built-in date parser
+// (RFC 5322, RFC 3339, W3CDTF, and common feed layouts), preserving the parsed
+// timezone offset. Exported so callers using WithDateParser can compose with
+// the built-in parser.
+func ParseDate(s string) (time.Time, error) {
+	return feed.ParseDate(s)
 }
