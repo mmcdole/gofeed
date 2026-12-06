@@ -30,11 +30,7 @@ const (
 // A Parser is immutable after construction and safe for concurrent use across
 // goroutines. The zero value is ready to use with default settings.
 type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	maxDepth    int
-	maxDepthSet bool
-	dateParser  func(string) (time.Time, error)
+	cfg feed.ParserConfig
 
 	rp *rss.Parser
 	ap *atom.Parser
@@ -42,10 +38,10 @@ type Parser struct {
 }
 
 var (
-	defaultRSSParser  = rss.NewParser(rss.WithMaxDocumentSize(0))
-	defaultAtomParser = atom.NewParser(atom.WithMaxDocumentSize(0))
-	defaultJSONParser = jsonfeed.NewParser(jsonfeed.WithMaxDocumentSize(0))
-	defaultParser     = NewParser()
+	defaultRSSParser  = rss.NewParser(rss.WithMaxDocumentSize(-1))
+	defaultAtomParser = atom.NewParser(atom.WithMaxDocumentSize(-1))
+	defaultJSONParser = jsonfeed.NewParser(jsonfeed.WithMaxDocumentSize(-1))
+	defaultParser     = &Parser{}
 )
 
 // NewParser returns a new immutable Parser configured with opts.
@@ -56,22 +52,25 @@ func NewParser(opts ...Option) *Parser {
 			opt(p)
 		}
 	}
-	// Prebuild immutable subparsers so Parse never allocates them per call.
-	// Size limiting is handled once at the outer reader layer.
-	p.rp = rss.NewParser(
-		rss.WithMaxDocumentSize(0),
-		rss.WithMaxDepth(p.maxElementDepth()),
-		rss.WithDateParser(p.dateParser),
-	)
-	p.ap = atom.NewParser(
-		atom.WithMaxDocumentSize(0),
-		atom.WithMaxDepth(p.maxElementDepth()),
-		atom.WithDateParser(p.dateParser),
-	)
-	p.jp = jsonfeed.NewParser(
-		jsonfeed.WithMaxDocumentSize(0),
-		jsonfeed.WithDateParser(p.dateParser),
-	)
+	// Prebuild immutable subparsers only when depth or date parsing is
+	// customized; otherwise reuse the package defaults. Size limiting is
+	// handled once at the outer reader layer.
+	if p.cfg.RawMaxDepth() != 0 || p.cfg.DateParser() != nil {
+		p.rp = rss.NewParser(
+			rss.WithMaxDocumentSize(-1),
+			rss.WithMaxDepth(p.cfg.RawMaxDepth()),
+			rss.WithDateParser(p.cfg.DateParser()),
+		)
+		p.ap = atom.NewParser(
+			atom.WithMaxDocumentSize(-1),
+			atom.WithMaxDepth(p.cfg.RawMaxDepth()),
+			atom.WithDateParser(p.cfg.DateParser()),
+		)
+		p.jp = jsonfeed.NewParser(
+			jsonfeed.WithMaxDocumentSize(-1),
+			jsonfeed.WithDateParser(p.cfg.DateParser()),
+		)
+	}
 	return p
 }
 
@@ -132,11 +131,7 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 }
 
 func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
-	var lr *feed.LimitedReader
-	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = feed.NewLimitedReader(r, lim)
-		r = lr
-	}
+	r, lr := p.cfg.WrapReader(r)
 
 	br := bufio.NewReaderSize(r, detectionPeekSize)
 	prefix, peekErr := br.Peek(detectionPeekSize)
@@ -302,32 +297,18 @@ func (p *Parser) ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed,
 type Option func(*Parser)
 
 // WithMaxDocumentSize sets the maximum number of bytes read per feed.
-// Defaults to 32 MiB. Pass 0 to disable the limit; negative values use the
-// default.
+// 0 uses the default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		if n < 0 {
-			p.maxBytes = 0
-			p.maxBytesSet = false
-			return
-		}
-		p.maxBytes = n
-		p.maxBytesSet = true
+		p.cfg.SetMaxDocumentSize(n)
 	}
 }
 
 // WithMaxDepth sets the maximum XML element nesting depth.
-// Defaults to 128. Pass 0 to disable the limit; negative values use the
-// default.
+// 0 uses the default (128); negative values disable the limit.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
-		if n < 0 {
-			p.maxDepth = 0
-			p.maxDepthSet = false
-			return
-		}
-		p.maxDepth = n
-		p.maxDepthSet = true
+		p.cfg.SetMaxDepth(n)
 	}
 }
 
@@ -338,7 +319,7 @@ func WithMaxDepth(n int) Option {
 // original string.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.dateParser = fn
+		p.cfg.SetDateParser(fn)
 	}
 }
 
@@ -378,20 +359,6 @@ func WithKeepSource() ParseOption {
 	}
 }
 
-func (p *Parser) maxDocumentSize() int64 {
-	if p.maxBytesSet {
-		return p.maxBytes
-	}
-	return feed.DefaultMaxDocumentSize
-}
-
-func (p *Parser) maxElementDepth() int {
-	if p.maxDepthSet {
-		return p.maxDepth
-	}
-	return feed.DefaultMaxDepth
-}
-
 func (p *Parser) rssParser() *rss.Parser {
 	if p.rp != nil {
 		return p.rp
@@ -414,18 +381,7 @@ func (p *Parser) jsonParser() *jsonfeed.Parser {
 }
 
 func (p *Parser) parseDate(raw string) time.Time {
-	if raw == "" {
-		return time.Time{}
-	}
-	fn := p.dateParser
-	if fn == nil {
-		fn = feed.ParseDate
-	}
-	t, err := fn(raw)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
+	return p.cfg.ParseDate(raw)
 }
 
 func annotateHTMLResponse(err error, contentType string, statusCode int) error {

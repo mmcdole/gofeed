@@ -59,11 +59,8 @@ func parseISO8601(s string) (time.Time, bool) {
 	if len(s) < 7 || !isDigit(s[0]) || !isDigit(s[1]) || !isDigit(s[2]) || !isDigit(s[3]) || s[4] != '-' {
 		return time.Time{}, false
 	}
-	year, i, ok := readDigits(s, 0, 4, 4)
-	if !ok || i >= len(s) || s[i] != '-' {
-		return time.Time{}, false
-	}
-	i++
+	year := int(s[0]-'0')*1000 + int(s[1]-'0')*100 + int(s[2]-'0')*10 + int(s[3]-'0')
+	i := 5
 
 	month, i, ok := readDigits(s, i, 1, 2)
 	if !ok {
@@ -137,13 +134,10 @@ func parseRFC5322(s string) (time.Time, bool) {
 			return time.Time{}, false
 		}
 		sep := s[i]
-		if sep == ',' {
-			i = skipSpaces(s, i+1)
-		} else if sep == ' ' || sep == '-' {
-			i = skipSpaces(s, i+1)
-		} else {
+		if sep != ',' && sep != ' ' && sep != '-' {
 			return time.Time{}, false
 		}
+		i = skipSpaces(s, i+1)
 		month, i, ok = readMonthName(s, i)
 		if !ok {
 			return time.Time{}, false
@@ -217,30 +211,18 @@ func parseRFC5322(s string) (time.Time, bool) {
 // --- Stage 3: Compact Fallback Layouts (UnixDate, Dot/Slash Dates) ---
 
 func parseFallbackLayouts(d string) (time.Time, bool) {
+	numeric := fallbackWeekdayNumericLayouts
+	named := fallbackWeekdayNamedZoneLayouts
 	if isDigit(d[0]) {
-		for _, f := range fallbackDigitNumericLayouts {
-			if t, err := time.ParseInLocation(f, d, time.UTC); err == nil {
-				return t, true
-			}
-		}
-		for _, f := range fallbackDigitNamedZoneLayouts {
-			t, err := time.ParseInLocation(f, d, time.UTC)
-			if err != nil {
-				continue
-			}
-			if t, ok := resolveNamedZone(t); ok {
-				return t, true
-			}
-		}
-		return time.Time{}, false
+		numeric = fallbackDigitNumericLayouts
+		named = fallbackDigitNamedZoneLayouts
 	}
-
-	for _, f := range fallbackWeekdayNumericLayouts {
+	for _, f := range numeric {
 		if t, err := time.ParseInLocation(f, d, time.UTC); err == nil {
 			return t, true
 		}
 	}
-	for _, f := range fallbackWeekdayNamedZoneLayouts {
+	for _, f := range named {
 		t, err := time.ParseInLocation(f, d, time.UTC)
 		if err != nil {
 			continue
@@ -260,19 +242,26 @@ func resolveNamedZone(t time.Time) (time.Time, bool) {
 	if name == "" {
 		return t, true
 	}
-	want, ok := timezoneAbbreviations[strings.ToUpper(name)]
+	loc, want, ok := lookupZoneAbbrev(strings.ToUpper(name), name)
 	if !ok {
 		return time.Time{}, false
 	}
-	if want == 0 && (name == "UTC" || name == "GMT" || name == "UT") {
+	if loc == time.UTC || want != offset {
 		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
-			t.Minute(), t.Second(), t.Nanosecond(), time.UTC), true
-	}
-	if want != offset {
-		return time.Date(t.Year(), t.Month(), t.Day(), t.Hour(),
-			t.Minute(), t.Second(), t.Nanosecond(), time.FixedZone(name, want)), true
+			t.Minute(), t.Second(), t.Nanosecond(), loc), true
 	}
 	return t, true
+}
+
+func lookupZoneAbbrev(upper, display string) (*time.Location, int, bool) {
+	off, ok := timezoneAbbreviations[upper]
+	if !ok {
+		return nil, 0, false
+	}
+	if off == 0 && (upper == "UTC" || upper == "GMT" || upper == "UT") {
+		return time.UTC, 0, true
+	}
+	return time.FixedZone(display, off), off, true
 }
 
 // --- Parsing Primitives ---
@@ -395,11 +384,9 @@ func parseZone(z string) (*time.Location, bool) {
 			}
 			buf[i] = b
 		}
-		if off, ok := timezoneAbbreviations[string(buf[:len(z)])]; ok {
-			if off == 0 && (string(buf[:len(z)]) == "UTC" || string(buf[:len(z)]) == "GMT" || string(buf[:len(z)]) == "UT") {
-				return time.UTC, true
-			}
-			return time.FixedZone(string(buf[:len(z)]), off), true
+		upper := string(buf[:len(z)])
+		if loc, _, ok := lookupZoneAbbrev(upper, upper); ok {
+			return loc, true
 		}
 	}
 

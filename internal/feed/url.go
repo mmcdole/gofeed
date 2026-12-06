@@ -1,6 +1,3 @@
-// Package feed provides format-agnostic, pure-stdlib primitives shared by the
-// RSS, Atom, JSON Feed, and universal gofeed parsers: date parsing, document
-// size limits, and RFC 3986 URL resolution.
 package feed
 
 import (

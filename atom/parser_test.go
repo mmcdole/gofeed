@@ -339,7 +339,7 @@ func TestParser_CharsetsOptionsAndErrors(t *testing.T) {
 		t.Errorf("WithContentType = (%+v, %v)", fl, err)
 	}
 
-	// WithDateParser + negative limit clamping (0 = unlimited).
+	// WithDateParser + negative limit opt-out (-1 = unlimited, 0 = default).
 	wantTime := time.Date(2026, 6, 7, 8, 9, 10, 0, time.UTC)
 	p := atom.NewParser(
 		atom.WithMaxDocumentSize(-1),

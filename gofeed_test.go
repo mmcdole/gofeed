@@ -231,7 +231,11 @@ func TestParse_DefaultsAndOptions(t *testing.T) {
 		if _, err := pSmall.Parse(strings.NewReader(big)); !errors.Is(err, gofeed.ErrDocumentTooLarge) {
 			t.Fatalf("err = %v, want ErrDocumentTooLarge", err)
 		}
-		pUnlimited := gofeed.NewParser(gofeed.WithMaxDocumentSize(0))
+		pDefault := gofeed.NewParser(gofeed.WithMaxDocumentSize(0))
+		if _, err := pDefault.Parse(strings.NewReader(big)); err != nil {
+			t.Fatalf("default limit parse failed: %v", err)
+		}
+		pUnlimited := gofeed.NewParser(gofeed.WithMaxDocumentSize(-1))
 		if _, err := pUnlimited.Parse(strings.NewReader(big)); err != nil {
 			t.Fatalf("unlimited parse failed: %v", err)
 		}
@@ -244,6 +248,17 @@ func TestParse_DefaultsAndOptions(t *testing.T) {
 		p := gofeed.NewParser(gofeed.WithMaxDepth(20))
 		if _, err := p.Parse(strings.NewReader(deep)); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
 			t.Fatalf("err = %v, want ErrMaxDepthExceeded", err)
+		}
+		veryDeep := `<rss version="2.0"><channel><title>t</title><item><x:a xmlns:x="urn:x">` +
+			strings.Repeat("<x:a>", 140) + strings.Repeat("</x:a>", 140) +
+			`</x:a></item></channel></rss>`
+		pDefault := gofeed.NewParser(gofeed.WithMaxDepth(0))
+		if _, err := pDefault.Parse(strings.NewReader(veryDeep)); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
+			t.Fatalf("WithMaxDepth(0) should keep default 128 depth limit, got %v", err)
+		}
+		pUnlimited := gofeed.NewParser(gofeed.WithMaxDepth(-1))
+		if _, err := pUnlimited.Parse(strings.NewReader(veryDeep)); err != nil {
+			t.Fatalf("WithMaxDepth(-1) should disable depth limit, got %v", err)
 		}
 	})
 

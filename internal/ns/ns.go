@@ -4,6 +4,18 @@ package ns
 
 import "strings"
 
+// XMLNamespace is the W3C XML 1.0 reserved namespace URI (xml:*).
+const XMLNamespace = "http://www.w3.org/XML/1998/namespace"
+
+// NormalizeXMLSpace maps encoding/xml's literal "xml" attribute namespace to
+// XMLNamespace, leaving all other values unchanged.
+func NormalizeXMLSpace(space string) string {
+	if space == "xml" {
+		return XMLNamespace
+	}
+	return space
+}
+
 // NormalizeURI canonicalizes a namespace URI for tolerant comparison: trims
 // whitespace, lowercases, strips a leading http:// or https:// scheme, and
 // trims trailing slashes.

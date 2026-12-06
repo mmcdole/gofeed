@@ -32,12 +32,10 @@ var utf8BOM = []byte{0xEF, 0xBB, 0xBF}
 // construction and safe for concurrent use across goroutines. The zero value
 // is ready to use with default limits.
 type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	dateParser  func(string) (time.Time, error)
+	cfg feed.ParserConfig
 }
 
-var defaultParser = NewParser()
+var defaultParser = &Parser{}
 
 // NewParser returns a configured immutable JSON Feed parser.
 func NewParser(opts ...Option) *Parser {
@@ -74,11 +72,7 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		}
 	}
 
-	var lr *feed.LimitedReader
-	if lim := p.limit(); lim > 0 {
-		lr = feed.NewLimitedReader(r, lim)
-		r = lr
-	}
+	r, lr := p.cfg.WrapReader(r)
 
 	br := bufio.NewReader(r)
 	if peek, err := br.Peek(len(utf8BOM)); err == nil && bytes.Equal(peek, utf8BOM) {
@@ -103,17 +97,11 @@ func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
 // Option configures a jsonfeed.Parser constructed via NewParser.
 type Option func(*Parser)
 
-// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable;
-// negative values use the default (32 MiB).
+// WithMaxDocumentSize sets the maximum input size in bytes. 0 uses the
+// default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		if n < 0 {
-			p.maxBytes = 0
-			p.maxBytesSet = false
-			return
-		}
-		p.maxBytes = n
-		p.maxBytesSet = true
+		p.cfg.SetMaxDocumentSize(n)
 	}
 }
 
@@ -122,7 +110,7 @@ func WithMaxDocumentSize(n int64) Option {
 // while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.dateParser = fn
+		p.cfg.SetDateParser(fn)
 	}
 }
 
@@ -140,26 +128,8 @@ func WithBaseURL(rawURL string) ParseOption {
 	}
 }
 
-func (p *Parser) limit() int64 {
-	if p.maxBytesSet {
-		return p.maxBytes
-	}
-	return feed.DefaultMaxDocumentSize
-}
-
 func (p *Parser) parseDate(raw string) time.Time {
-	if raw == "" {
-		return time.Time{}
-	}
-	fn := p.dateParser
-	if fn == nil {
-		fn = feed.ParseDate
-	}
-	t, err := fn(raw)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
+	return p.cfg.ParseDate(raw)
 }
 
 func (p *Parser) decodeStream(r io.Reader, baseURL *url.URL) (*Feed, error) {

@@ -38,14 +38,10 @@ var nativeNamespaces = []string{
 // construction and safe for concurrent use across goroutines. The zero value
 // is ready to use with default limits.
 type Parser struct {
-	maxBytes    int64
-	maxBytesSet bool
-	maxDepth    int
-	maxDepthSet bool
-	dateParser  func(string) (time.Time, error)
+	cfg feed.ParserConfig
 }
 
-var defaultParser = NewParser()
+var defaultParser = &Parser{}
 
 // NewParser returns a configured immutable Atom parser.
 func NewParser(opts ...Option) *Parser {
@@ -80,16 +76,12 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		}
 	}
 
-	var lr *feed.LimitedReader
-	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = feed.NewLimitedReader(r, lim)
-		r = lr
-	}
+	r, lr := p.cfg.WrapReader(r)
 
 	c := xmlfeed.NewCursor(r, xmlfeed.CursorConfig{
 		ContentType: cfg.contentType,
 		BaseURL:     cfg.baseURL,
-		MaxDepth:    p.maxElementDepth(),
+		MaxDepth:    p.cfg.MaxDepth(),
 	})
 
 	if err := c.FindRoot(); err != nil {
@@ -117,31 +109,19 @@ func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
 // Option configures an atom.Parser constructed via NewParser.
 type Option func(*Parser)
 
-// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable;
-// negative values use the default (32 MiB).
+// WithMaxDocumentSize sets the maximum input size in bytes. 0 uses the
+// default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		if n < 0 {
-			p.maxBytes = 0
-			p.maxBytesSet = false
-			return
-		}
-		p.maxBytes = n
-		p.maxBytesSet = true
+		p.cfg.SetMaxDocumentSize(n)
 	}
 }
 
-// WithMaxDepth sets the maximum XML element nesting depth. Pass 0 to disable;
-// negative values use the default (128).
+// WithMaxDepth sets the maximum XML element nesting depth. 0 uses the default
+// (128); negative values disable the limit.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
-		if n < 0 {
-			p.maxDepth = 0
-			p.maxDepthSet = false
-			return
-		}
-		p.maxDepth = n
-		p.maxDepthSet = true
+		p.cfg.SetMaxDepth(n)
 	}
 }
 
@@ -149,7 +129,7 @@ func WithMaxDepth(n int) Option {
 // error leaves the parsed time.Time zero while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.dateParser = fn
+		p.cfg.SetDateParser(fn)
 	}
 }
 
@@ -175,33 +155,8 @@ func WithContentType(ct string) ParseOption {
 	}
 }
 
-func (p *Parser) maxDocumentSize() int64 {
-	if p.maxBytesSet {
-		return p.maxBytes
-	}
-	return feed.DefaultMaxDocumentSize
-}
-
-func (p *Parser) maxElementDepth() int {
-	if p.maxDepthSet {
-		return p.maxDepth
-	}
-	return feed.DefaultMaxDepth
-}
-
 func (p *Parser) parseDate(raw string) time.Time {
-	if raw == "" {
-		return time.Time{}
-	}
-	fn := p.dateParser
-	if fn == nil {
-		fn = feed.ParseDate
-	}
-	t, err := fn(raw)
-	if err != nil {
-		return time.Time{}
-	}
-	return t
+	return p.cfg.ParseDate(raw)
 }
 
 func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
@@ -772,7 +727,7 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 }
 
 func (p *Parser) remainingDepth(curDepth int) int {
-	maxDepth := p.maxElementDepth()
+	maxDepth := p.cfg.MaxDepth()
 	if maxDepth <= 0 {
 		return 0
 	}
