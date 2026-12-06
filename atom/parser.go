@@ -12,7 +12,6 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/mmcdole/gofeed/v2/ext"
 	"github.com/mmcdole/gofeed/v2/internal/feed"
 	"github.com/mmcdole/gofeed/v2/internal/ns"
 	"github.com/mmcdole/gofeed/v2/internal/xmlfeed"
@@ -177,12 +176,11 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 		native = append([]string{space}, nativeNamespaces...)
 	}
 
-	f := &Feed{
-		Entries:  []Entry{},
-		Version:  parseVersion(c),
-		Language: c.Lang(),
-	}
-	mt := feedMetaTarget(f)
+	var meta Source
+	var ranks metaRanks
+	entries := []Entry{}
+	ver := parseVersion(c)
+	lang := c.Lang()
 
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
@@ -190,7 +188,7 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 			if err != nil {
 				return err
 			}
-			f.Extensions = append(f.Extensions, el)
+			meta.Extensions = append(meta.Extensions, el)
 			return nil
 		}
 		if name == "entry" {
@@ -198,15 +196,33 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 			if err != nil {
 				return err
 			}
-			f.Entries = append(f.Entries, e)
+			entries = append(entries, e)
 			return nil
 		}
-		return p.parseMetaChild(c, native, name, &mt)
+		return p.parseMetaChild(c, native, name, &meta, &ranks)
 	})
 	if err != nil {
 		return nil, err
 	}
-	return f, nil
+	return &Feed{
+		Title:        meta.Title,
+		ID:           meta.ID,
+		Updated:      meta.Updated,
+		UpdatedRaw:   meta.UpdatedRaw,
+		Subtitle:     meta.Subtitle,
+		Links:        meta.Links,
+		Language:     lang,
+		Generator:    meta.Generator,
+		Icon:         meta.Icon,
+		Logo:         meta.Logo,
+		Rights:       meta.Rights,
+		Contributors: meta.Contributors,
+		Authors:      meta.Authors,
+		Categories:   meta.Categories,
+		Entries:      entries,
+		Version:      ver,
+		Extensions:   meta.Extensions,
+	}, nil
 }
 
 func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
@@ -227,13 +243,13 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
 		case "title":
 			var v string
 			v, err = p.parseTextConstruct(c, false)
-			if err == nil && (e.Title == "" || v != "") {
+			if err == nil && v != "" {
 				e.Title = v
 			}
 		case "id":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (e.ID == "" || v != "") {
+			if err == nil && v != "" {
 				e.ID = v
 			}
 		case "updated", "modified":
@@ -257,7 +273,7 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
 		case "summary":
 			var v string
 			v, err = p.parseTextConstruct(c, false)
-			if err == nil && (e.Summary == "" || v != "") {
+			if err == nil && v != "" {
 				e.Summary = v
 			}
 		case "rights", "copyright":
@@ -295,7 +311,7 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
 		case "content":
 			var content Content
 			content, err = p.parseContent(c)
-			if err == nil && (e.Content == (Content{}) || content != (Content{})) {
+			if err == nil && content != (Content{}) {
 				e.Content = content
 			}
 		case "source":
@@ -322,7 +338,7 @@ func (p *Parser) parseSource(c *xmlfeed.Cursor, native []string) (*Source, error
 	inheritedLang := c.Lang()
 	_, hasOwnLang := c.AttrNS(ns.XMLNamespace, "lang")
 	s := &Source{}
-	mt := sourceMetaTarget(s)
+	var ranks metaRanks
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
 			el, err := c.ReadExtension()
@@ -332,7 +348,7 @@ func (p *Parser) parseSource(c *xmlfeed.Cursor, native []string) (*Source, error
 			s.Extensions = append(s.Extensions, el)
 			return nil
 		}
-		return p.parseMetaChild(c, native, name, &mt)
+		return p.parseMetaChild(c, native, name, s, &ranks)
 	})
 	if err != nil {
 		return nil, err
@@ -344,153 +360,100 @@ func (p *Parser) parseSource(c *xmlfeed.Cursor, native []string) (*Source, error
 	return s, nil
 }
 
-type metaTarget struct {
-	title        *string
-	id           *string
-	updated      *time.Time
-	updatedRaw   *string
-	subtitle     *string
-	rights       *string
-	icon         *string
-	logo         *string
-	generator    *Generator
-	links        *[]Link
-	authors      *[]Person
-	contributors *[]Person
-	categories   *[]Category
-	extensions   *ext.Extensions
-
-	updatedRank  int
-	subtitleRank int
-	rightsRank   int
+type metaRanks struct {
+	updated  int
+	subtitle int
+	rights   int
 }
 
-func feedMetaTarget(f *Feed) metaTarget {
-	return metaTarget{
-		title:        &f.Title,
-		id:           &f.ID,
-		updated:      &f.Updated,
-		updatedRaw:   &f.UpdatedRaw,
-		subtitle:     &f.Subtitle,
-		rights:       &f.Rights,
-		icon:         &f.Icon,
-		logo:         &f.Logo,
-		generator:    &f.Generator,
-		links:        &f.Links,
-		authors:      &f.Authors,
-		contributors: &f.Contributors,
-		categories:   &f.Categories,
-		extensions:   &f.Extensions,
-	}
-}
-
-func sourceMetaTarget(s *Source) metaTarget {
-	return metaTarget{
-		title:        &s.Title,
-		id:           &s.ID,
-		updated:      &s.Updated,
-		updatedRaw:   &s.UpdatedRaw,
-		subtitle:     &s.Subtitle,
-		rights:       &s.Rights,
-		icon:         &s.Icon,
-		logo:         &s.Logo,
-		generator:    &s.Generator,
-		links:        &s.Links,
-		authors:      &s.Authors,
-		contributors: &s.Contributors,
-		categories:   &s.Categories,
-		extensions:   &s.Extensions,
-	}
-}
-
-func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string, mt *metaTarget) error {
+func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string, dst *Source, ranks *metaRanks) error {
 	var err error
 	switch name {
 	case "title":
 		var v string
 		v, err = p.parseTextConstruct(c, false)
-		if err == nil && (*mt.title == "" || v != "") {
-			*mt.title = v
+		if err == nil && v != "" {
+			dst.Title = v
 		}
 	case "id":
 		var v string
 		v, err = c.ReadText()
-		if err == nil && (*mt.id == "" || v != "") {
-			*mt.id = v
+		if err == nil && v != "" {
+			dst.ID = v
 		}
 	case "updated", "modified":
 		rank := elementRank(name, "updated")
 		var v string
 		v, err = c.ReadText()
-		if err == nil && shouldAssignRanked(*mt.updatedRaw, mt.updatedRank, v, rank) {
-			*mt.updatedRaw = v
-			*mt.updated = p.parseDate(v)
-			mt.updatedRank = rank
+		if err == nil && shouldAssignRanked(dst.UpdatedRaw, ranks.updated, v, rank) {
+			dst.UpdatedRaw = v
+			dst.Updated = p.parseDate(v)
+			ranks.updated = rank
 		}
 	case "subtitle", "tagline":
 		rank := elementRank(name, "subtitle")
 		var v string
 		v, err = p.parseTextConstruct(c, false)
-		if err == nil && shouldAssignRanked(*mt.subtitle, mt.subtitleRank, v, rank) {
-			*mt.subtitle = v
-			mt.subtitleRank = rank
+		if err == nil && shouldAssignRanked(dst.Subtitle, ranks.subtitle, v, rank) {
+			dst.Subtitle = v
+			ranks.subtitle = rank
 		}
 	case "rights", "copyright":
 		rank := elementRank(name, "rights")
 		var v string
 		v, err = p.parseTextConstruct(c, false)
-		if err == nil && shouldAssignRanked(*mt.rights, mt.rightsRank, v, rank) {
-			*mt.rights = v
-			mt.rightsRank = rank
+		if err == nil && shouldAssignRanked(dst.Rights, ranks.rights, v, rank) {
+			dst.Rights = v
+			ranks.rights = rank
 		}
 	case "icon":
 		var v string
 		v, err = c.ReadTextURL()
-		if err == nil && (*mt.icon == "" || v != "") {
-			*mt.icon = v
+		if err == nil && v != "" {
+			dst.Icon = v
 		}
 	case "logo":
 		var v string
 		v, err = c.ReadTextURL()
-		if err == nil && (*mt.logo == "" || v != "") {
-			*mt.logo = v
+		if err == nil && v != "" {
+			dst.Logo = v
 		}
 	case "generator":
 		var g Generator
 		g, err = parseGenerator(c)
-		if err == nil && (*mt.generator == (Generator{}) || g != (Generator{})) {
-			*mt.generator = g
+		if err == nil && g != (Generator{}) {
+			dst.Generator = g
 		}
 	case "link":
 		l, lerr := parseLink(c)
 		if lerr != nil {
 			return lerr
 		}
-		*mt.links = append(*mt.links, l)
+		dst.Links = append(dst.Links, l)
 	case "author":
 		person, perr := parsePerson(c, native)
 		if perr != nil {
 			return perr
 		}
-		*mt.authors = append(*mt.authors, person)
+		dst.Authors = append(dst.Authors, person)
 	case "contributor":
 		person, perr := parsePerson(c, native)
 		if perr != nil {
 			return perr
 		}
-		*mt.contributors = append(*mt.contributors, person)
+		dst.Contributors = append(dst.Contributors, person)
 	case "category":
 		cat, cerr := parseCategory(c)
 		if cerr != nil {
 			return cerr
 		}
-		*mt.categories = append(*mt.categories, cat)
+		dst.Categories = append(dst.Categories, cat)
 	default:
 		el, eerr := c.ReadExtension()
 		if eerr != nil {
 			return eerr
 		}
-		*mt.extensions = append(*mt.extensions, el)
+		dst.Extensions = append(dst.Extensions, el)
 	}
 	return err
 }
@@ -588,19 +551,19 @@ func parsePerson(c *xmlfeed.Cursor, native []string) (Person, error) {
 		case "name":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (person.Name == "" || v != "") {
+			if err == nil && v != "" {
 				person.Name = v
 			}
 		case "email":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (person.Email == "" || v != "") {
+			if err == nil && v != "" {
 				person.Email = v
 			}
 		case "uri", "url", "homepage":
 			var v string
 			v, err = c.ReadTextURL()
-			if err == nil && (person.URI == "" || v != "") {
+			if err == nil && v != "" {
 				person.URI = v
 			}
 		default:

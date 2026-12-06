@@ -259,9 +259,6 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 	if len(rootItems) > 0 {
 		channel.Items = append(channel.Items, rootItems...)
 	}
-	if channel.Items == nil {
-		channel.Items = []Item{}
-	}
 	if channel.Image == (Image{}) && rootImage != (Image{}) {
 		channel.Image = rootImage
 	}
@@ -331,13 +328,13 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 		case "title":
 			var v string
 			v, err = c.ReadMarkup()
-			if err == nil && (f.Title == "" || v != "") {
+			if err == nil && v != "" {
 				f.Title = v
 			}
 		case "description":
 			var v string
 			v, err = c.ReadHTML()
-			if err == nil && (f.Description == "" || v != "") {
+			if err == nil && v != "" {
 				f.Description = v
 			}
 		case "link":
@@ -362,45 +359,45 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 		case "copyright":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.Copyright == "" || v != "") {
+			if err == nil && v != "" {
 				f.Copyright = v
 			}
 		case "managingeditor":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.ManagingEditor == "" || v != "") {
+			if err == nil && v != "" {
 				f.ManagingEditor = v
 			}
 		case "webmaster":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.WebMaster == "" || v != "") {
+			if err == nil && v != "" {
 				f.WebMaster = v
 			}
 		case "pubdate":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.PubDateRaw == "" || v != "") {
+			if err == nil && v != "" {
 				f.PubDateRaw = v
 				f.PubDate = p.parseDate(v)
 			}
 		case "lastbuilddate":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.LastBuildDateRaw == "" || v != "") {
+			if err == nil && v != "" {
 				f.LastBuildDateRaw = v
 				f.LastBuildDate = p.parseDate(v)
 			}
 		case "generator":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.Generator == "" || v != "") {
+			if err == nil && v != "" {
 				f.Generator = v
 			}
 		case "docs":
 			var v string
 			v, err = c.ReadTextURL()
-			if err == nil && (f.Docs == "" || v != "") {
+			if err == nil && v != "" {
 				f.Docs = v
 			}
 		case "ttl":
@@ -414,7 +411,7 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 		case "rating":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (f.Rating == "" || v != "") {
+			if err == nil && v != "" {
 				f.Rating = v
 			}
 		case "skiphours":
@@ -448,19 +445,19 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 		case "image":
 			var img Image
 			img, err = parseImage(c, native)
-			if err == nil && (f.Image == (Image{}) || img != (Image{})) {
+			if err == nil && img != (Image{}) {
 				f.Image = img
 			}
 		case "textinput":
 			var ti TextInput
 			ti, err = parseTextInput(c, native)
-			if err == nil && (f.TextInput == (TextInput{}) || ti != (TextInput{})) {
+			if err == nil && ti != (TextInput{}) {
 				f.TextInput = ti
 			}
 		case "cloud":
 			var cl Cloud
 			cl, err = parseCloud(c)
-			if err == nil && (f.Cloud == (Cloud{}) || cl != (Cloud{})) {
+			if err == nil && cl != (Cloud{}) {
 				f.Cloud = cl
 			}
 		default:
@@ -495,7 +492,7 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 				if cerr != nil {
 					return cerr
 				}
-				if it.Content == "" || content != "" {
+				if content != "" {
 					it.Content = content
 				}
 				return nil
@@ -513,13 +510,13 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 		case "title":
 			var v string
 			v, err = c.ReadMarkup()
-			if err == nil && (it.Title == "" || v != "") {
+			if err == nil && v != "" {
 				it.Title = v
 			}
 		case "description":
 			var v string
 			v, err = c.ReadHTML()
-			if err == nil && (it.Description == "" || v != "") {
+			if err == nil && v != "" {
 				it.Description = v
 			}
 		case "link":
@@ -536,19 +533,19 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 		case "author":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (it.Author == "" || v != "") {
+			if err == nil && v != "" {
 				it.Author = v
 			}
 		case "comments":
 			var v string
 			v, err = c.ReadTextURL()
-			if err == nil && (it.Comments == "" || v != "") {
+			if err == nil && v != "" {
 				it.Comments = v
 			}
 		case "pubdate":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (it.PubDateRaw == "" || v != "") {
+			if err == nil && v != "" {
 				it.PubDateRaw = v
 				it.PubDate = p.parseDate(v)
 			}
@@ -559,7 +556,7 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 				return serr
 			}
 			src := Source{Title: title, URL: srcURL}
-			if it.Source == (Source{}) || src != (Source{}) {
+			if src != (Source{}) {
 				it.Source = src
 			}
 		case "enclosure":
@@ -571,7 +568,7 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 		case "guid":
 			var g GUID
 			g, err = parseGUID(c)
-			if err == nil && (it.GUID == (GUID{}) || g != (GUID{})) {
+			if err == nil && g != (GUID{}) {
 				it.GUID = g
 			}
 		case "category":
@@ -648,19 +645,19 @@ func parseImage(c *xmlfeed.Cursor, native []string) (Image, error) {
 		case "url":
 			var v string
 			v, err = c.ReadTextURL()
-			if err == nil && (img.URL == "" || v != "") {
+			if err == nil && v != "" {
 				img.URL = v
 			}
 		case "title":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (img.Title == "" || v != "") {
+			if err == nil && v != "" {
 				img.Title = v
 			}
 		case "link":
 			var v string
 			v, err = c.ReadTextURL()
-			if err == nil && (img.Link == "" || v != "") {
+			if err == nil && v != "" {
 				img.Link = v
 			}
 		case "width":
@@ -682,7 +679,7 @@ func parseImage(c *xmlfeed.Cursor, native []string) (Image, error) {
 		case "description":
 			var v string
 			v, err = c.ReadText()
-			if err == nil && (img.Description == "" || v != "") {
+			if err == nil && v != "" {
 				img.Description = v
 			}
 		default:

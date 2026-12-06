@@ -23,8 +23,8 @@ const ianaRelationPrefix = "http://www.iana.org/assignments/relation/"
 // --- RSS Translation ---
 
 func (p *Parser) translateRSS(rf *rss.Feed, baseURL *url.URL) *Feed {
-	d, hasDC := dc.Decode(rf.Extensions)
-	it, hasIT := itunes.DecodeFeed(rf.Extensions)
+	d, _ := dc.Decode(rf.Extensions)
+	it, _ := itunes.DecodeFeed(rf.Extensions)
 
 	f := &Feed{
 		ID:           atomExtValue(rf.Extensions, "id"),
@@ -41,34 +41,34 @@ func (p *Parser) translateRSS(rf *rss.Feed, baseURL *url.URL) *Feed {
 		Version:      rf.Version,
 	}
 
-	if f.Title == "" && hasDC {
+	if f.Title == "" {
 		f.Title = firstNonEmpty(d.Title)
 	}
-	if f.Description == "" && hasDC {
+	if f.Description == "" {
 		f.Description = firstNonEmpty(d.Description)
 	}
-	if f.Description == "" && hasIT {
+	if f.Description == "" {
 		f.Description = it.Summary
 	}
-	if f.Language == "" && hasDC {
+	if f.Language == "" {
 		f.Language = firstNonEmpty(d.Language)
 	}
-	if f.Copyright == "" && hasDC {
+	if f.Copyright == "" {
 		f.Copyright = firstNonEmpty(d.Rights)
 	}
 
 	if rf.LastBuildDateRaw != "" {
 		f.Updated = rf.LastBuildDate
 		f.UpdatedRaw = rf.LastBuildDateRaw
-	} else if raw := firstNonEmpty(d.Date); hasDC && raw != "" {
+	} else if raw := firstNonEmpty(d.Date); raw != "" {
 		f.UpdatedRaw = raw
 		f.Updated = p.parseDate(raw)
 	}
 
 	f.Link, f.FeedLink, f.Links = translateRSSLinks(rf.Link, rf.Links, rf.Extensions)
-	f.Authors = translateRSSFeedAuthors(rf, d, hasDC, it, hasIT, baseURL)
-	f.Image = translateRSSFeedImage(rf, it, hasIT)
-	f.Categories = translateRSSCategories(rf.Categories, d, hasDC, it.Categories, it.Keywords, rf.Extensions)
+	f.Authors = translateRSSFeedAuthors(rf, d, it, baseURL)
+	f.Image = translateRSSFeedImage(rf, it)
+	f.Categories = translateRSSCategories(rf.Categories, d, it.Categories, it.Keywords, rf.Extensions)
 
 	for i := range rf.Items {
 		f.Items = append(f.Items, p.translateRSSItem(&rf.Items[i], baseURL))
@@ -77,8 +77,8 @@ func (p *Parser) translateRSS(rf *rss.Feed, baseURL *url.URL) *Feed {
 }
 
 func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
-	d, hasDC := dc.Decode(ri.Extensions)
-	it, hasIT := itunes.DecodeItem(ri.Extensions)
+	d, _ := dc.Decode(ri.Extensions)
+	it, _ := itunes.DecodeItem(ri.Extensions)
 
 	item := Item{
 		ID:          ri.GUID.Value,
@@ -88,13 +88,13 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 		Extensions:  ri.Extensions,
 	}
 
-	if item.Title == "" && hasDC {
+	if item.Title == "" {
 		item.Title = firstNonEmpty(d.Title)
 	}
-	if item.Description == "" && hasDC {
+	if item.Description == "" {
 		item.Description = firstNonEmpty(d.Description)
 	}
-	if item.Description == "" && hasIT {
+	if item.Description == "" {
 		item.Description = it.Summary
 	}
 	if item.Description == "" {
@@ -112,10 +112,7 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 		}
 	}
 
-	dcDate := ""
-	if hasDC {
-		dcDate = firstNonEmpty(d.Date)
-	}
+	dcDate := firstNonEmpty(d.Date)
 
 	if ri.PubDateRaw != "" {
 		item.Published = ri.PubDate
@@ -138,8 +135,8 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 	}
 
 	item.Link, _, item.Links = translateRSSLinks(ri.Link, ri.Links, ri.Extensions)
-	item.Authors = translateRSSItemAuthors(ri, d, hasDC, it, hasIT, baseURL)
-	item.Categories = translateRSSCategories(ri.Categories, d, hasDC, nil, it.Keywords, ri.Extensions)
+	item.Authors = translateRSSItemAuthors(ri, d, it, baseURL)
+	item.Categories = translateRSSCategories(ri.Categories, d, nil, it.Keywords, ri.Extensions)
 
 	if len(ri.Enclosures) > 0 {
 		item.Enclosures = make([]Enclosure, len(ri.Enclosures))
@@ -166,7 +163,7 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 		})
 	}
 
-	item.Image = translateRSSItemImage(item.Enclosures, ri.Extensions, it, hasIT)
+	item.Image = translateItemImage(it.Image, ri.Extensions, item.Enclosures)
 	return item
 }
 
@@ -228,25 +225,21 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 	return link, feedLink, links
 }
 
-func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, hasDC bool, it itunes.Feed, hasIT bool, baseURL *url.URL) []Person {
+func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, it itunes.Feed, baseURL *url.URL) []Person {
 	if p, ok := personFromText(rf.ManagingEditor); ok {
 		return []Person{p}
 	}
-	if hasDC {
-		if ps := personsFromTexts(d.Author); len(ps) > 0 {
-			return ps
-		}
-		if ps := personsFromTexts(d.Creator); len(ps) > 0 {
-			return ps
-		}
+	if ps := personsFromTexts(d.Author); len(ps) > 0 {
+		return ps
 	}
-	if hasIT {
-		if p, ok := personFromText(it.Author); ok {
-			return []Person{p}
-		}
-		if it.Owner.Name != "" || it.Owner.Email != "" {
-			return []Person{{Name: it.Owner.Name, Email: it.Owner.Email}}
-		}
+	if ps := personsFromTexts(d.Creator); len(ps) > 0 {
+		return ps
+	}
+	if p, ok := personFromText(it.Author); ok {
+		return []Person{p}
+	}
+	if it.Owner.Name != "" || it.Owner.Email != "" {
+		return []Person{{Name: it.Owner.Name, Email: it.Owner.Email}}
 	}
 	if p, ok := personFromText(rf.WebMaster); ok {
 		return []Person{p}
@@ -254,27 +247,23 @@ func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, hasDC bool, it itunes
 	return atomExtAuthors(rf.Extensions, baseURL)
 }
 
-func translateRSSItemAuthors(ri *rss.Item, d dc.Extension, hasDC bool, it itunes.Item, hasIT bool, baseURL *url.URL) []Person {
+func translateRSSItemAuthors(ri *rss.Item, d dc.Extension, it itunes.Item, baseURL *url.URL) []Person {
 	if p, ok := personFromText(ri.Author); ok {
 		return []Person{p}
 	}
-	if hasDC {
-		if ps := personsFromTexts(d.Author); len(ps) > 0 {
-			return ps
-		}
-		if ps := personsFromTexts(d.Creator); len(ps) > 0 {
-			return ps
-		}
+	if ps := personsFromTexts(d.Author); len(ps) > 0 {
+		return ps
 	}
-	if hasIT {
-		if p, ok := personFromText(it.Author); ok {
-			return []Person{p}
-		}
+	if ps := personsFromTexts(d.Creator); len(ps) > 0 {
+		return ps
+	}
+	if p, ok := personFromText(it.Author); ok {
+		return []Person{p}
 	}
 	return atomExtAuthors(ri.Extensions, baseURL)
 }
 
-func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
+func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed) Image {
 	if rf.Image.URL != "" {
 		return Image{
 			URL:    rf.Image.URL,
@@ -283,7 +272,7 @@ func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
 			Height: rf.Image.Height,
 		}
 	}
-	if hasIT && it.Image != "" {
+	if it.Image != "" {
 		return Image{URL: it.Image}
 	}
 	if img := mediaFirstImage(rf.Extensions); img.URL != "" {
@@ -292,24 +281,9 @@ func translateRSSFeedImage(rf *rss.Feed, it itunes.Feed, hasIT bool) Image {
 	return Image{}
 }
 
-func translateRSSItemImage(enclosures []Enclosure, exts ext.Extensions, it itunes.Item, hasIT bool) Image {
-	if hasIT && it.Image != "" {
-		return Image{URL: it.Image}
-	}
-	if img := mediaFirstImage(exts); img.URL != "" {
-		return img
-	}
-	for _, enc := range enclosures {
-		if enc.URL != "" && hasImageMIME(enc.Type) {
-			return Image{URL: enc.URL}
-		}
-	}
-	return Image{}
-}
-
 func translateRSSCategories(
 	cats []rss.Category,
-	d dc.Extension, hasDC bool,
+	d dc.Extension,
 	itCats []itunes.Category, itKeywords []string,
 	exts ext.Extensions,
 ) []Category {
@@ -347,10 +321,8 @@ func translateRSSCategories(
 	for _, kw := range itKeywords {
 		add(Category{Term: kw})
 	}
-	if hasDC {
-		for _, subj := range d.Subject {
-			add(Category{Term: subj})
-		}
+	for _, subj := range d.Subject {
+		add(Category{Term: subj})
 	}
 	for _, el := range findAtomExt(exts, "category") {
 		add(Category{
@@ -364,7 +336,7 @@ func translateRSSCategories(
 
 // --- Atom Translation ---
 
-func (p *Parser) translateAtom(af *atom.Feed) *Feed {
+func translateAtom(af *atom.Feed) *Feed {
 	f := &Feed{
 		ID:          af.ID,
 		Title:       af.Title,
@@ -454,23 +426,9 @@ func translateAtomEntry(e *atom.Entry, feedAuthors []Person) Item {
 		}
 	}
 
-	item.Image = translateAtomEntryImage(e, item.Enclosures)
+	it, _ := itunes.DecodeItem(e.Extensions)
+	item.Image = translateItemImage(it.Image, e.Extensions, item.Enclosures)
 	return item
-}
-
-func translateAtomEntryImage(e *atom.Entry, enclosures []Enclosure) Image {
-	if it, ok := itunes.DecodeItem(e.Extensions); ok && it.Image != "" {
-		return Image{URL: it.Image}
-	}
-	if img := mediaFirstImage(e.Extensions); img.URL != "" {
-		return img
-	}
-	for _, enc := range enclosures {
-		if enc.URL != "" && hasImageMIME(enc.Type) {
-			return Image{URL: enc.URL}
-		}
-	}
-	return Image{}
 }
 
 func translateAtomLinks(atomLinks []atom.Link) (link, feedLink string, links []Link) {
@@ -524,7 +482,7 @@ func translateAtomCategories(cs []atom.Category) []Category {
 
 // --- JSON Feed Translation ---
 
-func (p *Parser) translateJSONFeed(jf *jsonfeed.Feed) *Feed {
+func translateJSONFeed(jf *jsonfeed.Feed) *Feed {
 	f := &Feed{
 		Title:       jf.Title,
 		Description: jf.Description,
@@ -560,12 +518,12 @@ func (p *Parser) translateJSONFeed(jf *jsonfeed.Feed) *Feed {
 	f.Authors = translateJSONAuthors(jf.Authors, jf.Author)
 
 	for i := range jf.Items {
-		f.Items = append(f.Items, p.translateJSONItem(&jf.Items[i], f.Authors))
+		f.Items = append(f.Items, translateJSONItem(&jf.Items[i], f.Authors))
 	}
 	return f
 }
 
-func (p *Parser) translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item {
+func translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item {
 	item := Item{
 		ID:           ji.ID,
 		Title:        ji.Title,
@@ -628,12 +586,7 @@ func translateJSONItemImage(ji *jsonfeed.Item, enclosures []Enclosure) Image {
 	if ji.BannerImage != "" {
 		return Image{URL: ji.BannerImage}
 	}
-	for _, enc := range enclosures {
-		if enc.URL != "" && hasImageMIME(enc.Type) {
-			return Image{URL: enc.URL}
-		}
-	}
-	return Image{}
+	return firstImageEnclosure(enclosures)
 }
 
 func translateJSONAuthors(authors []jsonfeed.Author, single jsonfeed.Author) []Person {
@@ -839,6 +792,25 @@ func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 		}
 	}
 	return out
+}
+
+func translateItemImage(itunesImg string, exts ext.Extensions, enclosures []Enclosure) Image {
+	if itunesImg != "" {
+		return Image{URL: itunesImg}
+	}
+	if img := mediaFirstImage(exts); img.URL != "" {
+		return img
+	}
+	return firstImageEnclosure(enclosures)
+}
+
+func firstImageEnclosure(enclosures []Enclosure) Image {
+	for _, enc := range enclosures {
+		if enc.URL != "" && hasImageMIME(enc.Type) {
+			return Image{URL: enc.URL}
+		}
+	}
+	return Image{}
 }
 
 func mediaFirstImage(exts ext.Extensions) Image {

@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/xml"
 	"errors"
 	"fmt"
 	"io"
@@ -91,9 +92,11 @@ func ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed, error) {
 }
 
 // ParseURL fetches rawURL with ctx using http.DefaultClient, parses the
-// response with the default Parser, and closes the body. For custom HTTP
-// clients, headers, retries, or conditional GET, fetch with net/http and call
-// ParseResponse.
+// response with the default Parser, and closes the body.
+//
+// Because ParseURL uses http.DefaultClient (which has no default timeout and
+// follows redirects automatically), production servers fetching untrusted URLs
+// should configure their own http.Client and pass the response to ParseResponse.
 func ParseURL(ctx context.Context, rawURL string, opts ...ParseOption) (*Feed, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -144,32 +147,32 @@ func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
 
 	var src io.Reader = br
 	var format Format
-	var checkedHTML bool
-	var isHTML bool
 	if startsWithJSONObject(prefix) {
 		format = FormatJSON
 	} else {
-		format = detectXMLFormat(prefix, cfg.contentType)
+		var isHTML bool
+		format, isHTML = detectXMLOrHTML(prefix, cfg.contentType)
+		if isHTML {
+			return nil, ErrHTMLDocument
+		}
 		// If the initial 4 KB window filled without finding an XML root tag
 		// (for example due to a large license comment or DOCTYPE banner),
 		// extend sniffing up to maxDetectionPeekSize without allocating on
 		// the common path.
 		if format == FormatUnknown && len(prefix) == detectionPeekSize {
-			isHTML = looksLikeHTML(prefix, cfg.contentType)
-			checkedHTML = true
-			if !isHTML {
-				head := make([]byte, maxDetectionPeekSize)
-				n, rerr := io.ReadFull(br, head)
-				if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
-					if lr != nil && lr.Err() == ErrDocumentTooLarge {
-						return nil, ErrDocumentTooLarge
-					}
-					return nil, rerr
+			head := make([]byte, maxDetectionPeekSize)
+			n, rerr := io.ReadFull(br, head)
+			if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
+				if lr != nil && lr.Err() == ErrDocumentTooLarge {
+					return nil, ErrDocumentTooLarge
 				}
-				prefix = head[:n]
-				src = io.MultiReader(bytes.NewReader(prefix), br)
-				format = detectXMLFormat(prefix, cfg.contentType)
-				checkedHTML = false
+				return nil, rerr
+			}
+			prefix = head[:n]
+			src = io.MultiReader(bytes.NewReader(prefix), br)
+			format, isHTML = detectXMLOrHTML(prefix, cfg.contentType)
+			if isHTML {
+				return nil, ErrHTMLDocument
 			}
 		}
 	}
@@ -200,7 +203,7 @@ func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
 		if perr != nil {
 			err = perr
 		} else {
-			f = p.translateAtom(af)
+			f = translateAtom(af)
 			if cfg.keepSource {
 				f.source = af
 			}
@@ -213,18 +216,12 @@ func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
 			}
 			err = perr
 		} else {
-			f = p.translateJSONFeed(jf)
+			f = translateJSONFeed(jf)
 			if cfg.keepSource {
 				f.source = jf
 			}
 		}
 	default:
-		if !checkedHTML {
-			isHTML = looksLikeHTML(prefix, cfg.contentType)
-		}
-		if isHTML {
-			return nil, ErrHTMLDocument
-		}
 		return nil, ErrUnknownFormat
 	}
 
@@ -398,64 +395,43 @@ func annotateHTMLResponse(err error, contentType string, statusCode int) error {
 	return err
 }
 
-func detectXMLFormat(data []byte, contentType string) Format {
-	c := xmlfeed.NewCursor(bytes.NewReader(data), xmlfeed.CursorConfig{
-		ContentType: contentType,
-		MaxDepth:    16,
-	})
+func detectXMLOrHTML(data []byte, contentType string) (Format, bool) {
+	dec := xmlfeed.NewXMLDecoder(bytes.NewReader(data), contentType)
 	for {
-		ev, err := c.Next()
+		tok, err := dec.Token()
 		if err != nil {
-			return FormatUnknown
+			return FormatUnknown, false
 		}
-		switch ev {
-		case xmlfeed.Text:
-			if strings.TrimSpace(c.Text()) != "" {
-				return FormatUnknown
+		switch t := tok.(type) {
+		case xml.Directive:
+			if isDoctypeHTML(t) {
+				return FormatUnknown, true
 			}
-		case xmlfeed.StartTag:
-			switch strings.ToLower(c.Name()) {
+		case xml.CharData:
+			if len(bytes.TrimSpace(t)) > 0 {
+				return FormatUnknown, false
+			}
+		case xml.StartElement:
+			switch strings.ToLower(t.Name.Local) {
 			case "rss", "rdf":
-				return FormatRSS
+				return FormatRSS, false
 			case "feed":
-				return FormatAtom
+				return FormatAtom, false
+			case "html", "head", "body":
+				return FormatUnknown, true
 			default:
-				return FormatUnknown
+				return FormatUnknown, false
 			}
-		case xmlfeed.EndDocument:
-			return FormatUnknown
 		}
 	}
 }
 
-func startsWithJSONObject(data []byte) bool {
-	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	data = bytes.TrimLeft(data, " \r\n\t")
-	return len(data) > 0 && data[0] == '{'
-}
-
-func looksLikeHTML(data []byte, contentType string) bool {
-	decoded, err := io.ReadAll(xmlfeed.NewXMLReader(bytes.NewReader(data), contentType))
-	if err != nil {
-		decoded = data
-	}
-	trimmed := skipLeadingHTMLTrivia(decoded)
-	const window = 64
-	if len(trimmed) > window {
-		trimmed = trimmed[:window]
-	}
-	head := strings.ToLower(string(trimmed))
-	return startsWithDoctypeHTML(head) ||
-		startsWithTag(head, "html") ||
-		startsWithTag(head, "head") ||
-		startsWithTag(head, "body")
-}
-
-func startsWithDoctypeHTML(head string) bool {
-	if !strings.HasPrefix(head, "<!doctype") {
+func isDoctypeHTML(dir xml.Directive) bool {
+	s := strings.ToLower(strings.TrimLeft(string(dir), " \t\r\n"))
+	if !strings.HasPrefix(s, "doctype") {
 		return false
 	}
-	rest := head[len("<!doctype"):]
+	rest := s[len("doctype"):]
 	trimmed := strings.TrimLeft(rest, " \t\r\n")
 	if len(trimmed) == len(rest) || !strings.HasPrefix(trimmed, "html") {
 		return false
@@ -471,40 +447,8 @@ func startsWithDoctypeHTML(head string) bool {
 	return false
 }
 
-func skipLeadingHTMLTrivia(data []byte) []byte {
-	const ws = " \r\n\t"
-	for {
-		data = bytes.TrimLeft(data, ws)
-		switch {
-		case bytes.HasPrefix(data, []byte("<!--")):
-			end := bytes.Index(data[4:], []byte("-->"))
-			if end < 0 {
-				return data
-			}
-			data = data[4+end+3:]
-		case bytes.HasPrefix(data, []byte("<?")):
-			end := bytes.Index(data[2:], []byte("?>"))
-			if end < 0 {
-				return data
-			}
-			data = data[2+end+2:]
-		default:
-			return data
-		}
-	}
-}
-
-func startsWithTag(head, tag string) bool {
-	if !strings.HasPrefix(head, "<"+tag) {
-		return false
-	}
-	rest := head[1+len(tag):]
-	if rest == "" {
-		return true
-	}
-	switch rest[0] {
-	case ' ', '\t', '\r', '\n', '>', '/':
-		return true
-	}
-	return false
+func startsWithJSONObject(data []byte) bool {
+	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
+	data = bytes.TrimLeft(data, " \r\n\t")
+	return len(data) > 0 && data[0] == '{'
 }
