@@ -42,4 +42,12 @@ func TestDecode(t *testing.T) {
 		!reflect.DeepEqual(d.Language, []string{"v-language"}) {
 		t.Errorf("unexpected dc: %+v", d)
 	}
+
+	// Unrecognized or empty dc elements must return ok=false and never append "".
+	if _, ok := dc.Decode(ext.Extensions{
+		{Space: ns, Prefix: "dc", Name: "unknown", Value: "x"},
+		{Space: ns, Prefix: "dc", Name: "creator", Value: ""},
+	}); ok {
+		t.Error("expected ok=false for unrecognized/empty dc elements")
+	}
 }

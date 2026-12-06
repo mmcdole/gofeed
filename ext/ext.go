@@ -1,6 +1,19 @@
 // Package ext provides the structured, ordered XML extension tree used across
 // gofeed/v2 to preserve non-schema namespaced elements and unknown plain
 // elements without losing document order, attributes, or nesting.
+//
+// Namespace queries ([Extensions.Find], [Extensions.First], [Extensions.Value],
+// [Extensions.Values], [MatchNamespace], and [Element.AttrNS]) recognize the
+// following canonical short prefixes (matched by normalized namespace URI, and
+// protected against collisions with unrelated URIs reusing the same prefix):
+//
+//	atom, atom03, cc, content, creativecommons, dc, dcterms, feedburner,
+//	foaf, geo, georss, gml, itunes, media, opensearch, podcast, prism,
+//	psc, rdf, rdfs, slash, sy, thr, wfw, xhtml, xlink, xml, yt
+//
+// Any other short prefix matches the element's declared XML prefix directly,
+// and full namespace URIs match ignoring http/https scheme, case, and trailing
+// slashes.
 package ext
 
 import (
@@ -24,12 +37,12 @@ type Attr struct {
 // direct character data segments are joined into Value and nested tags are
 // stored as Children.
 type Element struct {
-	Space    string    `json:"space,omitzero"`
-	Prefix   string    `json:"prefix,omitzero"`
-	Name     string    `json:"name"`
-	Attrs    []Attr    `json:"attrs,omitzero"`
-	Value    string    `json:"value,omitzero"`
-	Children []Element `json:"children,omitzero"`
+	Space    string     `json:"space,omitzero"`
+	Prefix   string     `json:"prefix,omitzero"`
+	Name     string     `json:"name"`
+	Attrs    []Attr     `json:"attrs,omitzero"`
+	Value    string     `json:"value,omitzero"`
+	Children Extensions `json:"children,omitzero"`
 }
 
 // Attr returns the value of the first attribute with the given local name
@@ -74,7 +87,24 @@ func (e Element) AttrNS(space, name string) (string, bool) {
 			}
 			continue
 		}
-		if a.Space == space || (a.Space != "" && ns.CanonicalPrefix(a.Space) == space) {
+		if a.Space == "" {
+			continue
+		}
+		if a.Space == space {
+			return a.Value, true
+		}
+		aSpace := normalizeXMLSpace(a.Space)
+		qSpace := normalizeXMLSpace(space)
+		if aSpace == qSpace {
+			return a.Value, true
+		}
+		if isURI(qSpace) {
+			if ns.NormalizeURI(aSpace) == ns.NormalizeURI(qSpace) {
+				return a.Value, true
+			}
+			continue
+		}
+		if canon := ns.CanonicalPrefix(aSpace); canon != "" && strings.EqualFold(canon, qSpace) {
 			return a.Value, true
 		}
 	}
@@ -106,7 +136,7 @@ func (e Extensions) Find(space, name string) []Element {
 }
 
 // First returns the first element matching namespace space and local name
-// (case-insensitive).
+// (case-insensitive). Pass name == "" or "*" to match any element name.
 func (e Extensions) First(space, name string) (Element, bool) {
 	for _, el := range e {
 		if !MatchNamespace(el, space) {
@@ -120,8 +150,9 @@ func (e Extensions) First(space, name string) (Element, bool) {
 	return Element{}, false
 }
 
-// Value returns the trimmed text value of the first element matching namespace
-// space and local name (case-insensitive), or "" if none match.
+// Value returns the Value of the first element matching namespace space and
+// local name (case-insensitive; "" or "*" matches any name), or "" if none
+// match.
 func (e Extensions) Value(space, name string) string {
 	if el, ok := e.First(space, name); ok {
 		return el.Value
@@ -129,8 +160,8 @@ func (e Extensions) Value(space, name string) string {
 	return ""
 }
 
-// Values returns the text values of all elements matching namespace space and
-// local name (case-insensitive).
+// Values returns the Value of all elements matching namespace space and local
+// name (case-insensitive; "" or "*" matches any name).
 func (e Extensions) Values(space, name string) []string {
 	var out []string
 	for _, el := range e {
@@ -145,8 +176,8 @@ func (e Extensions) Values(space, name string) []string {
 	return out
 }
 
-// MatchNamespace reports whether el belongs to namespace space, matching exact
-// URI, canonical prefix, or declared prefix.
+// MatchNamespace reports whether el belongs to namespace space, matching
+// normalized URI, canonical prefix, or declared prefix.
 //
 // When space == "", it matches only plain unnamespaced elements (both Space and
 // Prefix empty). When space is a known canonical prefix (e.g. "media", "dc",
@@ -162,12 +193,36 @@ func MatchNamespace(el Element, space string) bool {
 		return true
 	}
 	if el.Space != "" {
-		if ns.CanonicalPrefix(el.Space) == space {
+		if isURI(space) {
+			return ns.NormalizeURI(el.Space) == ns.NormalizeURI(space)
+		}
+		if canon := ns.CanonicalPrefix(el.Space); canon != "" && strings.EqualFold(canon, space) {
 			return true
 		}
 		if ns.IsCanonicalPrefix(space) {
 			return false
 		}
+		return el.Prefix != "" && strings.EqualFold(el.Prefix, space)
 	}
-	return el.Prefix != "" && strings.EqualFold(el.Prefix, space)
+	if el.Prefix == "" {
+		return false
+	}
+	if strings.EqualFold(el.Prefix, space) {
+		return true
+	}
+	if canon := ns.CanonicalPrefix(space); canon != "" {
+		return strings.EqualFold(el.Prefix, canon)
+	}
+	return false
+}
+
+func isURI(s string) bool {
+	return strings.ContainsAny(s, ":/")
+}
+
+func normalizeXMLSpace(s string) string {
+	if strings.EqualFold(strings.TrimSpace(s), "xml") {
+		return "http://www.w3.org/XML/1998/namespace"
+	}
+	return s
 }

@@ -1,4 +1,4 @@
-package xmlutil
+package xmlfeed
 
 import (
 	"bytes"
@@ -13,6 +13,7 @@ import (
 	"golang.org/x/text/encoding/japanese"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/encoding/unicode/utf32"
 )
 
 func mustEncode(t *testing.T, enc encoding.Encoding, s string) []byte {
@@ -313,5 +314,39 @@ func TestNewXMLParser_UTF16AndISO2022JP(t *testing.T) {
 	}
 	if text != "日本語" {
 		t.Errorf("ISO-2022-JP text = %q, want %q", text, "日本語")
+	}
+}
+
+func TestXMLReader_UnexpectedEOFAndUTF32AndStrictUTF16Sniff(t *testing.T) {
+	// io.ErrUnexpectedEOF within the 1 KiB sniff window must be propagated, not swallowed as io.EOF.
+	trunc := io.MultiReader(strings.NewReader("<rss>"), errReader{err: io.ErrUnexpectedEOF})
+	_, err := io.ReadAll(NewXMLReader(trunc, ""))
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("truncated stream err = %v, want io.ErrUnexpectedEOF", err)
+	}
+
+	// UTF-32LE and UTF-32BE BOMs must decode cleanly instead of misdetecting as UTF-16LE.
+	for _, tc := range []struct {
+		name string
+		enc  encoding.Encoding
+	}{
+		{"UTF-32LE", utf32.UTF32(utf32.LittleEndian, utf32.UseBOM)},
+		{"UTF-32BE", utf32.UTF32(utf32.BigEndian, utf32.UseBOM)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := mustEncode(t, tc.enc, `<root>café 🚀</root>`)
+			got, err := io.ReadAll(NewXMLReader(bytes.NewReader(doc), ""))
+			if err != nil {
+				t.Fatalf("ReadAll: %v", err)
+			}
+			if string(got) != `<root>café 🚀</root>` {
+				t.Errorf("got %q", string(got))
+			}
+		})
+	}
+
+	// Corrupted UTF-8 starting with spaces and NUL bytes must not sniff as UTF-16LE.
+	if enc := sniffUTF16WithoutBOM([]byte(" \x00 \x00<rss/>")); enc != nil {
+		t.Errorf("sniffUTF16WithoutBOM falsely detected %v on space+NUL prefix", enc)
 	}
 }

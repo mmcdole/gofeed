@@ -1,6 +1,7 @@
 package rss
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"net/url"
@@ -9,34 +10,30 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
 	"github.com/mmcdole/gofeed/v2/internal/ns"
-	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
+	"github.com/mmcdole/gofeed/v2/internal/xmlfeed"
 )
 
 var (
 	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
 	// document size.
-	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
+	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
 
 	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
 	// maximum element depth.
-	ErrMaxDepthExceeded = xmlutil.ErrMaxDepthExceeded
+	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 
 var nativeNamespaces = []string{
 	"",
 	"rss",
 	"rdf",
-	xmlutil.RDFNamespace,
-	xmlutil.RSS10Namespace,
-	xmlutil.RSS09Namespace,
-	xmlutil.RSS09AltNamespace,
+	xmlfeed.RDFNamespace,
+	xmlfeed.RSS10Namespace,
+	xmlfeed.RSS09Namespace,
+	xmlfeed.RSS09AltNamespace,
 }
-
-const (
-	contentNamespace      = "http://purl.org/rss/1.0/modules/content"
-	contentNamespaceHTTPS = "https://purl.org/rss/1.0/modules/content"
-)
 
 // Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. A Parser is immutable after
 // construction and safe for concurrent use across goroutines. The zero value
@@ -67,8 +64,16 @@ func Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	return defaultParser.Parse(r, opts...)
 }
 
+// ParseString parses an RSS XML string into a *Feed using the default Parser.
+func ParseString(s string, opts ...ParseOption) (*Feed, error) {
+	return defaultParser.ParseString(s, opts...)
+}
+
 // Parse parses an RSS XML stream into a *Feed.
 func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	if r == nil {
+		return nil, errors.New("rss: nil reader")
+	}
 	var cfg parseConfig
 	for _, opt := range opts {
 		if opt != nil {
@@ -76,13 +81,13 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		}
 	}
 
-	var lr *xmlutil.LimitedReader
+	var lr *feed.LimitedReader
 	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = xmlutil.NewLimitedReader(r, lim)
+		lr = feed.NewLimitedReader(r, lim)
 		r = lr
 	}
 
-	c := xmlutil.NewCursor(r, xmlutil.CursorConfig{
+	c := xmlfeed.NewCursor(r, xmlfeed.CursorConfig{
 		ContentType: cfg.contentType,
 		BaseURL:     cfg.baseURL,
 		MaxDepth:    p.maxElementDepth(),
@@ -95,35 +100,46 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		return nil, err
 	}
 
-	feed, err := p.parseRoot(c)
+	f, err := p.parseRoot(c)
 	if lr != nil && lr.Err() == ErrDocumentTooLarge {
 		return nil, ErrDocumentTooLarge
 	}
 	if err != nil {
 		return nil, err
 	}
-	return feed, nil
+	return f, nil
+}
+
+// ParseString parses an RSS XML string into a *Feed.
+func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
+	return p.Parse(strings.NewReader(s), opts...)
 }
 
 // Option configures an rss.Parser constructed via NewParser.
 type Option func(*Parser)
 
-// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable.
+// WithMaxDocumentSize sets the maximum input size in bytes. Pass 0 to disable;
+// negative values use the default (32 MiB).
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
 		if n < 0 {
-			n = 0
+			p.maxBytes = 0
+			p.maxBytesSet = false
+			return
 		}
 		p.maxBytes = n
 		p.maxBytesSet = true
 	}
 }
 
-// WithMaxDepth sets the maximum XML element nesting depth. Pass 0 to disable.
+// WithMaxDepth sets the maximum XML element nesting depth. Pass 0 to disable;
+// negative values use the default (128).
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
 		if n < 0 {
-			n = 0
+			p.maxDepth = 0
+			p.maxDepthSet = false
+			return
 		}
 		p.maxDepth = n
 		p.maxDepthSet = true
@@ -149,7 +165,7 @@ type parseConfig struct {
 // WithBaseURL sets a fallback base URL used to resolve relative URLs.
 func WithBaseURL(rawURL string) ParseOption {
 	return func(c *parseConfig) {
-		c.baseURL = xmlutil.ParseBaseURL(rawURL)
+		c.baseURL = feed.ParseBaseURL(rawURL)
 	}
 }
 
@@ -164,14 +180,14 @@ func (p *Parser) maxDocumentSize() int64 {
 	if p.maxBytesSet {
 		return p.maxBytes
 	}
-	return xmlutil.DefaultMaxDocumentSize
+	return feed.DefaultMaxDocumentSize
 }
 
 func (p *Parser) maxElementDepth() int {
 	if p.maxDepthSet {
 		return p.maxDepth
 	}
-	return xmlutil.DefaultMaxDepth
+	return feed.DefaultMaxDepth
 }
 
 func (p *Parser) parseDate(raw string) time.Time {
@@ -180,7 +196,7 @@ func (p *Parser) parseDate(raw string) time.Time {
 	}
 	fn := p.dateParser
 	if fn == nil {
-		fn = xmlutil.ParseDate
+		fn = feed.ParseDate
 	}
 	t, err := fn(raw)
 	if err != nil {
@@ -189,20 +205,26 @@ func (p *Parser) parseDate(raw string) time.Time {
 	return t
 }
 
-func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
+func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 	rootName := strings.ToLower(c.Name())
 	if rootName != "rss" && rootName != "rdf" {
 		return nil, fmt.Errorf("rss: expected <rss> or <rdf> root element, got <%s>", c.Name())
 	}
 
 	isRDF := rootName == "rdf"
-	ver := p.parseVersion(c, isRDF)
+	ver := parseVersion(c, isRDF)
+	rootLang := c.Lang()
 
-	// Tolerate a bogus default namespace stamped on <rss> unless it is a
-	// recognized extension namespace.
+	// Tolerate a bogus default namespace stamped on <rss> or <rdf:RDF> unless
+	// it is a recognized extension namespace.
 	native := nativeNamespaces
-	if space := c.RawSpace(); space != "" && !ns.IsCanonicalNamespace(space) {
+	if space := c.RawSpace(); space != "" && !c.InNamespace(nativeNamespaces...) && !ns.IsCanonicalNamespace(space) {
 		native = append([]string{space}, nativeNamespaces...)
+	}
+	if isRDF {
+		if def := c.DefaultNamespace(); def != "" && !ns.IsCanonicalNamespace(def) {
+			native = append([]string{def}, native...)
+		}
 	}
 
 	var channel *Feed
@@ -220,16 +242,20 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 			rootExts = append(rootExts, el)
 			return nil
 		}
-		switch name {
-		case "channel":
-			if isRDF && ver == "" {
+		if isRDF && ver == "" {
+			if name == "channel" || name == "item" || name == "image" || name == "textinput" {
 				ver = rssVersionForNamespace(c.RawSpace())
 			}
+		}
+		switch name {
+		case "channel":
 			ch, err := p.parseChannel(c, native)
 			if err != nil {
 				return err
 			}
-			channel = ch
+			if channel == nil {
+				channel = ch
+			}
 		case "item":
 			it, err := p.parseItem(c, native)
 			if err != nil {
@@ -237,17 +263,21 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 			}
 			rootItems = append(rootItems, it)
 		case "image":
-			img, err := p.parseImage(c, native)
+			img, err := parseImage(c, native)
 			if err != nil {
 				return err
 			}
-			rootImage = img
+			if rootImage == (Image{}) && img != (Image{}) {
+				rootImage = img
+			}
 		case "textinput":
-			ti, err := p.parseTextInput(c, native)
+			ti, err := parseTextInput(c, native)
 			if err != nil {
 				return err
 			}
-			rootTextInput = ti
+			if rootTextInput == (TextInput{}) && ti != (TextInput{}) {
+				rootTextInput = ti
+			}
 		default:
 			el, err := c.ReadExtension()
 			if err != nil {
@@ -262,7 +292,7 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 	}
 
 	if channel == nil {
-		channel = &Feed{Items: []Item{}}
+		channel = &Feed{Items: []Item{}, Language: rootLang}
 	}
 	if len(rootItems) > 0 {
 		channel.Items = append(channel.Items, rootItems...)
@@ -283,7 +313,7 @@ func (p *Parser) parseRoot(c *xmlutil.Cursor) (*Feed, error) {
 	return channel, nil
 }
 
-func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
+func parseVersion(c *xmlfeed.Cursor, isRDF bool) string {
 	if isRDF {
 		if ver := rssVersionForNamespace(c.DefaultNamespace()); ver != "" {
 			return ver
@@ -302,21 +332,24 @@ func (p *Parser) parseVersion(c *xmlutil.Cursor, isRDF bool) string {
 		}
 		return fallback
 	}
-	return strings.TrimSpace(c.AttrValue("version"))
+	if v, ok := c.AttrNS("", "version"); ok {
+		return strings.TrimSpace(v)
+	}
+	return ""
 }
 
 func rssVersionForNamespace(space string) string {
-	switch space {
-	case xmlutil.RSS10Namespace:
+	switch ns.NormalizeURI(space) {
+	case ns.NormalizeURI(xmlfeed.RSS10Namespace):
 		return "1.0"
-	case xmlutil.RSS09Namespace, xmlutil.RSS09AltNamespace:
+	case ns.NormalizeURI(xmlfeed.RSS09Namespace), ns.NormalizeURI(xmlfeed.RSS09AltNamespace):
 		return "0.9"
 	default:
 		return ""
 	}
 }
 
-func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error) {
+func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error) {
 	f := &Feed{
 		Items:    []Item{},
 		Language: c.Lang(),
@@ -334,12 +367,20 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 		var err error
 		switch name {
 		case "title":
-			f.Title, err = c.ReadMarkup()
+			var v string
+			v, err = c.ReadMarkup()
+			if err == nil && (f.Title == "" || v != "") {
+				f.Title = v
+			}
 		case "description":
 			xmlBase := c.XMLBase()
-			f.Description, err = c.ReadMarkup()
+			var v string
+			v, err = c.ReadMarkup()
 			if err == nil && xmlBase != nil {
-				f.Description, _ = xmlutil.ResolveHTML(xmlBase, f.Description)
+				v = xmlfeed.ResolveHTML(xmlBase, v)
+			}
+			if err == nil && (f.Description == "" || v != "") {
+				f.Description = v
 			}
 		case "link":
 			link, lerr := parseLink(c)
@@ -361,39 +402,77 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 				f.Language = lang
 			}
 		case "copyright":
-			f.Copyright, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.Copyright == "" || v != "") {
+				f.Copyright = v
+			}
 		case "managingeditor":
-			f.ManagingEditor, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.ManagingEditor == "" || v != "") {
+				f.ManagingEditor = v
+			}
 		case "webmaster":
-			f.WebMaster, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.WebMaster == "" || v != "") {
+				f.WebMaster = v
+			}
 		case "pubdate":
-			f.PubDateRaw, err = c.ReadText()
-			if err == nil {
-				f.PubDate = p.parseDate(f.PubDateRaw)
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.PubDateRaw == "" || v != "") {
+				f.PubDateRaw = v
+				f.PubDate = p.parseDate(v)
 			}
 		case "lastbuilddate":
-			f.LastBuildDateRaw, err = c.ReadText()
-			if err == nil {
-				f.LastBuildDate = p.parseDate(f.LastBuildDateRaw)
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.LastBuildDateRaw == "" || v != "") {
+				f.LastBuildDateRaw = v
+				f.LastBuildDate = p.parseDate(v)
 			}
 		case "generator":
-			f.Generator, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.Generator == "" || v != "") {
+				f.Generator = v
+			}
 		case "docs":
-			f.Docs, err = c.ReadTextURL()
+			var v string
+			v, err = c.ReadTextURL()
+			if err == nil && (f.Docs == "" || v != "") {
+				f.Docs = v
+			}
 		case "ttl":
 			raw, terr := c.ReadText()
 			if terr != nil {
 				return terr
 			}
-			f.TTL, _ = strconv.Atoi(strings.TrimSpace(raw))
+			if n, perr := strconv.Atoi(strings.TrimSpace(raw)); perr == nil && n >= 0 {
+				f.TTL = n
+			}
 		case "rating":
-			f.Rating, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (f.Rating == "" || v != "") {
+				f.Rating = v
+			}
 		case "skiphours":
-			f.SkipHours, err = p.parseSkipHours(c)
+			var hours []int
+			hours, err = parseSkipHours(c, native)
+			if err == nil && len(hours) > 0 {
+				f.SkipHours = hours
+			}
 		case "skipdays":
-			f.SkipDays, err = p.parseSkipDays(c)
+			var days []string
+			days, err = parseSkipDays(c, native)
+			if err == nil && len(days) > 0 {
+				f.SkipDays = days
+			}
 		case "category":
-			cat, cerr := p.parseCategory(c)
+			cat, cerr := parseCategory(c)
 			if cerr != nil {
 				return cerr
 			}
@@ -404,12 +483,28 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 				return ierr
 			}
 			f.Items = append(f.Items, it)
+		case "items":
+			// RSS 1.0 (RDF) channel <items><rdf:Seq> index; core structural
+			// element rather than an extension.
+			err = c.Skip()
 		case "image":
-			f.Image, err = p.parseImage(c, native)
+			var img Image
+			img, err = parseImage(c, native)
+			if err == nil && (f.Image == (Image{}) || img != (Image{})) {
+				f.Image = img
+			}
 		case "textinput":
-			f.TextInput, err = p.parseTextInput(c, native)
+			var ti TextInput
+			ti, err = parseTextInput(c, native)
+			if err == nil && (f.TextInput == (TextInput{}) || ti != (TextInput{})) {
+				f.TextInput = ti
+			}
 		case "cloud":
-			f.Cloud, err = p.parseCloud(c)
+			var cl Cloud
+			cl, err = parseCloud(c)
+			if err == nil && (f.Cloud == (Cloud{}) || cl != (Cloud{})) {
+				f.Cloud = cl
+			}
 		default:
 			el, eerr := c.ReadExtension()
 			if eerr != nil {
@@ -425,13 +520,13 @@ func (p *Parser) parseChannel(c *xmlutil.Cursor, native []string) (*Feed, error)
 	return f, nil
 }
 
-func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
+func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 	var it Item
 	var rdfAbout string
-	if about, ok := c.AttrNS(xmlutil.RDFNamespace, "about"); ok {
-		rdfAbout = xmlutil.ResolveURL(c.BaseURL(), about)
+	if about, ok := c.AttrNS(xmlfeed.RDFNamespace, "about"); ok {
+		rdfAbout = feed.ResolveIRI(c.BaseURL(), about)
 	} else if about, ok := c.AttrNS("rdf", "about"); ok {
-		rdfAbout = xmlutil.ResolveURL(c.BaseURL(), about)
+		rdfAbout = feed.ResolveIRI(c.BaseURL(), about)
 	}
 
 	err := c.ForEachChild(func(name string) error {
@@ -444,9 +539,11 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 					return cerr
 				}
 				if xmlBase != nil {
-					content, _ = xmlutil.ResolveHTML(xmlBase, content)
+					content = xmlfeed.ResolveHTML(xmlBase, content)
 				}
-				it.Content = content
+				if it.Content == "" || content != "" {
+					it.Content = content
+				}
 				return nil
 			}
 			el, eerr := c.ReadExtension()
@@ -460,12 +557,20 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 		var err error
 		switch name {
 		case "title":
-			it.Title, err = c.ReadMarkup()
+			var v string
+			v, err = c.ReadMarkup()
+			if err == nil && (it.Title == "" || v != "") {
+				it.Title = v
+			}
 		case "description":
 			xmlBase := c.XMLBase()
-			it.Description, err = c.ReadMarkup()
+			var v string
+			v, err = c.ReadMarkup()
 			if err == nil && xmlBase != nil {
-				it.Description, _ = xmlutil.ResolveHTML(xmlBase, it.Description)
+				v = xmlfeed.ResolveHTML(xmlBase, v)
+			}
+			if err == nil && (it.Description == "" || v != "") {
+				it.Description = v
 			}
 		case "link":
 			link, lerr := parseLink(c)
@@ -479,13 +584,23 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 				it.Links = append(it.Links, link)
 			}
 		case "author":
-			it.Author, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (it.Author == "" || v != "") {
+				it.Author = v
+			}
 		case "comments":
-			it.Comments, err = c.ReadTextURL()
+			var v string
+			v, err = c.ReadTextURL()
+			if err == nil && (it.Comments == "" || v != "") {
+				it.Comments = v
+			}
 		case "pubdate":
-			it.PubDateRaw, err = c.ReadText()
-			if err == nil {
-				it.PubDate = p.parseDate(it.PubDateRaw)
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (it.PubDateRaw == "" || v != "") {
+				it.PubDateRaw = v
+				it.PubDate = p.parseDate(v)
 			}
 		case "source":
 			srcURL := c.AttrURL("url")
@@ -493,17 +608,24 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 			if serr != nil {
 				return serr
 			}
-			it.Source = Source{Title: title, URL: srcURL}
+			src := Source{Title: title, URL: srcURL}
+			if it.Source == (Source{}) || src != (Source{}) {
+				it.Source = src
+			}
 		case "enclosure":
-			enc, eerr := p.parseEnclosure(c)
+			enc, eerr := parseEnclosure(c)
 			if eerr != nil {
 				return eerr
 			}
 			it.Enclosures = append(it.Enclosures, enc)
 		case "guid":
-			it.GUID, err = p.parseGUID(c)
+			var g GUID
+			g, err = parseGUID(c)
+			if err == nil && (it.GUID == (GUID{}) || g != (GUID{})) {
+				it.GUID = g
+			}
 		case "category":
-			cat, cerr := p.parseCategory(c)
+			cat, cerr := parseCategory(c)
 			if cerr != nil {
 				return cerr
 			}
@@ -527,7 +649,7 @@ func (p *Parser) parseItem(c *xmlutil.Cursor, native []string) (Item, error) {
 	return it, nil
 }
 
-func (p *Parser) parseCategory(c *xmlutil.Cursor) (Category, error) {
+func parseCategory(c *xmlfeed.Cursor) (Category, error) {
 	domain := strings.TrimSpace(c.AttrValue("domain"))
 	val, err := c.ReadText()
 	if err != nil {
@@ -536,17 +658,20 @@ func (p *Parser) parseCategory(c *xmlutil.Cursor) (Category, error) {
 	return Category{Domain: domain, Value: val}, nil
 }
 
-func (p *Parser) parseEnclosure(c *xmlutil.Cursor) (Enclosure, error) {
+func parseEnclosure(c *xmlfeed.Cursor) (Enclosure, error) {
 	u := c.AttrURL("url")
 	typ := strings.TrimSpace(c.AttrValue("type"))
-	length, _ := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	length, err := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	if err != nil || length < 0 {
+		length = 0
+	}
 	if err := c.Skip(); err != nil {
 		return Enclosure{}, err
 	}
 	return Enclosure{URL: u, Type: typ, Length: length}, nil
 }
 
-func (p *Parser) parseGUID(c *xmlutil.Cursor) (GUID, error) {
+func parseGUID(c *xmlfeed.Cursor) (GUID, error) {
 	permaAttr, hasPerma := c.Attr("isPermaLink")
 	val, err := c.ReadText()
 	if err != nil {
@@ -562,7 +687,7 @@ func (p *Parser) parseGUID(c *xmlutil.Cursor) (GUID, error) {
 	return GUID{Value: val, IsPermaLink: isPerma}, nil
 }
 
-func (p *Parser) parseImage(c *xmlutil.Cursor, native []string) (Image, error) {
+func parseImage(c *xmlfeed.Cursor, native []string) (Image, error) {
 	var img Image
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
@@ -571,25 +696,45 @@ func (p *Parser) parseImage(c *xmlutil.Cursor, native []string) (Image, error) {
 		var err error
 		switch name {
 		case "url":
-			img.URL, err = c.ReadTextURL()
+			var v string
+			v, err = c.ReadTextURL()
+			if err == nil && (img.URL == "" || v != "") {
+				img.URL = v
+			}
 		case "title":
-			img.Title, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (img.Title == "" || v != "") {
+				img.Title = v
+			}
 		case "link":
-			img.Link, err = c.ReadTextURL()
+			var v string
+			v, err = c.ReadTextURL()
+			if err == nil && (img.Link == "" || v != "") {
+				img.Link = v
+			}
 		case "width":
 			raw, werr := c.ReadText()
 			if werr != nil {
 				return werr
 			}
-			img.Width, _ = strconv.Atoi(strings.TrimSpace(raw))
+			if n, perr := strconv.Atoi(strings.TrimSpace(raw)); perr == nil && n >= 0 {
+				img.Width = n
+			}
 		case "height":
 			raw, herr := c.ReadText()
 			if herr != nil {
 				return herr
 			}
-			img.Height, _ = strconv.Atoi(strings.TrimSpace(raw))
+			if n, perr := strconv.Atoi(strings.TrimSpace(raw)); perr == nil && n >= 0 {
+				img.Height = n
+			}
 		case "description":
-			img.Description, err = c.ReadText()
+			var v string
+			v, err = c.ReadText()
+			if err == nil && (img.Description == "" || v != "") {
+				img.Description = v
+			}
 		default:
 			err = c.Skip()
 		}
@@ -598,7 +743,7 @@ func (p *Parser) parseImage(c *xmlutil.Cursor, native []string) (Image, error) {
 	return img, err
 }
 
-func (p *Parser) parseTextInput(c *xmlutil.Cursor, native []string) (TextInput, error) {
+func parseTextInput(c *xmlfeed.Cursor, native []string) (TextInput, error) {
 	var ti TextInput
 	err := c.ForEachChild(func(name string) error {
 		if !c.InNamespace(native...) {
@@ -622,14 +767,17 @@ func (p *Parser) parseTextInput(c *xmlutil.Cursor, native []string) (TextInput, 
 	return ti, err
 }
 
-func (p *Parser) parseCloud(c *xmlutil.Cursor) (Cloud, error) {
-	port, _ := strconv.Atoi(strings.TrimSpace(c.AttrValue("port")))
+func parseCloud(c *xmlfeed.Cursor) (Cloud, error) {
+	port, err := strconv.Atoi(strings.TrimSpace(c.AttrValue("port")))
+	if err != nil || port <= 0 || port > 65535 {
+		port = 0
+	}
 	cl := Cloud{
-		Domain:            c.AttrValue("domain"),
+		Domain:            strings.TrimSpace(c.AttrValue("domain")),
 		Port:              port,
-		Path:              c.AttrValue("path"),
-		RegisterProcedure: c.AttrValue("registerProcedure"),
-		Protocol:          c.AttrValue("protocol"),
+		Path:              strings.TrimSpace(c.AttrValue("path")),
+		RegisterProcedure: strings.TrimSpace(c.AttrValue("registerProcedure")),
+		Protocol:          strings.TrimSpace(c.AttrValue("protocol")),
 	}
 	if err := c.Skip(); err != nil {
 		return Cloud{}, err
@@ -637,10 +785,10 @@ func (p *Parser) parseCloud(c *xmlutil.Cursor) (Cloud, error) {
 	return cl, nil
 }
 
-func (p *Parser) parseSkipHours(c *xmlutil.Cursor) ([]int, error) {
+func parseSkipHours(c *xmlfeed.Cursor, native []string) ([]int, error) {
 	var out []int
 	err := c.ForEachChild(func(name string) error {
-		if name != "hour" {
+		if !c.InNamespace(native...) || name != "hour" {
 			return c.Skip()
 		}
 		v, err := c.ReadText()
@@ -655,10 +803,10 @@ func (p *Parser) parseSkipHours(c *xmlutil.Cursor) ([]int, error) {
 	return out, err
 }
 
-func (p *Parser) parseSkipDays(c *xmlutil.Cursor) ([]string, error) {
+func parseSkipDays(c *xmlfeed.Cursor, native []string) ([]string, error) {
 	var out []string
 	err := c.ForEachChild(func(name string) error {
-		if name != "day" {
+		if !c.InNamespace(native...) || name != "day" {
 			return c.Skip()
 		}
 		v, err := c.ReadText()
@@ -673,7 +821,7 @@ func (p *Parser) parseSkipDays(c *xmlutil.Cursor) ([]string, error) {
 	return out, err
 }
 
-func parseLink(c *xmlutil.Cursor) (string, error) {
+func parseLink(c *xmlfeed.Cursor) (string, error) {
 	href := c.AttrURL("href")
 	text, err := c.ReadTextURL()
 	if err != nil {
@@ -687,8 +835,7 @@ func parseLink(c *xmlutil.Cursor) (string, error) {
 
 func isContentNamespace(space, prefix string) bool {
 	if space == "" {
-		return prefix == "content"
+		return strings.EqualFold(prefix, "content")
 	}
-	trimmed := strings.TrimRight(space, "/")
-	return trimmed == contentNamespace || trimmed == contentNamespaceHTTPS
+	return ns.CanonicalPrefix(space) == "content"
 }

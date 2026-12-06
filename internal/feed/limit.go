@@ -1,4 +1,4 @@
-package xmlutil
+package feed
 
 import (
 	"errors"
@@ -28,7 +28,11 @@ type LimitedReader struct {
 }
 
 // NewLimitedReader returns a LimitedReader allowing at most maxBytes bytes.
+// Negative maxBytes values are clamped to 0.
 func NewLimitedReader(r io.Reader, maxBytes int64) *LimitedReader {
+	if maxBytes < 0 {
+		maxBytes = 0
+	}
 	return &LimitedReader{r: r, left: maxBytes}
 }
 

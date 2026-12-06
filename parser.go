@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -14,10 +13,10 @@ import (
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/atom"
-	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
+	"github.com/mmcdole/gofeed/v2/internal/xmlfeed"
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 	"github.com/mmcdole/gofeed/v2/rss"
-	xpp "github.com/mmcdole/goxpp/v2"
 )
 
 const (
@@ -31,16 +30,11 @@ const (
 // A Parser is immutable after construction and safe for concurrent use across
 // goroutines. The zero value is ready to use with default settings.
 type Parser struct {
-	maxBytes         int64
-	maxBytesSet      bool
-	maxDepth         int
-	maxDepthSet      bool
-	contentImageScan bool
-	keepSource       bool
-	dateParser       func(string) (time.Time, error)
-	httpClient       *http.Client
-	userAgent        string
-	userAgentSet     bool
+	maxBytes    int64
+	maxBytesSet bool
+	maxDepth    int
+	maxDepthSet bool
+	dateParser  func(string) (time.Time, error)
 
 	rp *rss.Parser
 	ap *atom.Parser
@@ -97,17 +91,28 @@ func ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed, error) {
 	return defaultParser.ParseResponse(resp, opts...)
 }
 
-// ParseURL fetches rawURL with ctx and parses the response using the default
-// Parser.
+// ParseURL fetches rawURL with ctx using http.DefaultClient, parses the
+// response with the default Parser, and closes the body. For custom HTTP
+// clients, headers, retries, or conditional GET, fetch with net/http and call
+// ParseResponse.
 func ParseURL(ctx context.Context, rawURL string, opts ...ParseOption) (*Feed, error) {
-	return defaultParser.ParseURL(ctx, rawURL, opts...)
-}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("Accept", defaultAcceptHeader)
 
-// Detect identifies the feed format from a leading byte prefix without
-// consuming an io.Reader. Returns FormatUnknown when data is not a recognized
-// RSS, Atom, or JSON Feed.
-func Detect(data []byte) Format {
-	return detectFormat(data, "")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		if resp != nil && resp.Body != nil {
+			_ = resp.Body.Close()
+		}
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	return defaultParser.ParseResponse(resp, opts...)
 }
 
 // Parse parses an RSS, Atom, or JSON Feed stream into a universal *Feed.
@@ -115,7 +120,7 @@ func Detect(data []byte) Format {
 // wrapped in *ParseError rather than a partial *Feed.
 func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	if r == nil {
-		return nil, ErrUnknownFormat
+		return nil, errors.New("gofeed: nil reader")
 	}
 	var cfg parseConfig
 	for _, opt := range opts {
@@ -123,10 +128,13 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 			opt(&cfg)
 		}
 	}
+	return p.parse(r, cfg)
+}
 
-	var lr *xmlutil.LimitedReader
+func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
+	var lr *feed.LimitedReader
 	if lim := p.maxDocumentSize(); lim > 0 {
-		lr = xmlutil.NewLimitedReader(r, lim)
+		lr = feed.NewLimitedReader(r, lim)
 		r = lr
 	}
 
@@ -141,32 +149,39 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 
 	var src io.Reader = br
 	var format Format
+	var checkedHTML bool
+	var isHTML bool
 	if startsWithJSONObject(prefix) {
 		format = FormatJSON
 	} else {
-		format = detectFormat(prefix, cfg.contentType)
+		format = detectXMLFormat(prefix, cfg.contentType)
 		// If the initial 4 KB window filled without finding an XML root tag
 		// (for example due to a large license comment or DOCTYPE banner),
 		// extend sniffing up to maxDetectionPeekSize without allocating on
 		// the common path.
-		if format == FormatUnknown && len(prefix) == detectionPeekSize && !looksLikeHTML(prefix, cfg.contentType) {
-			head := make([]byte, maxDetectionPeekSize)
-			n, rerr := io.ReadFull(br, head)
-			if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
-				if lr != nil && lr.Err() == ErrDocumentTooLarge {
-					return nil, ErrDocumentTooLarge
+		if format == FormatUnknown && len(prefix) == detectionPeekSize {
+			isHTML = looksLikeHTML(prefix, cfg.contentType)
+			checkedHTML = true
+			if !isHTML {
+				head := make([]byte, maxDetectionPeekSize)
+				n, rerr := io.ReadFull(br, head)
+				if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
+					if lr != nil && lr.Err() == ErrDocumentTooLarge {
+						return nil, ErrDocumentTooLarge
+					}
+					return nil, rerr
 				}
-				return nil, rerr
+				prefix = head[:n]
+				src = io.MultiReader(bytes.NewReader(prefix), br)
+				format = detectXMLFormat(prefix, cfg.contentType)
+				checkedHTML = false
 			}
-			prefix = head[:n]
-			src = io.MultiReader(bytes.NewReader(prefix), br)
-			format = detectFormat(prefix, cfg.contentType)
 		}
 	}
 
 	var (
-		feed *Feed
-		err  error
+		f   *Feed
+		err error
 	)
 	switch format {
 	case FormatRSS:
@@ -177,9 +192,9 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		if perr != nil {
 			err = perr
 		} else {
-			feed = p.translateRSS(rf)
-			if p.keepSource {
-				feed.source = rf
+			f = p.translateRSS(rf, feed.ParseBaseURL(cfg.baseURL))
+			if cfg.keepSource {
+				f.source = rf
 			}
 		}
 	case FormatAtom:
@@ -190,9 +205,9 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		if perr != nil {
 			err = perr
 		} else {
-			feed = p.translateAtom(af)
-			if p.keepSource {
-				feed.source = af
+			f = p.translateAtom(af)
+			if cfg.keepSource {
+				f.source = af
 			}
 		}
 	case FormatJSON:
@@ -203,13 +218,16 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 			}
 			err = perr
 		} else {
-			feed = p.translateJSONFeed(jf)
-			if p.keepSource {
-				feed.source = jf
+			f = p.translateJSONFeed(jf)
+			if cfg.keepSource {
+				f.source = jf
 			}
 		}
 	default:
-		if looksLikeHTML(prefix, cfg.contentType) {
+		if !checkedHTML {
+			isHTML = looksLikeHTML(prefix, cfg.contentType)
+		}
+		if isHTML {
 			return nil, ErrHTMLDocument
 		}
 		return nil, ErrUnknownFormat
@@ -219,12 +237,13 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		return nil, ErrDocumentTooLarge
 	}
 	if err != nil {
-		if errors.Is(err, ErrDocumentTooLarge) || errors.Is(err, ErrMaxDepthExceeded) {
+		if errors.Is(err, ErrDocumentTooLarge) || errors.Is(err, ErrMaxDepthExceeded) ||
+			errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
 			return nil, err
 		}
 		return nil, &ParseError{Format: format, Err: err}
 	}
-	return feed, nil
+	return f, nil
 }
 
 // ParseString parses a feed string into a universal *Feed.
@@ -272,46 +291,25 @@ func (p *Parser) ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed,
 		return nil, annotateHTMLResponse(ErrUnknownFormat, cfg.contentType, resp.StatusCode)
 	}
 
-	feed, err := p.Parse(resp.Body, WithContentType(cfg.contentType), WithBaseURL(cfg.baseURL))
+	f, err := p.parse(resp.Body, cfg)
 	if err != nil {
 		return nil, annotateHTMLResponse(err, cfg.contentType, resp.StatusCode)
 	}
-	return feed, nil
-}
-
-// ParseURL fetches rawURL with ctx, parses the response, and closes the body.
-// The caller's ctx controls cancellation and deadlines.
-func (p *Parser) ParseURL(ctx context.Context, rawURL string, opts ...ParseOption) (*Feed, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
-	if err != nil {
-		return nil, err
-	}
-	// Setting an explicit empty string suppresses net/http's default
-	// "Go-http-client/1.1" User-Agent header.
-	req.Header.Set("User-Agent", p.ua())
-	req.Header.Set("Accept", defaultAcceptHeader)
-
-	resp, err := p.client().Do(req)
-	if err != nil {
-		if resp != nil && resp.Body != nil {
-			_ = resp.Body.Close()
-		}
-		return nil, err
-	}
-	defer resp.Body.Close()
-
-	return p.ParseResponse(resp, opts...)
+	return f, nil
 }
 
 // Option configures a Parser constructed via NewParser.
 type Option func(*Parser)
 
 // WithMaxDocumentSize sets the maximum number of bytes read per feed.
-// Defaults to 32 MiB. Pass 0 to disable the limit.
+// Defaults to 32 MiB. Pass 0 to disable the limit; negative values use the
+// default.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
 		if n < 0 {
-			n = 0
+			p.maxBytes = 0
+			p.maxBytesSet = false
+			return
 		}
 		p.maxBytes = n
 		p.maxBytesSet = true
@@ -319,32 +317,17 @@ func WithMaxDocumentSize(n int64) Option {
 }
 
 // WithMaxDepth sets the maximum XML element nesting depth.
-// Defaults to 128. Pass 0 to disable the limit.
+// Defaults to 128. Pass 0 to disable the limit; negative values use the
+// default.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
 		if n < 0 {
-			n = 0
+			p.maxDepth = 0
+			p.maxDepthSet = false
+			return
 		}
 		p.maxDepth = n
 		p.maxDepthSet = true
-	}
-}
-
-// WithContentImageScan enables or disables scanning HTML content and
-// description fields for a fallback <img> when a feed or item has no explicit
-// image. Default is false.
-func WithContentImageScan(enable bool) Option {
-	return func(p *Parser) {
-		p.contentImageScan = enable
-	}
-}
-
-// WithKeepSource retains the underlying *rss.Feed, *atom.Feed, or
-// *jsonfeed.Feed on the returned *Feed (accessible via Feed.RSS, Feed.Atom,
-// Feed.JSONFeed). Default is false.
-func WithKeepSource(keep bool) Option {
-	return func(p *Parser) {
-		p.keepSource = keep
 	}
 }
 
@@ -359,23 +342,6 @@ func WithDateParser(fn func(string) (time.Time, error)) Option {
 	}
 }
 
-// WithHTTPClient sets the *http.Client used by ParseURL. Defaults to
-// http.DefaultClient.
-func WithHTTPClient(c *http.Client) Option {
-	return func(p *Parser) {
-		p.httpClient = c
-	}
-}
-
-// WithUserAgent sets the User-Agent header sent by ParseURL. Defaults to
-// "Gofeed/2". Pass "" to omit the User-Agent header.
-func WithUserAgent(ua string) Option {
-	return func(p *Parser) {
-		p.userAgent = ua
-		p.userAgentSet = true
-	}
-}
-
 // ParseOption provides per-call document metadata to Parse, ParseString,
 // ParseResponse, or ParseURL.
 type ParseOption func(*parseConfig)
@@ -383,6 +349,7 @@ type ParseOption func(*parseConfig)
 type parseConfig struct {
 	baseURL     string
 	contentType string
+	keepSource  bool
 }
 
 // WithBaseURL supplies a fallback base URL used to resolve relative URLs in
@@ -402,18 +369,27 @@ func WithContentType(ct string) ParseOption {
 	}
 }
 
+// WithKeepSource retains the underlying *rss.Feed, *atom.Feed, or
+// *jsonfeed.Feed on the returned *Feed (accessible via Feed.RSS, Feed.Atom,
+// and Feed.JSONFeed).
+func WithKeepSource() ParseOption {
+	return func(c *parseConfig) {
+		c.keepSource = true
+	}
+}
+
 func (p *Parser) maxDocumentSize() int64 {
 	if p.maxBytesSet {
 		return p.maxBytes
 	}
-	return xmlutil.DefaultMaxDocumentSize
+	return feed.DefaultMaxDocumentSize
 }
 
 func (p *Parser) maxElementDepth() int {
 	if p.maxDepthSet {
 		return p.maxDepth
 	}
-	return xmlutil.DefaultMaxDepth
+	return feed.DefaultMaxDepth
 }
 
 func (p *Parser) rssParser() *rss.Parser {
@@ -437,27 +413,13 @@ func (p *Parser) jsonParser() *jsonfeed.Parser {
 	return defaultJSONParser
 }
 
-func (p *Parser) client() *http.Client {
-	if p.httpClient != nil {
-		return p.httpClient
-	}
-	return http.DefaultClient
-}
-
-func (p *Parser) ua() string {
-	if p.userAgentSet {
-		return p.userAgent
-	}
-	return defaultUserAgent
-}
-
 func (p *Parser) parseDate(raw string) time.Time {
 	if raw == "" {
 		return time.Time{}
 	}
 	fn := p.dateParser
 	if fn == nil {
-		fn = xmlutil.ParseDate
+		fn = feed.ParseDate
 	}
 	t, err := fn(raw)
 	if err != nil {
@@ -467,7 +429,7 @@ func (p *Parser) parseDate(raw string) time.Time {
 }
 
 func annotateHTMLResponse(err error, contentType string, statusCode int) error {
-	if err != ErrUnknownFormat || contentType == "" {
+	if (err != ErrUnknownFormat && err != ErrHTMLDocument) || contentType == "" {
 		return err
 	}
 	mediaType, _, perr := mime.ParseMediaType(contentType)
@@ -480,12 +442,8 @@ func annotateHTMLResponse(err error, contentType string, statusCode int) error {
 	return err
 }
 
-func detectFormat(data []byte, contentType string) Format {
-	if looksLikeJSONFeed(data) {
-		return FormatJSON
-	}
-
-	c := xmlutil.NewCursor(bytes.NewReader(data), xmlutil.CursorConfig{
+func detectXMLFormat(data []byte, contentType string) Format {
+	c := xmlfeed.NewCursor(bytes.NewReader(data), xmlfeed.CursorConfig{
 		ContentType: contentType,
 		MaxDepth:    16,
 	})
@@ -495,11 +453,11 @@ func detectFormat(data []byte, contentType string) Format {
 			return FormatUnknown
 		}
 		switch ev {
-		case xpp.Text:
+		case xmlfeed.Text:
 			if strings.TrimSpace(c.Text()) != "" {
 				return FormatUnknown
 			}
-		case xpp.StartTag:
+		case xmlfeed.StartTag:
 			switch strings.ToLower(c.Name()) {
 			case "rss", "rdf":
 				return FormatRSS
@@ -508,7 +466,7 @@ func detectFormat(data []byte, contentType string) Format {
 			default:
 				return FormatUnknown
 			}
-		case xpp.EndDocument:
+		case xmlfeed.EndDocument:
 			return FormatUnknown
 		}
 	}
@@ -520,77 +478,8 @@ func startsWithJSONObject(data []byte) bool {
 	return len(data) > 0 && data[0] == '{'
 }
 
-// looksLikeJSONFeed reports whether data begins with a JSON object carrying a
-// JSON Feed "version" URL (jsonfeed.org/version/...) or an "items" array of
-// objects (or empty array). Works on both complete documents and 4 KB
-// truncated prefixes, while rejecting unrelated JSON such as package.json or
-// {"items":[1,2,3]}.
-func looksLikeJSONFeed(data []byte) bool {
-	data = bytes.TrimPrefix(data, []byte{0xEF, 0xBB, 0xBF})
-	data = bytes.TrimLeft(data, " \r\n\t")
-	if len(data) == 0 || data[0] != '{' {
-		return false
-	}
-
-	dec := json.NewDecoder(bytes.NewReader(data))
-	tok, err := dec.Token()
-	if err != nil || tok != json.Delim('{') {
-		return false
-	}
-	for dec.More() {
-		keyTok, err := dec.Token()
-		if err != nil {
-			return false
-		}
-		key, ok := keyTok.(string)
-		if !ok {
-			return false
-		}
-		switch key {
-		case "version":
-			valTok, err := dec.Token()
-			if err != nil {
-				return false
-			}
-			if vs, ok := valTok.(string); ok && xmlutil.IsJSONFeedVersion(vs) {
-				return true
-			}
-			// Value might be a composite delimiter if weird; abort on non-scalar.
-			if d, ok := valTok.(json.Delim); ok && (d == '{' || d == '[') {
-				return false
-			}
-		case "items":
-			valTok, err := dec.Token()
-			if err != nil {
-				return false
-			}
-			if valTok != json.Delim('[') {
-				if d, ok := valTok.(json.Delim); ok && d == '{' {
-					return false
-				}
-				continue
-			}
-			// Check first element of items array (empty array or object element).
-			nextTok, err := dec.Token()
-			if err != nil {
-				return false
-			}
-			if nextTok == json.Delim(']') || nextTok == json.Delim('{') {
-				return true
-			}
-			return false
-		default:
-			var skip json.RawMessage
-			if err := dec.Decode(&skip); err != nil {
-				return false
-			}
-		}
-	}
-	return false
-}
-
 func looksLikeHTML(data []byte, contentType string) bool {
-	decoded, err := io.ReadAll(xmlutil.NewXMLReader(bytes.NewReader(data), contentType))
+	decoded, err := io.ReadAll(xmlfeed.NewXMLReader(bytes.NewReader(data), contentType))
 	if err != nil {
 		decoded = data
 	}
@@ -600,10 +489,30 @@ func looksLikeHTML(data []byte, contentType string) bool {
 		trimmed = trimmed[:window]
 	}
 	head := strings.ToLower(string(trimmed))
-	return startsWithTag(head, "!doctype html") ||
+	return startsWithDoctypeHTML(head) ||
 		startsWithTag(head, "html") ||
 		startsWithTag(head, "head") ||
 		startsWithTag(head, "body")
+}
+
+func startsWithDoctypeHTML(head string) bool {
+	if !strings.HasPrefix(head, "<!doctype") {
+		return false
+	}
+	rest := head[len("<!doctype"):]
+	trimmed := strings.TrimLeft(rest, " \t\r\n")
+	if len(trimmed) == len(rest) || !strings.HasPrefix(trimmed, "html") {
+		return false
+	}
+	after := trimmed[len("html"):]
+	if after == "" {
+		return true
+	}
+	switch after[0] {
+	case ' ', '\t', '\r', '\n', '>', '/':
+		return true
+	}
+	return false
 }
 
 func skipLeadingHTMLTrivia(data []byte) []byte {

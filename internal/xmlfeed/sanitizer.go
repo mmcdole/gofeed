@@ -1,4 +1,4 @@
-package xmlutil
+package xmlfeed
 
 import (
 	"io"

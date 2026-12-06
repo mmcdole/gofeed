@@ -1,4 +1,9 @@
 // Package jsonfeed parses JSON Feed 1.0 and 1.1 documents (https://www.jsonfeed.org/).
+//
+// The struct types in this package use Go camelCase JSON serialization tags
+// consistent with gofeed, rss, and atom rather than the snake_case JSON Feed
+// wire format. Always decode JSON Feed documents via Parse or Parser.Parse
+// rather than encoding/json.Unmarshal directly.
 package jsonfeed
 
 import (
@@ -69,6 +74,7 @@ type Attachment struct {
 
 // Hub describes a real-time notification endpoint on a JSON Feed.
 type Hub struct {
-	Type string `json:"type,omitzero"`
-	URL  string `json:"url,omitzero"`
+	Type       string                     `json:"type,omitzero"`
+	URL        string                     `json:"url,omitzero"`
+	Extensions map[string]json.RawMessage `json:"extensions,omitzero"`
 }

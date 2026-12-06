@@ -245,7 +245,7 @@ func TestParser_TextConstructsAndMediaTypes(t *testing.T) {
 	if f.Entries[2].Summary != "<doc>escaped</doc>" || f.Entries[2].Content.Value != wantXML {
 		t.Errorf("e2 = %+v", f.Entries[2])
 	}
-	if f.Entries[3].Summary != "<part>p</part>" || f.Entries[3].Content.Value != "<doc>x</doc>" {
+	if f.Entries[3].Summary != `<part xmlns="http://www.w3.org/2005/Atom">p</part>` || f.Entries[3].Content.Value != `<doc xmlns="http://www.w3.org/2005/Atom">x</doc>` {
 		t.Errorf("e3 = %+v", f.Entries[3])
 	}
 	if f.Entries[4].Summary != `<a href="https://example.org/dir/p.html">Go</a>` || f.Entries[4].Content.Value != `<p lang="fr" xml:lang="fr">Bonjour</p>` {
@@ -390,5 +390,162 @@ func TestParser_CharsetsOptionsAndErrors(t *testing.T) {
 	}
 	if _, err := atom.NewParser(atom.WithMaxDocumentSize(5)).Parse(strings.NewReader(strings.Repeat(" ", 20) + small)); !errors.Is(err, atom.ErrDocumentTooLarge) {
 		t.Errorf("oversized prolog err = %v, want atom.ErrDocumentTooLarge", err)
+	}
+}
+
+func TestParse_NamespaceTolerance(t *testing.T) {
+	cases := []struct {
+		name    string
+		xml     string
+		wantVer string
+	}{
+		{
+			name:    "lowercase atom namespace",
+			xml:     `<feed xmlns="http://www.w3.org/2005/atom"><title>T</title><entry><title>E</title><author><name>A</name></author></entry></feed>`,
+			wantVer: "1.0",
+		},
+		{
+			name:    "https trailing slash atom namespace",
+			xml:     `<feed xmlns="https://www.w3.org/2005/Atom/"><title>T</title><entry><title>E</title><author><name>A</name></author></entry></feed>`,
+			wantVer: "1.0",
+		},
+		{
+			name:    "https atom 0.3 namespace",
+			xml:     `<feed xmlns="https://purl.org/atom/ns#"><title>T</title><entry><title>E</title><author><name>A</name></author></entry></feed>`,
+			wantVer: "0.3",
+		},
+		{
+			name:    "undeclared atom prefix",
+			xml:     `<atom:feed><atom:title>T</atom:title><atom:entry><atom:title>E</atom:title><atom:author><atom:name>A</atom:name></atom:author></atom:entry></atom:feed>`,
+			wantVer: "1.0",
+		},
+		{
+			name:    "bogus default namespace on feed",
+			xml:     `<feed xmlns="http://example.org/custom-atom"><title>T</title><entry><title>E</title><author><name>A</name></author></entry></feed>`,
+			wantVer: "1.0",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := atom.Parse(strings.NewReader(tc.xml))
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if f.Version != tc.wantVer || f.Title != "T" || len(f.Entries) != 1 || f.Entries[0].Title != "E" || len(f.Entries[0].Authors) != 1 || f.Entries[0].Authors[0].Name != "A" {
+				t.Errorf("got %+v", f)
+			}
+		})
+	}
+}
+
+func TestParse_AuditHardening(t *testing.T) {
+	// Parse(nil) must return an error instead of panicking.
+	if _, err := atom.Parse(nil); err == nil || !strings.Contains(err.Error(), "atom:") {
+		t.Errorf("Parse(nil) err = %v, want atom: error", err)
+	}
+
+	// RFC 4287 §4.2.6 & §4.2.2.2: atom:id and category/@scheme must not be resolved against BaseURL.
+	// Also verifies negative link length, namespaced version attr ignored, empty <source/> -> nil,
+	// non-empty <source> inherits Language, and Atom 1.0 vs 0.3 precedence + empty-duplicate preservation.
+	in := `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:ext="urn:ext" ext:version="9" xml:lang="en">
+		<id>feed-1</id>
+		<title>Good Title</title>
+		<title></title>
+		<subtitle>Atom 1.0 Sub</subtitle>
+		<tagline>Atom 0.3 Tag</tagline>
+		<rights>Atom 1.0 Rights</rights>
+		<copyright>Atom 0.3 Copy</copyright>
+		<updated>2026-05-01T00:00:00Z</updated>
+		<modified>2020-01-01T00:00:00Z</modified>
+		<category term="go" scheme="tags"/>
+		<link href="file.bin" length="-42"/>
+		<entry>
+			<id>post-42</id>
+			<published>2026-05-02T00:00:00Z</published>
+			<issued>2020-01-02T00:00:00Z</issued>
+			<issued></issued>
+			<created>2019-01-01T00:00:00Z</created>
+			<source/>
+			<content type="application/vnd.acme.xhtml">SGVsbG8=</content>
+		</entry>
+		<entry>
+			<id>post-43</id>
+			<source><title>Origin</title></source>
+		</entry>
+	</feed>`
+	f, err := atom.Parse(strings.NewReader(in), atom.WithBaseURL("https://example.org/feeds/atom.xml"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if f.Version != "1.0" {
+		t.Errorf("Version = %q, want 1.0", f.Version)
+	}
+	if f.ID != "feed-1" || f.Entries[0].ID != "post-42" {
+		t.Errorf("IDs mutated: feed=%q entry=%q", f.ID, f.Entries[0].ID)
+	}
+	if len(f.Categories) != 1 || f.Categories[0].Scheme != "tags" {
+		t.Errorf("category scheme mutated: %+v", f.Categories)
+	}
+	if f.Title != "Good Title" || f.Subtitle != "Atom 1.0 Sub" || f.Rights != "Atom 1.0 Rights" || f.UpdatedRaw != "2026-05-01T00:00:00Z" {
+		t.Errorf("precedence/clobbering failed: %+v", f)
+	}
+	if f.Links[0].Length != 0 {
+		t.Errorf("negative link length = %d, want 0", f.Links[0].Length)
+	}
+	if f.Entries[0].PublishedRaw != "2026-05-02T00:00:00Z" {
+		t.Errorf("published clobbered: %q", f.Entries[0].PublishedRaw)
+	}
+	if f.Entries[0].Source != nil {
+		t.Errorf("empty <source/> should produce nil, got %+v", f.Entries[0].Source)
+	}
+	if f.Entries[0].Content.Value != "Hello" {
+		t.Errorf("application/vnd.acme.xhtml = %q, want Base64-decoded Hello", f.Entries[0].Content.Value)
+	}
+	if f.Entries[1].Source == nil || f.Entries[1].Source.Language != "en" || f.Entries[1].Source.Title != "Origin" {
+		t.Errorf("non-empty source = %+v", f.Entries[1].Source)
+	}
+
+	// Escaped XHTML: </_> injection must not truncate; outer+inner xml:base resolves once;
+	// bare <tr><td> is preserved; Atom 0.3 mode="base64" resolves HTML/XHTML against xml:base.
+	escaped := `<feed xmlns="http://purl.org/atom/ns#" xml:base="https://example.org/a/">
+		<entry>
+			<content type="application/xhtml+xml" mode="escaped">&lt;p&gt;A&lt;/p&gt;&lt;/_&gt;&lt;p&gt;B&lt;/p&gt;</content>
+		</entry>
+		<entry>
+			<content type="application/xhtml+xml" mode="escaped">&lt;div xml:base="b/"&gt;&lt;a href="x.html"&gt;Go&lt;/a&gt;&lt;/div&gt;</content>
+		</entry>
+		<entry>
+			<content type="application/xhtml+xml" mode="escaped">&lt;tr&gt;&lt;td&gt;cell&lt;/td&gt;&lt;/tr&gt;</content>
+		</entry>
+		<entry>
+			<summary type="text/html" mode="base64">PGEgaHJlZj0iaS5odG1sIj5IaTwvYT4=</summary>
+			<content type="application/xhtml+xml" mode="base64">PGRpdiB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMTk5OS94aHRtbCI+PGEgaHJlZj0iai5odG1sIj5YPC9hPjwvZGl2Pg==</content>
+		</entry>
+	</feed>`
+	ef, err := atom.Parse(strings.NewReader(escaped))
+	if err != nil {
+		t.Fatalf("Parse escaped: %v", err)
+	}
+	if !strings.Contains(ef.Entries[0].Content.Value, "<p>B</p>") {
+		t.Errorf("escaped XHTML truncated on </_>: %q", ef.Entries[0].Content.Value)
+	}
+	if ef.Entries[1].Content.Value != `<a href="https://example.org/a/b/x.html">Go</a>` {
+		t.Errorf("escaped XHTML nested xml:base = %q", ef.Entries[1].Content.Value)
+	}
+	if ef.Entries[2].Content.Value != `<tr><td>cell</td></tr>` {
+		t.Errorf("escaped XHTML table row = %q", ef.Entries[2].Content.Value)
+	}
+	if ef.Entries[3].Summary != `<a href="https://example.org/a/i.html">Hi</a>` {
+		t.Errorf("base64 HTML xml:base = %q", ef.Entries[3].Summary)
+	}
+	if ef.Entries[3].Content.Value != `<a href="https://example.org/a/j.html">X</a>` {
+		t.Errorf("base64 XHTML unwrap+xml:base = %q", ef.Entries[3].Content.Value)
+	}
+
+	// HTTPS XHTML namespace on <div> wrapper still unwraps cleanly.
+	hf, err := atom.ParseString(`<feed xmlns="http://www.w3.org/2005/Atom"><entry><content type="xhtml"><div xmlns="https://www.w3.org/1999/xhtml"><p>HTTPS</p></div></content></entry></feed>`)
+	if err != nil || hf.Entries[0].Content.Value != "<p>HTTPS</p>" {
+		t.Errorf("HTTPS XHTML unwrap = (%+v, %v)", hf, err)
 	}
 }

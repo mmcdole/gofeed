@@ -12,7 +12,7 @@ import (
 type Extension struct {
 	Title       []string `json:"title,omitzero"`
 	Creator     []string `json:"creator,omitzero"`
-	Author      []string `json:"author,omitzero"`
+	Author      []string `json:"author,omitzero"` // wild-feed alias alongside Creator (not part of DCMES 1.1)
 	Subject     []string `json:"subject,omitzero"`
 	Description []string `json:"description,omitzero"`
 	Publisher   []string `json:"publisher,omitzero"`
@@ -29,15 +29,15 @@ type Extension struct {
 }
 
 // Decode extracts Dublin Core elements from exts in a single pass.
-// The second return value reports whether any Dublin Core element was present.
+// The second return value reports whether any recognized, non-empty Dublin Core
+// element was decoded.
 func Decode(exts ext.Extensions) (Extension, bool) {
 	var d Extension
 	var found bool
 	for _, el := range exts {
-		if !ext.MatchNamespace(el, "dc") {
+		if !ext.MatchNamespace(el, "dc") || el.Value == "" {
 			continue
 		}
-		found = true
 		switch strings.ToLower(el.Name) {
 		case "title":
 			d.Title = append(d.Title, el.Value)
@@ -71,7 +71,10 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 			d.Coverage = append(d.Coverage, el.Value)
 		case "rights":
 			d.Rights = append(d.Rights, el.Value)
+		default:
+			continue
 		}
+		found = true
 	}
 	return d, found
 }

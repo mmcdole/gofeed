@@ -1,25 +1,43 @@
 // Package ns maps well-known syndication XML namespace URIs to their canonical
-// short prefixes.
+// short prefixes and normalizes namespace URIs for tolerant matching.
 package ns
 
 import "strings"
 
-// CanonicalPrefix returns the well-known canonical prefix for a namespace URI
-// (e.g. "http://search.yahoo.com/mrss/" -> "media"), or "" if unknown.
-func CanonicalPrefix(space string) string {
-	return canonicalNamespaces[strings.TrimSpace(space)]
+// NormalizeURI canonicalizes a namespace URI for tolerant comparison: trims
+// whitespace, lowercases, strips a leading http:// or https:// scheme, and
+// trims trailing slashes.
+func NormalizeURI(space string) string {
+	s := strings.TrimSpace(space)
+	if s == "" {
+		return ""
+	}
+	s = strings.ToLower(s)
+	if strings.HasPrefix(s, "http://") {
+		s = s[len("http://"):]
+	} else if strings.HasPrefix(s, "https://") {
+		s = s[len("https://"):]
+	}
+	return strings.TrimRight(s, "/")
 }
 
-// IsCanonicalNamespace reports whether space is a recognized extension
+// CanonicalPrefix returns the well-known canonical prefix for a namespace URI
+// (e.g. "http://search.yahoo.com/mrss/" -> "media"), or "" if unknown.
+// Comparison ignores http/https scheme, case, and trailing slashes.
+func CanonicalPrefix(space string) string {
+	return canonicalNamespaces[NormalizeURI(space)]
+}
+
+// IsCanonicalNamespace reports whether space is a recognized syndication
 // namespace URI.
 func IsCanonicalNamespace(space string) bool {
 	return CanonicalPrefix(space) != ""
 }
 
 // IsCanonicalPrefix reports whether prefix is a known canonical short prefix
-// in the namespace registry.
+// in the namespace registry (case-insensitive).
 func IsCanonicalPrefix(prefix string) bool {
-	return canonicalPrefixes[prefix]
+	return canonicalPrefixes[strings.ToLower(strings.TrimSpace(prefix))]
 }
 
 var canonicalPrefixes = func() map[string]bool {
@@ -30,76 +48,38 @@ var canonicalPrefixes = func() map[string]bool {
 	return m
 }()
 
-// Common namespace URIs shared across parsers and extension decoders,
-// including https:// variants seen in wild feeds.
+// Well-known syndication namespace URIs in normalized form (lowercased,
+// scheme-stripped, no trailing slash).
 var canonicalNamespaces = map[string]string{
-	"http://www.w3.org/2005/Atom":  "atom",
-	"https://www.w3.org/2005/Atom": "atom",
-	"http://www.w3.org/2005/Atom/": "atom",
-	"http://purl.org/atom/ns#":     "atom03",
-
-	"http://webns.net/mvcb/":                                         "admin",
-	"http://purl.org/rss/1.0/modules/aggregation/":                   "ag",
-	"http://purl.org/rss/1.0/modules/annotate/":                      "annotate",
-	"http://media.tangent.org/rss/1.0/":                              "audio",
-	"http://backend.userland.com/blogChannelModule":                  "blogChannel",
-	"http://creativecommons.org/ns#license":                          "cc",
-	"http://web.resource.org/cc/":                                    "cc",
-	"http://cyber.law.harvard.edu/rss/creativeCommonsRssModule.html": "creativeCommons",
-	"http://backend.userland.com/creativeCommonsRssModule":           "creativeCommons",
-	"http://purl.org/rss/1.0/modules/company":                        "co",
-	"http://purl.org/rss/1.0/modules/content":                        "content",
-	"http://purl.org/rss/1.0/modules/content/":                       "content",
-	"https://purl.org/rss/1.0/modules/content":                       "content",
-	"https://purl.org/rss/1.0/modules/content/":                      "content",
-	"http://my.theinfo.org/changed/1.0/rss/":                         "cp",
-	"http://purl.org/dc/elements/1.1/":                               "dc",
-	"https://purl.org/dc/elements/1.1/":                              "dc",
-	"http://purl.org/dc/terms/":                                      "dcterms",
-	"https://purl.org/dc/terms/":                                     "dcterms",
-	"http://purl.org/rss/1.0/modules/email/":                         "email",
-	"http://purl.org/rss/1.0/modules/event/":                         "ev",
-	"http://rssnamespace.org/feedburner/ext/1.0":                     "feedburner",
-	"http://freshmeat.net/rss/fm/":                                   "fm",
-	"http://xmlns.com/foaf/0.1/":                                     "foaf",
-	"http://www.w3.org/2003/01/geo/wgs84_pos#":                       "geo",
-	"http://www.georss.org/georss":                                   "georss",
-	"http://www.opengis.net/gml":                                     "gml",
-	"http://postneo.com/icbm/":                                       "icbm",
-	"http://purl.org/rss/1.0/modules/image/":                         "image",
-	"http://www.itunes.com/DTDs/PodCast-1.0.dtd":                     "itunes",
-	"https://www.itunes.com/DTDs/PodCast-1.0.dtd":                    "itunes",
-	"http://www.itunes.com/dtds/podcast-1.0.dtd":                     "itunes",
-	"https://www.itunes.com/dtds/podcast-1.0.dtd":                    "itunes",
-	"http://purl.org/rss/1.0/modules/link/":                          "l",
-	"http://search.yahoo.com/mrss":                                   "media",
-	"http://search.yahoo.com/mrss/":                                  "media",
-	"https://search.yahoo.com/mrss":                                  "media",
-	"https://search.yahoo.com/mrss/":                                 "media",
-	"http://madskills.com/public/xml/rss/module/pingback/":           "pingback",
-	"https://podcastindex.org/namespace/1.0":                         "podcast",
-	"http://prismstandard.org/namespaces/1.2/basic/":                 "prism",
-	"http://podlove.org/simple-chapters":                             "psc",
-	"http://www.w3.org/1999/02/22-rdf-syntax-ns#":                    "rdf",
-	"http://www.w3.org/2000/01/rdf-schema#":                          "rdfs",
-	"http://purl.org/rss/1.0/modules/reference/":                     "ref",
-	"http://purl.org/rss/1.0/modules/richequiv/":                     "reqv",
-	"http://purl.org/rss/1.0/modules/search/":                        "search",
-	"http://purl.org/rss/1.0/modules/slash/":                         "slash",
-	"http://schemas.xmlsoap.org/soap/envelope/":                      "soap",
-	"http://purl.org/rss/1.0/modules/servicestatus/":                 "ss",
-	"http://hacks.benhammersley.com/rss/streaming/":                  "str",
-	"http://purl.org/rss/1.0/modules/subscription/":                  "sub",
-	"http://purl.org/rss/1.0/modules/syndication/":                   "sy",
-	"http://schemas.pocketsoap.com/rss/myDescModule/":                "szf",
-	"http://purl.org/rss/1.0/modules/taxonomy/":                      "taxo",
-	"http://purl.org/syndication/thread/1.0":                         "thr",
-	"http://purl.org/rss/1.0/modules/textinput/":                     "ti",
-	"http://madskills.com/public/xml/rss/module/trackback/":          "trackback",
-	"http://wellformedweb.org/commentAPI/":                           "wfw",
-	"http://purl.org/rss/1.0/modules/wiki/":                          "wiki",
-	"http://www.w3.org/1999/xhtml":                                   "xhtml",
-	"http://www.w3.org/1999/xlink":                                   "xlink",
-	"http://www.w3.org/XML/1998/namespace":                           "xml",
-	"http://www.youtube.com/xml/schemas/2015":                        "yt",
+	"www.w3.org/2005/atom":                                  "atom",
+	"purl.org/atom/ns#":                                     "atom03",
+	"creativecommons.org/ns#":                               "cc",
+	"web.resource.org/cc":                                   "cc",
+	"cyber.law.harvard.edu/rss/creativecommonsrssmodule.html": "creativecommons",
+	"backend.userland.com/creativecommonsrssmodule":         "creativecommons",
+	"purl.org/rss/1.0/modules/content":                      "content",
+	"purl.org/dc/elements/1.1":                              "dc",
+	"purl.org/dc/terms":                                     "dcterms",
+	"rssnamespace.org/feedburner/ext/1.0":                   "feedburner",
+	"xmlns.com/foaf/0.1":                                    "foaf",
+	"www.w3.org/2003/01/geo/wgs84_pos#":                     "geo",
+	"www.georss.org/georss":                                 "georss",
+	"www.opengis.net/gml":                                   "gml",
+	"www.itunes.com/dtds/podcast-1.0.dtd":                   "itunes",
+	"search.yahoo.com/mrss":                                 "media",
+	"a9.com/-/spec/opensearch/1.1":                          "opensearch",
+	"a9.com/-/spec/opensearchrss/1.0":                       "opensearch",
+	"podcastindex.org/namespace/1.0":                        "podcast",
+	"prismstandard.org/namespaces/1.2/basic":                "prism",
+	"podlove.org/simple-chapters":                           "psc",
+	"www.w3.org/1999/02/22-rdf-syntax-ns#":                  "rdf",
+	"www.w3.org/2000/01/rdf-schema#":                        "rdfs",
+	"purl.org/rss/1.0/modules/slash":                        "slash",
+	"purl.org/rss/1.0/modules/syndication":                  "sy",
+	"purl.org/syndication/thread/1.0":                       "thr",
+	"wellformedweb.org/commentapi":                          "wfw",
+	"www.w3.org/1999/xhtml":                                 "xhtml",
+	"www.w3.org/1999/xlink":                                 "xlink",
+	"www.w3.org/xml/1998/namespace":                         "xml",
+	"www.youtube.com/xml/schemas/2015":                      "yt",
 }

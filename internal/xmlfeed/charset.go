@@ -1,4 +1,4 @@
-package xmlutil
+package xmlfeed
 
 import (
 	"bytes"
@@ -10,6 +10,7 @@ import (
 	"golang.org/x/net/html/charset"
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/unicode"
+	"golang.org/x/text/encoding/unicode/utf32"
 	"golang.org/x/text/transform"
 )
 
@@ -17,8 +18,11 @@ const xmlSniffSize = 1024
 
 var (
 	utf8BOM    = []byte{0xEF, 0xBB, 0xBF}
+	utf32BEBOM = []byte{0x00, 0x00, 0xFE, 0xFF}
+	utf32LEBOM = []byte{0xFF, 0xFE, 0x00, 0x00}
 	utf16BEBOM = []byte{0xFE, 0xFF}
 	utf16LEBOM = []byte{0xFF, 0xFE}
+	encAttrKey = []byte("encoding")
 )
 
 // NewXMLReader returns an io.Reader that decodes an XML byte stream to UTF-8,
@@ -28,7 +32,7 @@ var (
 //
 // Encoding is resolved lazily on the first Read by peeking up to 1024 bytes in
 // precedence order:
-//  1. Byte Order Mark (UTF-8, UTF-16BE/LE)
+//  1. Byte Order Mark (UTF-8, UTF-32BE/LE, UTF-16BE/LE)
 //  2. BOM-less UTF-16 signature (XML 1.0 Appendix F.1)
 //  3. XML declaration encoding="..." pseudo-attribute
 //  4. Optional HTTP Content-Type charset parameter
@@ -82,14 +86,23 @@ func (x *xmlReader) Read(p []byte) (int, error) {
 
 func (x *xmlReader) init() {
 	buf := make([]byte, xmlSniffSize)
-	n, err := io.ReadFull(x.src, buf)
+	// Read directly instead of io.ReadFull so a genuine io.ErrUnexpectedEOF
+	// from x.src (e.g., truncated gzip or chunked stream) is never mistaken
+	// for clean io.EOF on a short document.
+	var n int
+	var err error
+	for n < len(buf) && err == nil {
+		var nn int
+		nn, err = x.src.Read(buf[n:])
+		n += nn
+	}
 	head := buf[:n]
 
 	var tail io.Reader
 	switch {
 	case err == nil:
 		tail = x.src
-	case err == io.EOF || err == io.ErrUnexpectedEOF:
+	case err == io.EOF:
 		if n == 0 {
 			x.initErr = io.EOF
 			return
@@ -127,6 +140,10 @@ func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) 
 	switch {
 	case bytes.HasPrefix(head, utf8BOM):
 		return nil, len(utf8BOM)
+	case bytes.HasPrefix(head, utf32BEBOM):
+		return utf32.UTF32(utf32.BigEndian, utf32.IgnoreBOM), len(utf32BEBOM)
+	case bytes.HasPrefix(head, utf32LEBOM):
+		return utf32.UTF32(utf32.LittleEndian, utf32.IgnoreBOM), len(utf32LEBOM)
 	case bytes.HasPrefix(head, utf16BEBOM):
 		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM), len(utf16BEBOM)
 	case bytes.HasPrefix(head, utf16LEBOM):
@@ -153,16 +170,39 @@ func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) 
 }
 
 func sniffUTF16WithoutBOM(head []byte) encoding.Encoding {
-	if len(head) < 4 {
-		return nil
+	// Skip optional UTF-16BE whitespace pairs, then require '<' followed by a
+	// markup start byte ('?', '!', or ASCII XML name-start byte).
+	for i := 0; i+3 < len(head); i += 2 {
+		if head[i] != 0 {
+			break
+		}
+		if isXMLSpace(head[i+1]) {
+			continue
+		}
+		if head[i+1] == '<' && head[i+2] == 0 && isXMLMarkupAfterLT(head[i+3]) {
+			return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)
+		}
+		break
 	}
-	if head[0] == 0 && isXMLStartByte(head[1]) && head[2] == 0 && isASCIIPrintableOrWS(head[3]) {
-		return unicode.UTF16(unicode.BigEndian, unicode.IgnoreBOM)
-	}
-	if isXMLStartByte(head[0]) && head[1] == 0 && isASCIIPrintableOrWS(head[2]) && head[3] == 0 {
-		return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
+	// Same check for UTF-16LE.
+	for i := 0; i+3 < len(head); i += 2 {
+		if head[i+1] != 0 {
+			break
+		}
+		if isXMLSpace(head[i]) {
+			continue
+		}
+		if head[i] == '<' && head[i+3] == 0 && isXMLMarkupAfterLT(head[i+2]) {
+			return unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
+		}
+		break
 	}
 	return nil
+}
+
+func isXMLMarkupAfterLT(b byte) bool {
+	return b == '?' || b == '!' || b == '_' || b == ':' ||
+		(b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
 }
 
 func parseXMLDeclEncoding(head []byte) string {
@@ -229,7 +269,7 @@ func parseXMLDeclEncoding(head []byte) string {
 		val := decl[valStart:i]
 		i++
 
-		if string(name) == "encoding" {
+		if bytes.Equal(name, encAttrKey) {
 			return strings.TrimSpace(string(val))
 		}
 	}
@@ -267,14 +307,6 @@ func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {
 	return enc, true
 }
 
-func isXMLStartByte(b byte) bool {
-	return b == '<' || isXMLSpace(b)
-}
-
 func isXMLSpace(b byte) bool {
 	return b == ' ' || b == '\t' || b == '\r' || b == '\n'
-}
-
-func isASCIIPrintableOrWS(b byte) bool {
-	return (b >= 0x20 && b <= 0x7E) || isXMLSpace(b)
 }

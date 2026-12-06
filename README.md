@@ -57,20 +57,19 @@ feed, err := gofeed.ParseResponse(resp)
 p := gofeed.NewParser(
 	gofeed.WithMaxDocumentSize(16<<20),
 	gofeed.WithMaxDepth(128),
-	gofeed.WithContentImageScan(false), // default false
-	gofeed.WithKeepSource(true),
 )
 
-// Safe to share across goroutines; pass per-document hints via ParseOption:
+// Safe to share across goroutines; pass per-document options via ParseOption:
 feed, err := p.Parse(r,
 	gofeed.WithBaseURL("https://example.org/feed.xml"),
 	gofeed.WithContentType("application/rss+xml; charset=ISO-8859-1"),
+	gofeed.WithKeepSource(),
 )
 ```
 
 ### Extensions & On-Demand Typed Decoders
 
-All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. For JSON Feed `_`-prefixed extensions, pass `WithKeepSource(true)` and read them from `feed.JSONFeed()`. Decode popular XML namespaces on demand:
+All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. For JSON Feed `_`-prefixed extensions, pass `WithKeepSource()` and read them from `feed.JSONFeed()`. Decode popular XML namespaces on demand:
 
 ```go
 import (
@@ -100,7 +99,7 @@ custom := item.Extensions.Value("", "myTag")
 
 ### Packages
 
-- `github.com/mmcdole/gofeed/v2` — universal `Feed`/`Item` model, `Parser`, `Parse*`, `Detect`, `ParseDate`
+- `github.com/mmcdole/gofeed/v2` — universal `Feed`/`Item` model, `Parser`, `Parse*`, `ParseDate`
 - `github.com/mmcdole/gofeed/v2/rss` — standalone RSS 0.9 / 1.0 (RDF) / 2.0 parser
 - `github.com/mmcdole/gofeed/v2/atom` — standalone Atom 0.3 / 1.0 parser
 - `github.com/mmcdole/gofeed/v2/jsonfeed` — standalone JSON Feed 1.0 / 1.1 parser

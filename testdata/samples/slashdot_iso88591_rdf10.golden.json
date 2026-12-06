@@ -80,43 +80,6 @@
       "prefix": "syn",
       "name": "updatePeriod",
       "value": "hourly"
-    },
-    {
-      "space": "http://purl.org/rss/1.0/",
-      "name": "items",
-      "children": [
-        {
-          "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-          "prefix": "rdf",
-          "name": "Seq",
-          "children": [
-            {
-              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-              "prefix": "rdf",
-              "name": "li",
-              "attrs": [
-                {
-                  "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-                  "name": "resource",
-                  "value": "https://games.slashdot.org/story/26/12/05/0525246/gamestops-game-informer-vault-auction-hits-ebays-100-million-limit?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed"
-                }
-              ]
-            },
-            {
-              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-              "prefix": "rdf",
-              "name": "li",
-              "attrs": [
-                {
-                  "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-                  "name": "resource",
-                  "value": "https://yro.slashdot.org/story/26/12/04/2340251/california-to-chatbot-weary-customers-starting-in-2027-you-can-demand-a-human-agent?utm_source=rss1.0mainlinkanon\u0026utm_medium=feed"
-                }
-              ]
-            }
-          ]
-        }
-      ]
     }
   ],
   "items": [

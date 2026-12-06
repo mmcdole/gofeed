@@ -36,7 +36,7 @@ import (
 
 	"github.com/mmcdole/gofeed/v2/atom"
 	"github.com/mmcdole/gofeed/v2/ext"
-	"github.com/mmcdole/gofeed/v2/internal/xmlutil"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 	"github.com/mmcdole/gofeed/v2/rss"
 )
@@ -63,11 +63,11 @@ var (
 
 	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
 	// document size.
-	ErrDocumentTooLarge = xmlutil.ErrDocumentTooLarge
+	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
 
 	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
 	// maximum element depth.
-	ErrMaxDepthExceeded = xmlutil.ErrMaxDepthExceeded
+	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 
 // HTTPError is returned by ParseResponse and ParseURL when an HTTP server
@@ -111,7 +111,7 @@ func (e *ParseError) Unwrap() error {
 // timezone offset. Exported so callers using WithDateParser can compose with
 // the built-in parser.
 func ParseDate(s string) (time.Time, error) {
-	return xmlutil.ParseDate(s)
+	return feed.ParseDate(s)
 }
 
 // Feed is the universal representation of an RSS, Atom, or JSON Feed.
@@ -122,8 +122,8 @@ func ParseDate(s string) (time.Time, error) {
 // contain plain text or HTML, callers rendering feed fields as HTML must
 // sanitize them first.
 type Feed struct {
-	// ID holds the feed's identifier (Atom <id>, or JSON Feed feed_url when
-	// present). Empty for RSS feeds without an explicit identifier.
+	// ID holds the feed's explicit identifier (Atom <id>, or RSS <atom:id> when
+	// present). Empty for RSS feeds without <atom:id> and for JSON Feeds.
 	ID           string     `json:"id,omitzero"`
 	Title        string     `json:"title,omitzero"`
 	Description  string     `json:"description,omitzero"`
@@ -142,7 +142,7 @@ type Feed struct {
 	Categories   []Category `json:"categories,omitzero"`
 	// Extensions holds non-schema XML elements (namespaced and plain) in
 	// document order. Always nil for JSON Feeds; access JSON Feed "_"
-	// extensions via WithKeepSource(true) and Feed.JSONFeed().
+	// extensions via WithKeepSource() and Feed.JSONFeed().
 	Extensions ext.Extensions `json:"extensions,omitzero"`
 	Items      []Item         `json:"items"`
 	Format     Format         `json:"format"`
@@ -152,7 +152,7 @@ type Feed struct {
 }
 
 // RSS returns the underlying *rss.Feed if this Feed was parsed from RSS with
-// WithKeepSource(true).
+// WithKeepSource().
 func (f *Feed) RSS() (*rss.Feed, bool) {
 	if f == nil {
 		return nil, false
@@ -162,7 +162,7 @@ func (f *Feed) RSS() (*rss.Feed, bool) {
 }
 
 // Atom returns the underlying *atom.Feed if this Feed was parsed from Atom
-// with WithKeepSource(true).
+// with WithKeepSource().
 func (f *Feed) Atom() (*atom.Feed, bool) {
 	if f == nil {
 		return nil, false
@@ -172,7 +172,7 @@ func (f *Feed) Atom() (*atom.Feed, bool) {
 }
 
 // JSONFeed returns the underlying *jsonfeed.Feed if this Feed was parsed from
-// JSON Feed with WithKeepSource(true).
+// JSON Feed with WithKeepSource().
 func (f *Feed) JSONFeed() (*jsonfeed.Feed, bool) {
 	if f == nil {
 		return nil, false
@@ -207,7 +207,7 @@ type Item struct {
 	Enclosures   []Enclosure `json:"enclosures,omitzero"`
 	// Extensions holds non-schema XML elements (namespaced and plain) in
 	// document order. Always nil for JSON Feeds; access JSON Feed "_"
-	// extensions via WithKeepSource(true) and Feed.JSONFeed().
+	// extensions via WithKeepSource() and Feed.JSONFeed().
 	Extensions ext.Extensions `json:"extensions,omitzero"`
 }
 

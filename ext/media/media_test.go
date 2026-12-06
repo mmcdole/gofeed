@@ -125,4 +125,40 @@ func TestDecodeAndNestedContent(t *testing.T) {
 	if img, ok := m5.FirstImage(); ok {
 		t.Errorf("empty FirstImage = (%+v, %v)", img, ok)
 	}
+
+	// Non-image MIME types containing "image" (e.g. .dmg / .iso) must NOT match FirstImage.
+	dmg, ok := media.Decode(ext.Extensions{{
+		Space: ns, Name: "content",
+		Attrs: []ext.Attr{
+			{Name: "url", Value: "https://example.org/app.dmg"},
+			{Name: "type", Value: "application/x-apple-diskimage"},
+			{Name: "fileSize", Value: "-10"},
+			{Name: "width", Value: "-5"},
+			{Name: "height", Value: "-5"},
+			{Name: "duration", Value: "1_000"},
+		},
+		Children: ext.Extensions{
+			{Space: "https://other.example/", Prefix: "other", Name: "title", Value: "Noise"},
+			{Space: ns, Name: "credit", Attrs: []ext.Attr{{Name: "role", Value: "photographer"}}, Value: "Bob"},
+			{Space: ns, Name: "player", Attrs: []ext.Attr{{Name: "url", Value: "https://example.org/embed"}}},
+		},
+	}})
+	if !ok {
+		t.Fatal("expected ok=true")
+	}
+	if img, ok := dmg.FirstImage(); ok {
+		t.Errorf("diskimage falsely matched FirstImage: %+v", img)
+	}
+	dc := dmg.Content[0]
+	if dc.FileSize != 0 || dc.Width != 0 || dc.Height != 0 || dc.Duration != 0 || dc.Title != "" {
+		t.Errorf("negative/foreign content fields = %+v", dc)
+	}
+	if len(dc.Credits) != 1 || dc.Credits[0].Value != "Bob" || dc.Player.URL != "https://example.org/embed" {
+		t.Errorf("nested MRSS credit/player missing: %+v", dc)
+	}
+
+	// Unrecognized media element must return ok=false.
+	if _, ok := media.Decode(ext.Extensions{{Space: ns, Name: "copyright", Value: "2026"}}); ok {
+		t.Error("Decode on undecoded MRSS tag should return ok=false")
+	}
 }

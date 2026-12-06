@@ -1,11 +1,8 @@
 package jsonfeed_test
 
 import (
-	"bytes"
 	"errors"
 	"io"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"testing/iotest"
@@ -68,12 +65,32 @@ func TestParser_RejectsNonJSONFeedAndNullElements(t *testing.T) {
 		want error
 	}{
 		{"package.json rejected", `{"name":"pkg","version":"1.0.0"}`, jsonfeed.ErrNotJSONFeed},
+		{"package.json with string author", `{"name":"pkg","version":"1.0.0","author":"Alice"}`, jsonfeed.ErrNotJSONFeed},
+		{"numeric version non-feed", `{"version":1,"ok":true}`, jsonfeed.ErrNotJSONFeed},
+		{"non-feed items with string author", `{"items":[{"id":"1","author":"alice"}]}`, jsonfeed.ErrNotJSONFeed},
+		{"item version key cannot leak to root", `{"items":[{"title":123,"version":"https://jsonfeed.org/version/1.1"}]}`, jsonfeed.ErrNotJSONFeed},
+		{"item type error with later root version", `{"items":[{"title":123}],"version":"https://jsonfeed.org/version/1.1"}`, nil},
 		{"arbitrary error json", `{"error":"rate limited"}`, jsonfeed.ErrNotJSONFeed},
 		{"empty object", `{}`, jsonfeed.ErrNotJSONFeed},
+		{"items non-object without version", `{"items":[1,2,3]}`, jsonfeed.ErrNotJSONFeed},
+		{"items null without version", `{"items":[null]}`, jsonfeed.ErrNotJSONFeed},
+		{"top-level array", `[1,2,3]`, jsonfeed.ErrNotJSONFeed},
+		{"top-level empty array", `[]`, jsonfeed.ErrNotJSONFeed},
+		{"top-level string", `"hello"`, jsonfeed.ErrNotJSONFeed},
+		{"top-level number", `42`, jsonfeed.ErrNotJSONFeed},
+		{"top-level bool", `true`, jsonfeed.ErrNotJSONFeed},
+		{"top-level null", `null`, jsonfeed.ErrNotJSONFeed},
 		{"null item element", `{"version":"https://jsonfeed.org/version/1.1","items":[null]}`, nil},
+		{"later null item element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"a"},null]}`, nil},
+		{"items non-object with later version", `{"items":[1,2,3],"version":"https://jsonfeed.org/version/1.1"}`, nil},
 		{"null author element", `{"version":"https://jsonfeed.org/version/1.1","authors":[null],"items":[]}`, nil},
+		{"later null author element", `{"version":"https://jsonfeed.org/version/1.1","authors":[{"name":"Alice"},null],"items":[]}`, nil},
 		{"null item author element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","authors":[null]}]}`, nil},
+		{"later null item author element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"a"},{"id":"b","authors":[{"name":"Alice"},null]}]}`, nil},
 		{"null attachment element", `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","attachments":[null]}]}`, nil},
+		{"null hub element", `{"version":"https://jsonfeed.org/version/1.1","hubs":[null],"items":[]}`, nil},
+		{"truncated json", `{"version": "1.0"`, nil},
+		{"trailing garbage", `{"version":"https://jsonfeed.org/version/1.1","items":[]} extra`, nil},
 		{"double utf8 bom", "\xef\xbb\xbf\xef\xbb\xbf" + `{"version":"https://jsonfeed.org/version/1.1","items":[]}`, nil},
 	}
 	p := jsonfeed.NewParser()
@@ -133,21 +150,6 @@ func TestParser_CoercionBoundariesAndLimits(t *testing.T) {
 	r := io.MultiReader(strings.NewReader(`{"version":"https://jsonfeed.org/version/1"`), iotest.ErrReader(boom))
 	if _, err := jsonfeed.NewParser().Parse(r); !errors.Is(err, boom) {
 		t.Errorf("reader err = %v, want boom", err)
-	}
-
-	// All invalid JSON fixtures must fail.
-	invalidFiles, err := filepath.Glob("../testdata/parser/json/invalid/*.json")
-	if err != nil || len(invalidFiles) == 0 {
-		t.Fatalf("invalid fixtures glob: %v, len=%d", err, len(invalidFiles))
-	}
-	for _, path := range invalidFiles {
-		data, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := jsonfeed.NewParser().Parse(bytes.NewReader(data)); err == nil {
-			t.Errorf("expected error for invalid fixture %s", path)
-		}
 	}
 }
 
@@ -233,5 +235,44 @@ func TestParser_AllFieldsBaseURLAndCoercion(t *testing.T) {
 	}
 	if !cf.Items[0].DatePublished.Equal(wantTime) || !cf.Items[0].DateModified.IsZero() || cf.Items[0].DateModifiedRaw != "BAD" {
 		t.Errorf("custom date item = %+v", cf.Items[0])
+	}
+
+	// Parse(nil) returns error instead of panicking.
+	if _, err := jsonfeed.Parse(nil); err == nil || !strings.Contains(err.Error(), "jsonfeed:") {
+		t.Errorf("Parse(nil) err = %v, want jsonfeed: error", err)
+	}
+
+	// Hub extensions, tags null-skipping/scalar coercion, numeric expired=1,
+	// and negative/non-decimal attachment numbers rejected to 0.
+	hardIn := `{
+		"version": "https://jsonfeed.org/version/1.1",
+		"expired": 1,
+		"hubs": [{"type": "WebSub", "url": "/hub", "URL": "/ignored", "_hub": "ok"}],
+		"items": [{
+			"id": "1",
+			"tags": ["go", null, 2026],
+			"attachments": [
+				{"url": "/a", "size_in_bytes": -100, "duration_in_seconds": -5.5},
+				{"url": "/b", "size_in_bytes": "1_000", "duration_in_seconds": "0x1p4"}
+			]
+		}]
+	}`
+	hf, err := jsonfeed.Parse(strings.NewReader(hardIn), jsonfeed.WithBaseURL("https://example.org/feed.json"))
+	if err != nil {
+		t.Fatalf("hardening Parse: %v", err)
+	}
+	if !hf.Expired {
+		t.Error("numeric expired=1 should parse as true")
+	}
+	if len(hf.Hubs) != 1 || hf.Hubs[0].URL != "https://example.org/hub" || string(hf.Hubs[0].Extensions["_hub"]) != `"ok"` {
+		t.Errorf("hub = %+v", hf.Hubs)
+	}
+	if len(hf.Items[0].Tags) != 2 || hf.Items[0].Tags[0] != "go" || hf.Items[0].Tags[1] != "2026" {
+		t.Errorf("tags = %v, want [go 2026]", hf.Items[0].Tags)
+	}
+	for i, att := range hf.Items[0].Attachments {
+		if att.SizeInBytes != 0 || att.DurationInSeconds != 0 {
+			t.Errorf("att[%d] = %+v, want 0/0", i, att)
+		}
 	}
 }

@@ -94,6 +94,7 @@ type Source struct {
 	UpdatedRaw   string         `json:"updatedRaw,omitzero"`
 	Subtitle     string         `json:"subtitle,omitzero"`
 	Links        []Link         `json:"links,omitzero"`
+	Language     string         `json:"language,omitzero"`
 	Generator    Generator      `json:"generator,omitzero"`
 	Icon         string         `json:"icon,omitzero"`
 	Logo         string         `json:"logo,omitzero"`

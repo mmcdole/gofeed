@@ -17,52 +17,6 @@
       "prefix": "dc",
       "name": "date",
       "value": "2026-12-04T23:28:47+00:00"
-    },
-    {
-      "space": "http://purl.org/rss/1.0/",
-      "name": "items",
-      "children": [
-        {
-          "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-          "prefix": "rdf",
-          "name": "Seq",
-          "children": [
-            {
-              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-              "prefix": "rdf",
-              "name": "li",
-              "attrs": [
-                {
-                  "name": "resource",
-                  "value": "https://www.debian.org/News/2026/20261121"
-                }
-              ]
-            },
-            {
-              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-              "prefix": "rdf",
-              "name": "li",
-              "attrs": [
-                {
-                  "name": "resource",
-                  "value": "https://www.debian.org/News/2026/20260912"
-                }
-              ]
-            },
-            {
-              "space": "http://www.w3.org/1999/02/22-rdf-syntax-ns#",
-              "prefix": "rdf",
-              "name": "li",
-              "attrs": [
-                {
-                  "name": "resource",
-                  "value": "https://www.debian.org/News/2026/20260831"
-                }
-              ]
-            }
-          ]
-        }
-      ]
     }
   ],
   "items": [

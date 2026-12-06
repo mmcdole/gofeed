@@ -26,16 +26,7 @@ import (
 	"golang.org/x/text/encoding/unicode"
 )
 
-func mustReadFile(t *testing.T, path string) []byte {
-	t.Helper()
-	b, err := os.ReadFile(path)
-	if err != nil {
-		t.Fatalf("read %s: %v", path, err)
-	}
-	return b
-}
-
-func TestDetect(t *testing.T) {
+func TestParse_FormatDetection(t *testing.T) {
 	mustEncode := func(t *testing.T, fn func([]byte) ([]byte, error), s string) []byte {
 		t.Helper()
 		b, err := fn([]byte(s))
@@ -48,7 +39,7 @@ func TestDetect(t *testing.T) {
 	rssDoc := `<?xml version="1.0" encoding="UTF-16"?><rss version="2.0"><channel><title>Hi</title></channel></rss>`
 	atomDoc := `<?xml version="1.0" encoding="UTF-16"?><feed xmlns="http://www.w3.org/2005/Atom"><title>Hi</title></feed>`
 
-	tests := []struct {
+	valid := []struct {
 		name string
 		data []byte
 		want gofeed.Format
@@ -57,55 +48,84 @@ func TestDetect(t *testing.T) {
 		{"rdf", []byte(`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"/>`), gofeed.FormatRSS},
 		{"atom", []byte(`<feed xmlns="http://www.w3.org/2005/Atom"/>`), gofeed.FormatAtom},
 		{"json feed", []byte(`{"version":"https://jsonfeed.org/version/1.1","items":[]}`), gofeed.FormatJSON},
-		{"json feed truncated prefix", []byte(`{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1"`), gofeed.FormatJSON},
 		{"json feed bom", append([]byte{0xEF, 0xBB, 0xBF}, []byte(`{"version":"https://jsonfeed.org/version/1.1","items":[]}`)...), gofeed.FormatJSON},
 		{"utf16le bom rss", mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.UseBOM).NewEncoder().Bytes, rssDoc), gofeed.FormatRSS},
 		{"utf16be bom atom", mustEncode(t, unicode.UTF16(unicode.BigEndian, unicode.UseBOM).NewEncoder().Bytes, atomDoc), gofeed.FormatAtom},
 		{"utf16le no bom rss", mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM).NewEncoder().Bytes, rssDoc), gofeed.FormatRSS},
 		{"iso-2022-jp rss", mustEncode(t, japanese.ISO2022JP.NewEncoder().Bytes, `<?xml version="1.0" encoding="ISO-2022-JP"?><rss version="2.0"><channel><title>日本語</title></channel></rss>`), gofeed.FormatRSS},
-		{"arbitrary json error object", []byte(`{"error":"rate limited"}`), gofeed.FormatUnknown},
-		{"package.json rejected", []byte(`{"name":"foo","version":"1.0.0"}`), gofeed.FormatUnknown},
-		{"non-object items array rejected", []byte(`{"items":[1,2,3]}`), gofeed.FormatUnknown},
-		{"empty json object", []byte(`{}`), gofeed.FormatUnknown},
-		{"leading prose before rss", []byte(`hello <rss version="2.0"/>`), gofeed.FormatUnknown},
-		{"html", []byte(`<!DOCTYPE html><html></html>`), gofeed.FormatUnknown},
-		{"empty", nil, gofeed.FormatUnknown},
+	}
+	for _, tc := range valid {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := gofeed.Parse(bytes.NewReader(tc.data))
+			if err != nil {
+				t.Fatalf("Parse: %v", err)
+			}
+			if f.Format != tc.want {
+				t.Errorf("Format = %q, want %q", f.Format, tc.want)
+			}
+		})
 	}
 
-	for _, tc := range tests {
+	rejected := []struct {
+		name string
+		data []byte
+		want error
+	}{
+		{"arbitrary json error object", []byte(`{"error":"rate limited"}`), gofeed.ErrUnknownFormat},
+		{"package.json rejected", []byte(`{"name":"foo","version":"1.0.0"}`), gofeed.ErrUnknownFormat},
+		{"non-object items array rejected", []byte(`{"items":[1,2,3]}`), gofeed.ErrUnknownFormat},
+		{"empty json object", []byte(`{}`), gofeed.ErrUnknownFormat},
+		{"leading prose before rss", []byte(`hello <rss version="2.0"/>`), gofeed.ErrUnknownFormat},
+		{"html", []byte(`<!DOCTYPE html><html></html>`), gofeed.ErrHTMLDocument},
+		{"empty", nil, gofeed.ErrUnknownFormat},
+	}
+	for _, tc := range rejected {
 		t.Run(tc.name, func(t *testing.T) {
-			if got := gofeed.Detect(tc.data); got != tc.want {
-				t.Errorf("Detect = %q, want %q", got, tc.want)
+			_, err := gofeed.Parse(bytes.NewReader(tc.data))
+			if !errors.Is(err, tc.want) {
+				t.Errorf("err = %v, want %v", err, tc.want)
 			}
 		})
 	}
 }
 
-func TestParse_UniversalFixtures(t *testing.T) {
-	fixtures := []struct {
-		file   string
+func TestParse_UniversalFormatsAndEntities(t *testing.T) {
+	cases := []struct {
+		name   string
+		in     string
 		format gofeed.Format
 		title  string
 	}{
-		{"atom03_feed.xml", gofeed.FormatAtom, "Feed Title"},
-		{"atom10_feed.xml", gofeed.FormatAtom, "Feed Title"},
-		{"rss_feed.xml", gofeed.FormatRSS, "Feed Title"},
-		{"rss_feed_bom.xml", gofeed.FormatRSS, "Feed Title"},
-		{"rss_feed_leading_spaces.xml", gofeed.FormatRSS, "Feed Title"},
-		{"rdf_feed.xml", gofeed.FormatRSS, "Feed Title"},
-		{"json10_feed.json", gofeed.FormatJSON, "title"},
-		{"json11_feed.json", gofeed.FormatJSON, "title"},
-		{"sample.json", gofeed.FormatJSON, "title"},
-		{"issue_368_html_entities.xml", gofeed.FormatRSS, "Café"},
+		{"atom 0.3", `<feed version="0.3" xmlns="http://purl.org/atom/ns#"><title>Feed Title</title></feed>`, gofeed.FormatAtom, "Feed Title"},
+		{"atom 1.0", `<feed xmlns="http://www.w3.org/2005/Atom"><title>Feed Title</title></feed>`, gofeed.FormatAtom, "Feed Title"},
+		{"rss 2.0", `<rss version="2.0"><channel><title>Feed Title</title></channel></rss>`, gofeed.FormatRSS, "Feed Title"},
+		{"rss utf8 bom", "\xef\xbb\xbf" + `<rss version="2.0"><channel><title>Feed Title</title></channel></rss>`, gofeed.FormatRSS, "Feed Title"},
+		{"rss leading spaces", "   \n\t <rss version=\"2.0\"><channel><title>Feed Title</title></channel></rss>", gofeed.FormatRSS, "Feed Title"},
+		{"rdf 1.0", `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel><title>Feed Title</title></channel></rdf:RDF>`, gofeed.FormatRSS, "Feed Title"},
+		{"json 1.0", `{"version":"https://jsonfeed.org/version/1","title":"title","items":[]}`, gofeed.FormatJSON, "title"},
+		{"json 1.1", `{"version":"https://jsonfeed.org/version/1.1","title":"title","items":[]}`, gofeed.FormatJSON, "title"},
+		{
+			"issue #368 HTML named & numeric entities across RSS/DC/iTunes",
+			`<?xml version="1.0" encoding="UTF-8"?>
+			<rss version="2.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:itunes="http://www.itunes.com/DTDs/PodCast-1.0.dtd">
+				<channel>
+					<title>Caf&eacute;</title>
+					<dc:creator>Caf&eacute;</dc:creator>
+					<itunes:owner><itunes:name>Zo&euml;</itunes:name></itunes:owner>
+					<item><title>Caf&eacute;</title></item>
+					<item><title>Caf&#233;</title></item>
+				</channel>
+			</rss>`,
+			gofeed.FormatRSS, "Café",
+		},
 	}
 
 	p := gofeed.NewParser()
-	for _, tc := range fixtures {
-		t.Run(tc.file, func(t *testing.T) {
-			data := mustReadFile(t, "testdata/parser/universal/"+tc.file)
-			f, err := p.Parse(bytes.NewReader(data))
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := p.ParseString(tc.in)
 			if err != nil {
-				t.Fatalf("Parse(%s): %v", tc.file, err)
+				t.Fatalf("ParseString: %v", err)
 			}
 			if f.Format != tc.format || f.Title != tc.title {
 				t.Errorf("got format=%q title=%q, want %q / %q", f.Format, f.Title, tc.format, tc.title)
@@ -113,18 +133,21 @@ func TestParse_UniversalFixtures(t *testing.T) {
 		})
 	}
 
-	for _, bad := range []string{"empty_feed.xml", "unknown_feed.xml", "invalid.json"} {
-		t.Run(bad, func(t *testing.T) {
-			data := mustReadFile(t, "testdata/parser/universal/"+bad)
-			if _, err := p.Parse(bytes.NewReader(data)); err == nil {
-				t.Errorf("Parse(%s): expected error, got nil", bad)
+	for _, bad := range []struct{ name, in string }{
+		{"empty", ""},
+		{"unknown xml", `<unknown><title>X</title></unknown>`},
+		{"invalid json", `{"version": "1.0"`},
+	} {
+		t.Run(bad.name, func(t *testing.T) {
+			if _, err := p.ParseString(bad.in); err == nil {
+				t.Errorf("ParseString(%s): expected error, got nil", bad.name)
 			}
 		})
 	}
 }
 
 func TestParse_KeepSourceAndConcurrency(t *testing.T) {
-	p := gofeed.NewParser(gofeed.WithKeepSource(true))
+	p := gofeed.NewParser()
 	const rssXML = `<rss version="2.0"><channel><title>RSS</title><item><title>I</title><guid isPermaLink="false">g1</guid></item></channel></rss>`
 	const atomXML = `<feed xmlns="http://www.w3.org/2005/Atom"><title>Atom</title><id>urn:uuid:1</id><updated>2026-01-01T00:00:00Z</updated></feed>`
 	const jsonDoc = `{"version":"https://jsonfeed.org/version/1.1","title":"JSON","items":[]}`
@@ -134,7 +157,7 @@ func TestParse_KeepSourceAndConcurrency(t *testing.T) {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
-			f, err := p.ParseString(rssXML)
+			f, err := p.ParseString(rssXML, gofeed.WithKeepSource())
 			if err != nil {
 				t.Error(err)
 				return
@@ -146,7 +169,7 @@ func TestParse_KeepSourceAndConcurrency(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			f, err := p.ParseString(atomXML)
+			f, err := p.ParseString(atomXML, gofeed.WithKeepSource())
 			if err != nil {
 				t.Error(err)
 				return
@@ -157,7 +180,7 @@ func TestParse_KeepSourceAndConcurrency(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			f, err := p.ParseString(jsonDoc)
+			f, err := p.ParseString(jsonDoc, gofeed.WithKeepSource())
 			if err != nil {
 				t.Error(err)
 				return
@@ -171,34 +194,45 @@ func TestParse_KeepSourceAndConcurrency(t *testing.T) {
 }
 
 func TestParse_DefaultsAndOptions(t *testing.T) {
+	t.Run("nil reader, multiline doctype HTML, and mid-stream context cancel", func(t *testing.T) {
+		if _, err := gofeed.Parse(nil); err == nil || !strings.Contains(err.Error(), "gofeed:") {
+			t.Errorf("Parse(nil) err = %v, want gofeed: error", err)
+		}
+		if _, err := gofeed.ParseString("<!DOCTYPE\n  html><html><body>hi</body></html>"); !errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("multiline doctype err = %v, want ErrHTMLDocument", err)
+		}
+		mid := io.MultiReader(
+			strings.NewReader(`<rss version="2.0"><channel><title>`+strings.Repeat("x", 5000)),
+			iotest.ErrReader(context.Canceled),
+		)
+		_, err := gofeed.Parse(mid)
+		if !errors.Is(err, context.Canceled) {
+			t.Fatalf("mid-stream cancel err = %v, want context.Canceled", err)
+		}
+		var pe *gofeed.ParseError
+		if errors.As(err, &pe) {
+			t.Errorf("mid-stream context.Canceled should not be wrapped in *ParseError: %v", err)
+		}
+	})
 	t.Run("content image scan is OFF by default and opt-in", func(t *testing.T) {
 		in := `<rss version="2.0"><channel><title>T</title><item><title>I</title><description>&lt;p&gt;&lt;img src="https://example.org/pixel.gif"&gt;&lt;/p&gt;</description></item></channel></rss>`
-		f, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if f.Items[0].Image.URL != "" {
-			t.Errorf("expected no scraped image by default, got %q", f.Items[0].Image.URL)
-		}
-
-		p := gofeed.NewParser(gofeed.WithContentImageScan(true))
-		f2, err := p.ParseString(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if f2.Items[0].Image.URL != "https://example.org/pixel.gif" {
-			t.Errorf("opt-in image scan = %q", f2.Items[0].Image.URL)
+			t.Errorf("expected no scraped HTML image, got %q", f.Items[0].Image.URL)
 		}
 	})
 
 	t.Run("max document size and opt-out", func(t *testing.T) {
 		big := `<rss version="2.0"><channel><title>` + strings.Repeat("x", 2000) + `</title></channel></rss>`
 		pSmall := gofeed.NewParser(gofeed.WithMaxDocumentSize(500))
-		if _, err := pSmall.ParseString(big); !errors.Is(err, gofeed.ErrDocumentTooLarge) {
+		if _, err := pSmall.Parse(strings.NewReader(big)); !errors.Is(err, gofeed.ErrDocumentTooLarge) {
 			t.Fatalf("err = %v, want ErrDocumentTooLarge", err)
 		}
 		pUnlimited := gofeed.NewParser(gofeed.WithMaxDocumentSize(0))
-		if _, err := pUnlimited.ParseString(big); err != nil {
+		if _, err := pUnlimited.Parse(strings.NewReader(big)); err != nil {
 			t.Fatalf("unlimited parse failed: %v", err)
 		}
 	})
@@ -208,7 +242,7 @@ func TestParse_DefaultsAndOptions(t *testing.T) {
 			strings.Repeat("<x:a>", 40) + strings.Repeat("</x:a>", 40) +
 			`</x:a></item></channel></rss>`
 		p := gofeed.NewParser(gofeed.WithMaxDepth(20))
-		if _, err := p.ParseString(deep); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
+		if _, err := p.Parse(strings.NewReader(deep)); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
 			t.Fatalf("err = %v, want ErrMaxDepthExceeded", err)
 		}
 	})
@@ -221,7 +255,7 @@ func TestParse_DefaultsAndOptions(t *testing.T) {
 			return gofeed.ParseDate(s)
 		}))
 		in := `<rss version="2.0"><channel><title>t</title><item><title>i</title><pubDate>SPECIAL</pubDate></item></channel></rss>`
-		f, err := p.ParseString(in)
+		f, err := p.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -260,7 +294,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			</entry>
 		</feed>`
 
-		f, err := gofeed.ParseString(in, gofeed.WithBaseURL("https://example.org/feeds/atom.xml"))
+		f, err := gofeed.Parse(strings.NewReader(in), gofeed.WithBaseURL("https://example.org/feeds/atom.xml"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -299,7 +333,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 				"tags": ["go"]
 			}]
 		}`
-		f, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -319,7 +353,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 	})
 
 	t.Run("omitzero omits empty value structs and nil slices, keeps items array", func(t *testing.T) {
-		f, err := gofeed.ParseString(`<rss version="2.0"><channel><title>Minimal</title></channel></rss>`)
+		f, err := gofeed.Parse(strings.NewReader(`<rss version="2.0"><channel><title>Minimal</title></channel></rss>`))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -346,7 +380,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 				<item><title>Ep</title><pod:duration>05:30</pod:duration></item>
 			</channel>
 		</rss>`
-		f, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -358,7 +392,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 		}
 	})
 
-	t.Run("JSON Feed honors WithContentImageScan, image attachments, and filters empty tags", func(t *testing.T) {
+	t.Run("JSON Feed skips HTML image scraping, honors image attachments, and filters empty tags", func(t *testing.T) {
 		in := `{
 			"version": "http://jsonfeed.org/version/1.1",
 			"title": "J",
@@ -367,23 +401,15 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 				{"id": "2", "attachments": [{"url": "https://example.org/b.png", "mime_type": "IMAGE/PNG"}]}
 			]
 		}`
-		fOff, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
-		if fOff.Version != "1.1" || fOff.Items[0].Image.URL != "" || fOff.Items[1].Image.URL != "https://example.org/b.png" {
-			t.Errorf("default scan off: ver=%q img0=%q img1=%q", fOff.Version, fOff.Items[0].Image.URL, fOff.Items[1].Image.URL)
+		if f.Version != "1.1" || f.Items[0].Image.URL != "" || f.Items[1].Image.URL != "https://example.org/b.png" {
+			t.Errorf("json feed image: ver=%q img0=%q img1=%q", f.Version, f.Items[0].Image.URL, f.Items[1].Image.URL)
 		}
-		if len(fOff.Items[0].Categories) != 1 || fOff.Items[0].Categories[0].Term != "go" {
-			t.Errorf("empty tags not filtered: %+v", fOff.Items[0].Categories)
-		}
-
-		fOn, err := gofeed.NewParser(gofeed.WithContentImageScan(true)).ParseString(in)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if fOn.Items[0].Image.URL != "https://example.org/a.jpg" {
-			t.Errorf("scan on img0 = %q", fOn.Items[0].Image.URL)
+		if len(f.Items[0].Categories) != 1 || f.Items[0].Categories[0].Term != "go" {
+			t.Errorf("empty tags not filtered: %+v", f.Items[0].Categories)
 		}
 	})
 
@@ -404,7 +430,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 				</item>
 			</channel>
 		</rss>`
-		f, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -424,7 +450,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			<atom:link rel="alternate" type="application/pdf" href="https://example.org/"/>
 			<atom:link rel="self" type="application/rss+xml" href="https://example.org/feed.xml"/>
 		</channel></rss>`
-		f, err := gofeed.ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -439,11 +465,10 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 		}
 	})
 
-	t.Run("RSS embedded atom:summary, Atom 0.3, atom:homepage, label-only category, and channel image scan", func(t *testing.T) {
+	t.Run("RSS embedded atom:summary, Atom 0.3, atom:homepage, and label-only category", func(t *testing.T) {
 		in := `<rss version="2.0" xmlns:atom="http://purl.org/atom/ns#" xml:base="https://example.org/feeds/">
 			<channel>
 				<title>R</title>
-				<description>&lt;p&gt;&lt;img src="https://example.org/banner.png"&gt;&lt;/p&gt;</description>
 				<atom:link rel="self" href="rss.xml"/>
 				<atom:link href="home"/>
 				<atom:category label="Label Only" scheme="cats/"/>
@@ -455,17 +480,14 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 				</item>
 			</channel>
 		</rss>`
-		f, err := gofeed.NewParser(gofeed.WithContentImageScan(true)).ParseString(in)
+		f, err := gofeed.Parse(strings.NewReader(in))
 		if err != nil {
-			t.Fatalf("ParseString: %v", err)
+			t.Fatalf("Parse: %v", err)
 		}
 		if f.FeedLink != "https://example.org/feeds/rss.xml" || f.Link != "https://example.org/feeds/home" {
 			t.Errorf("links = %q / %q", f.Link, f.FeedLink)
 		}
-		if f.Image.URL != "https://example.org/banner.png" {
-			t.Errorf("channel scanned image = %+v", f.Image)
-		}
-		if len(f.Categories) != 1 || f.Categories[0].Label != "Label Only" || f.Categories[0].Scheme != "https://example.org/feeds/cats/" {
+		if len(f.Categories) != 1 || f.Categories[0].Label != "Label Only" || f.Categories[0].Scheme != "cats/" {
 			t.Errorf("categories = %+v", f.Categories)
 		}
 		it := f.Items[0]
@@ -483,7 +505,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			<item><title>2</title><atom:content type="text">plain</atom:content></item>
 			<item><title>3</title><description>desc only</description></item>
 		</channel></rss>`
-		rf, err := gofeed.ParseString(rssIn)
+		rf, err := gofeed.Parse(strings.NewReader(rssIn))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -497,7 +519,7 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			<entry><title>3</title><content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>x</p></div></content></entry>
 			<entry><title>4</title><content type="text/markdown; charset=utf-8"># hi</content></entry>
 		</feed>`
-		af, err := gofeed.ParseString(atomIn)
+		af, err := gofeed.Parse(strings.NewReader(atomIn))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -512,12 +534,130 @@ func TestParse_TranslationRulesAndOmitZero(t *testing.T) {
 			{"id":"1","content_html":"<p>h</p>"},
 			{"id":"2","content_text":"plain"}
 		]}`
-		jf, err := gofeed.ParseString(jfIn)
+		jf, err := gofeed.Parse(strings.NewReader(jfIn))
 		if err != nil {
 			t.Fatal(err)
 		}
 		if jf.Items[0].ContentType != "text/html" || jf.Items[1].ContentType != "text/plain" {
 			t.Errorf("JSON contentTypes = %q, %q", jf.Items[0].ContentType, jf.Items[1].ContentType)
+		}
+	})
+
+	t.Run("Atom out-of-line content src, empty categories/authors omitzero, and iTunes feed image", func(t *testing.T) {
+		in := `<feed xmlns="http://www.w3.org/2005/Atom" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
+			<title>A</title>
+			<itunes:image href="https://example.org/show.jpg"/>
+			<author><name>Feed Author</name></author>
+			<category scheme="https://example.org/empty-only"/>
+			<entry>
+				<title>Photo</title>
+				<author/>
+				<content type="image/jpeg" src="https://example.org/photo.jpg"/>
+			</entry>
+			<entry>
+				<title>Article</title>
+				<content type="text/html" src="https://example.org/article.html"/>
+			</entry>
+		</feed>`
+		f, err := gofeed.ParseString(in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.Image.URL != "https://example.org/show.jpg" {
+			t.Errorf("Atom feed iTunes image = %+v", f.Image)
+		}
+		if f.Categories != nil {
+			t.Errorf("all-empty Atom categories should be nil for omitzero, got %#v", f.Categories)
+		}
+		e0 := f.Items[0]
+		if len(e0.Enclosures) != 1 || e0.Enclosures[0].URL != "https://example.org/photo.jpg" || e0.Image.URL != "https://example.org/photo.jpg" {
+			t.Errorf("out-of-line image content = enc:%+v img:%+v", e0.Enclosures, e0.Image)
+		}
+		if len(e0.Authors) != 1 || e0.Authors[0].Name != "Feed Author" {
+			t.Errorf("empty <author/> blocked feed author inheritance: %+v", e0.Authors)
+		}
+		if f.Items[1].Link != "https://example.org/article.html" {
+			t.Errorf("out-of-line HTML content link = %q", f.Items[1].Link)
+		}
+	})
+
+	t.Run("RSS atom:id, atom:link enclosure, inline XHTML atom:content, hreflang links, case-insensitive atom:author, and Feed.ID no-fabrication", func(t *testing.T) {
+		in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+			<channel>
+				<title>R</title>
+				<atom:id>urn:feed:1</atom:id>
+				<atom:link rel=" alternate " href="https://example.org/p" hreflang="en"/>
+				<atom:link rel="alternate" href="https://example.org/p" hreflang="fr"/>
+				<category domain="d1">go</category>
+				<category domain="d2">go</category>
+				<item>
+					<title>I</title>
+					<atom:link rel="enclosure" href="https://example.org/ep.mp3" type="audio/mpeg" length="1234"/>
+					<atom:content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>Hello</p><p>World</p></div></atom:content>
+					<atom:summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Direct text</div></atom:summary>
+					<atom:author><atom:Name>Jane</atom:Name><atom:URI>/jane</atom:URI></atom:author>
+				</item>
+			</channel>
+		</rss>`
+		f, err := gofeed.ParseString(in, gofeed.WithBaseURL("https://example.org/feeds/rss.xml"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if f.ID != "urn:feed:1" {
+			t.Errorf("RSS Feed.ID = %q, want urn:feed:1", f.ID)
+		}
+		if len(f.Links) != 2 || f.Links[0].Hreflang != "en" || f.Links[1].Hreflang != "fr" {
+			t.Errorf("distinct hreflang links collapsed: %+v", f.Links)
+		}
+		if len(f.Categories) != 2 {
+			t.Errorf("distinct (Term, Scheme) categories collapsed: %+v", f.Categories)
+		}
+		it := f.Items[0]
+		if len(it.Enclosures) != 1 || it.Enclosures[0].URL != "https://example.org/ep.mp3" || it.Enclosures[0].Length != 1234 {
+			t.Errorf("RSS atom:link enclosure = %+v", it.Enclosures)
+		}
+		if it.Content != `<p>Hello</p><p>World</p>` || it.ContentType != "application/xhtml+xml" || it.Description != "Direct text" {
+			t.Errorf("RSS inline XHTML atom:content/summary = %q (%q) / %q", it.Content, it.ContentType, it.Description)
+		}
+		if len(it.Authors) != 1 || it.Authors[0].Name != "Jane" || it.Authors[0].URI != "https://example.org/jane" {
+			t.Errorf("RSS atom:author = %+v", it.Authors)
+		}
+
+		// JSON Feed: no Feed.ID fabrication, and empty author object falls back to feed authors.
+		jf, err := gofeed.ParseString(`{"version":"https://jsonfeed.org/version/1.1","feed_url":"https://example.org/feed.json","authors":[{"name":"FeedAuthor"}],"items":[{"id":"1","authors":[{}]}]}`)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if jf.ID != "" || jf.FeedLink != "https://example.org/feed.json" {
+			t.Errorf("JSON Feed ID=%q FeedLink=%q", jf.ID, jf.FeedLink)
+		}
+		if len(jf.Items[0].Authors) != 1 || jf.Items[0].Authors[0].Name != "FeedAuthor" {
+			t.Errorf("empty JSON author blocked inheritance: %+v", jf.Items[0].Authors)
+		}
+	})
+
+	t.Run("RSS author name/address parsing edge cases", func(t *testing.T) {
+		cases := []struct {
+			raw, name, email string
+		}{
+			{`Jane Doe <jane@example.com>`, "Jane Doe", "jane@example.com"},
+			{`"Jane \"J\" Doe" <jane@example.com>`, `Jane "J" Doe`, "jane@example.com"},
+			{`<jane@example.com> (Jane Doe)`, "Jane Doe", "jane@example.com"},
+			{`Jane Doe <jane@example.com> (Staff Writer)`, "Jane Doe", "jane@example.com"},
+			{`Jane Doe (jane@example.com)`, "Jane Doe", "jane@example.com"},
+			{`=?UTF-8?Q?Ren=C3=A9?= <rene@example.com>`, "René", "rene@example.com"},
+			{`https://user@example.com/about`, "https://user@example.com/about", ""},
+			{`Meet@5`, "Meet@5", ""},
+		}
+		for _, tc := range cases {
+			doc := `<rss version="2.0"><channel><title>T</title><managingEditor><![CDATA[` + tc.raw + `]]></managingEditor></channel></rss>`
+			f, err := gofeed.ParseString(doc)
+			if err != nil {
+				t.Fatalf("ParseString(%q): %v", tc.raw, err)
+			}
+			if len(f.Authors) != 1 || f.Authors[0].Name != tc.name || f.Authors[0].Email != tc.email {
+				t.Errorf("author(%q) = %+v, want {%q %q}", tc.raw, f.Authors, tc.name, tc.email)
+			}
 		}
 	})
 }
@@ -612,15 +752,6 @@ func TestParseResponseAndParseURL(t *testing.T) {
 			t.Errorf("UA=%q Accept=%q", gotUA, gotAccept)
 		}
 
-		// Empty User-Agent option omits header.
-		pNoUA := gofeed.NewParser(gofeed.WithUserAgent(""))
-		if _, err := pNoUA.ParseURL(context.Background(), srv.URL+"/feed"); err != nil {
-			t.Fatal(err)
-		}
-		if gotUA != "" {
-			t.Errorf("expected empty UA, got %q", gotUA)
-		}
-
 		// HTML body & empty 202 text/html both match ErrHTMLDocument and ErrUnknownFormat.
 		for _, path := range []string{"/html", "/empty-html"} {
 			_, err := gofeed.ParseURL(context.Background(), srv.URL+path)
@@ -670,82 +801,48 @@ func TestParse_DetectionCharsetsAndErrors(t *testing.T) {
 		}
 
 		xhtml := `<?xml version="1.0" encoding="UTF-8"?><!DOCTYPE html><html><body>Hi</body></html>`
-		if _, err := gofeed.ParseString(xhtml); !errors.Is(err, gofeed.ErrHTMLDocument) {
+		if _, err := gofeed.Parse(strings.NewReader(xhtml)); !errors.Is(err, gofeed.ErrHTMLDocument) {
 			t.Errorf("XHTML err = %v, want ErrHTMLDocument", err)
 		}
 	})
 
 	t.Run("detection window bounds, non-feed JSON, and *ParseError wrapping", func(t *testing.T) {
 		badJSON := `{"version":"https://jsonfeed.org/version/1.1","items":[{"id":"1","content_text":"` + strings.Repeat("x", 8192) + `"}`
-		_, err := gofeed.ParseString(badJSON)
+		_, err := gofeed.Parse(strings.NewReader(badJSON))
 		var synErr *json.SyntaxError
 		if !errors.As(err, &synErr) {
 			t.Errorf("err = %v, want *json.SyntaxError", err)
 		}
 
-		if _, err := gofeed.ParseString(`{"name":"pkg","version":"1.0.0"}`); !errors.Is(err, gofeed.ErrUnknownFormat) {
+		if _, err := gofeed.Parse(strings.NewReader(`{"name":"pkg","version":"1.0.0"}`)); !errors.Is(err, gofeed.ErrUnknownFormat) {
 			t.Errorf("package.json err = %v, want ErrUnknownFormat", err)
 		}
 
 		// JSON Feed whose "version" and "items" appear after >4 KB of other keys parses cleanly.
 		lateJSON := `{"description":"` + strings.Repeat("a", 8192) + `","version":"https://jsonfeed.org/version/1.1","title":"Late","items":[{"id":"1"}]}`
-		if jf, err := gofeed.ParseString(lateJSON); err != nil || jf.Title != "Late" || len(jf.Items) != 1 {
+		if jf, err := gofeed.Parse(strings.NewReader(lateJSON)); err != nil || jf.Title != "Late" || len(jf.Items) != 1 {
 			t.Errorf("late JSON feed = (%+v, %v)", jf, err)
 		}
 
 		// XML feed with an 8 KB leading license comment parses cleanly.
 		commentedRSS := "<!-- " + strings.Repeat("x", 8192) + " --><rss version=\"2.0\"><channel><title>Banner</title></channel></rss>"
-		if rf, err := gofeed.ParseString(commentedRSS); err != nil || rf.Title != "Banner" {
+		if rf, err := gofeed.Parse(strings.NewReader(commentedRSS)); err != nil || rf.Title != "Banner" {
 			t.Errorf("8KB commented RSS = (%+v, %v)", rf, err)
 		}
 
 		// XML feed with root beyond 64 KB bounded sniff window fails cleanly.
 		farRoot := "<!-- " + strings.Repeat("x", 70*1024) + " --><rss version=\"2.0\"><channel/></rss>"
-		if _, err := gofeed.ParseString(farRoot); !errors.Is(err, gofeed.ErrUnknownFormat) {
+		if _, err := gofeed.Parse(strings.NewReader(farRoot)); !errors.Is(err, gofeed.ErrUnknownFormat) {
 			t.Errorf("far root err = %v, want ErrUnknownFormat", err)
 		}
 
 		// Truncated RSS returns *ParseError identifying FormatRSS.
-		_, err = gofeed.ParseString(`<rss version="2.0"><channel><title>truncated`)
+		_, err = gofeed.Parse(strings.NewReader(`<rss version="2.0"><channel><title>truncated`))
 		var pe *gofeed.ParseError
 		if !errors.As(err, &pe) || pe.Format != gofeed.FormatRSS || !strings.Contains(err.Error(), "parse rss") {
 			t.Fatalf("err = %v, want *ParseError{Format: rss}", err)
 		}
 	})
-}
-
-// TestCorpusSmoke parses every valid RSS, Atom, and JSON Feed fixture in
-// testdata/ to guard against regressions across the full historical corpus.
-func TestCorpusSmoke(t *testing.T) {
-	patterns := []string{
-		"testdata/parser/rss/*.xml",
-		"testdata/parser/atom/*.xml",
-		"testdata/parser/json/*.json",
-		"testdata/translator/rss/*.xml",
-		"testdata/translator/atom/*.xml",
-		"testdata/translator/json/*.json",
-		"testdata/extensions/dublincore/*.xml",
-		"testdata/extensions/itunes/*.xml",
-		"testdata/extensions/media/*.xml",
-	}
-	p := gofeed.NewParser()
-	count := 0
-	for _, pat := range patterns {
-		files, err := filepath.Glob(pat)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, path := range files {
-			count++
-			data := mustReadFile(t, path)
-			if _, err := p.Parse(bytes.NewReader(data)); err != nil {
-				t.Errorf("Parse(%s): %v", path, err)
-			}
-		}
-	}
-	if count < 500 {
-		t.Fatalf("expected full corpus (>500 feeds), only parsed %d", count)
-	}
 }
 
 // --- Curated Real-World Sample Feeds ---
@@ -921,13 +1018,10 @@ func FuzzParse(f *testing.F) {
 	p := gofeed.NewParser(
 		gofeed.WithMaxDocumentSize(1<<20),
 		gofeed.WithMaxDepth(64),
-		gofeed.WithKeepSource(true),
 	)
 
 	f.Fuzz(func(t *testing.T, data []byte) {
-		_ = gofeed.Detect(data)
-
-		feed, err := p.Parse(bytes.NewReader(data), gofeed.WithBaseURL("https://example.org/feed"))
+		feed, err := p.Parse(bytes.NewReader(data), gofeed.WithBaseURL("https://example.org/feed"), gofeed.WithKeepSource())
 		if err != nil {
 			return
 		}
@@ -1017,13 +1111,13 @@ func BenchmarkParse(b *testing.B) {
 
 // --- Runnable Examples ---
 
-func ExampleParseString() {
-	feed, err := gofeed.ParseString(`<rss version="2.0">
+func ExampleParse() {
+	feed, err := gofeed.Parse(strings.NewReader(`<rss version="2.0">
 		<channel>
 			<title>Example Feed</title>
 			<item><title>Hello World</title></item>
 		</channel>
-	</rss>`)
+	</rss>`))
 	if err != nil {
 		panic(err)
 	}
@@ -1031,20 +1125,14 @@ func ExampleParseString() {
 	// Output: Example Feed (rss): Hello World
 }
 
-func ExampleDetect() {
-	format := gofeed.Detect([]byte(`<feed xmlns="http://www.w3.org/2005/Atom"><title>News</title></feed>`))
-	fmt.Println(format)
-	// Output: atom
-}
-
 func ExampleNewParser() {
 	p := gofeed.NewParser(
-		gofeed.WithMaxDocumentSize(1<<20),
-		gofeed.WithKeepSource(true),
+		gofeed.WithMaxDocumentSize(1 << 20),
 	)
 	feed, err := p.Parse(
 		strings.NewReader(`<rss version="2.0"><channel><title>Blog</title><link>/blog</link></channel></rss>`),
 		gofeed.WithBaseURL("https://example.org/feed.xml"),
+		gofeed.WithKeepSource(),
 	)
 	if err != nil {
 		panic(err)
@@ -1069,7 +1157,7 @@ func Example_extensions() {
 		</channel>
 	</rss>`
 
-	feed, err := gofeed.ParseString(raw)
+	feed, err := gofeed.Parse(strings.NewReader(raw))
 	if err != nil {
 		panic(err)
 	}

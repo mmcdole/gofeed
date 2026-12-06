@@ -375,5 +375,118 @@ func TestParser_HistoricalRegressionsAndOptions(t *testing.T) {
 		if err != nil || rf.Version != "1.0" {
 			t.Errorf("prefixed RDF = (%+v, %v), want Version 1.0", rf, err)
 		}
+
+		// HTTPS RSS 1.0 default namespace on <rdf:RDF>, uppercase undeclared CONTENT:encoded, and xml:lang AttrNS.
+		rdfHTTPS := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="https://purl.org/rss/1.0">
+			<channel><title>News</title><ex:note xmlns:ex="https://example.org/ex" xml:lang="en">hi</ex:note></channel>
+			<item><title>Post</title><CONTENT:encoded><![CDATA[<p>Hi</p>]]></CONTENT:encoded></item>
+		</rdf:RDF>`
+		rh, err := rss.Parse(strings.NewReader(rdfHTTPS))
+		if err != nil {
+			t.Fatalf("HTTPS RDF Parse: %v", err)
+		}
+		if rh.Version != "1.0" || rh.Title != "News" || len(rh.Items) != 1 || rh.Items[0].Content != "<p>Hi</p>" {
+			t.Errorf("HTTPS RDF = %+v", rh)
+		}
+		note, ok := rh.Extensions.First("ex", "note")
+		if !ok {
+			t.Fatalf("missing ex:note in %+v", rh.Extensions)
+		}
+		if lang, ok := note.AttrNS("http://www.w3.org/XML/1998/namespace", "lang"); !ok || lang != "en" {
+			t.Errorf("ex:note AttrNS(XMLNamespace, lang) = (%q, %v)", lang, ok)
+		}
 	})
+}
+
+func TestParse_AuditHardening(t *testing.T) {
+	// Parse(nil) returns an error instead of panicking.
+	if _, err := rss.Parse(nil); err == nil || !strings.Contains(err.Error(), "rss:") {
+		t.Errorf("Parse(nil) err = %v, want rss: error", err)
+	}
+
+	// Negative numbers rejected; invalid/empty duplicates don't clobber valid values;
+	// trailing empty <channel/> doesn't wipe the first channel; namespaced version attr ignored;
+	// Cloud attrs trimmed; skipHours/skipDays respect native namespace.
+	in := `<rss xmlns:ext="urn:ext" ext:version="9" version="2.0" xml:base="https://example.org/blog/">
+		<channel>
+			<title>Good</title>
+			<title></title>
+			<description>&lt;a href="post.html"&gt;Hi&lt;/a&gt;</description>
+			<ttl>60</ttl>
+			<ttl>invalid</ttl>
+			<ttl>-5</ttl>
+			<cloud domain=" rpc.example.org " port="80" path=" /rpc " registerProcedure=" ping " protocol=" xml-rpc "/>
+			<skipHours><hour>1</hour><ext:hour>2</ext:hour></skipHours>
+			<skipDays><day>Sunday</day><ext:day>Monday</ext:day></skipDays>
+			<image><url>logo.png</url><width>100</width><width>-10</width><height>50</height><height>bad</height></image>
+			<item>
+				<title>Item 1</title>
+				<title></title>
+				<guid>g1</guid>
+				<guid></guid>
+				<enclosure url="a.mp3" type="audio/mpeg" length="-100"/>
+				<content:encoded xmlns:content="http://purl.org/rss/1.0/modules/content/">&lt;img src="pic.jpg"/&gt;</content:encoded>
+			</item>
+		</channel>
+		<channel/>
+	</rss>`
+	f, err := rss.Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if f.Version != "2.0" || f.Title != "Good" || f.TTL != 60 {
+		t.Errorf("feed header = %+v", f)
+	}
+	if f.Description != `<a href="https://example.org/blog/post.html">Hi</a>` {
+		t.Errorf("description xml:base = %q", f.Description)
+	}
+	if f.Cloud != (rss.Cloud{Domain: "rpc.example.org", Port: 80, Path: "/rpc", RegisterProcedure: "ping", Protocol: "xml-rpc"}) {
+		t.Errorf("cloud = %+v", f.Cloud)
+	}
+	if len(f.SkipHours) != 1 || f.SkipHours[0] != 1 || len(f.SkipDays) != 1 || f.SkipDays[0] != "Sunday" {
+		t.Errorf("skipHours/skipDays = %v / %v", f.SkipHours, f.SkipDays)
+	}
+	if f.Image.Width != 100 || f.Image.Height != 50 {
+		t.Errorf("image = %+v", f.Image)
+	}
+	if len(f.Items) != 1 {
+		t.Fatalf("len(Items) = %d, want 1", len(f.Items))
+	}
+	it := f.Items[0]
+	if it.Title != "Item 1" || it.GUID.Value != "g1" || it.Enclosures[0].Length != 0 {
+		t.Errorf("item = %+v", it)
+	}
+	if it.Content != `<img src="https://example.org/blog/pic.jpg"/>` {
+		t.Errorf("item content xml:base = %q", it.Content)
+	}
+
+	// RSS 1.0: <channel><items><rdf:Seq> skipped (not dumped into Extensions),
+	// non-ASCII rdf:about preserved verbatim via ResolveIRI even with BaseURL,
+	// and channel-less RDF inherits root xml:lang and detects version from <item>.
+	rdf := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+		<channel>
+			<title>RDF</title>
+			<items><rdf:Seq><rdf:li rdf:resource="https://example.org/café/1"/></rdf:Seq></items>
+		</channel>
+		<item rdf:about="https://example.org/café/1"><title>Café</title></item>
+	</rdf:RDF>`
+	rf, err := rss.Parse(strings.NewReader(rdf), rss.WithBaseURL("https://example.org/feed.rdf"))
+	if err != nil {
+		t.Fatalf("RDF Parse: %v", err)
+	}
+	if len(rf.Extensions) != 0 {
+		t.Errorf("RSS 1.0 <items> leaked into Extensions: %+v", rf.Extensions)
+	}
+	if rf.Items[0].GUID.Value != "https://example.org/café/1" {
+		t.Errorf("rdf:about IRI mutated: %q", rf.Items[0].GUID.Value)
+	}
+
+	noChan := `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xml:lang="de"><item xmlns="http://purl.org/rss/1.0/"><title>Hallo</title></item></rdf:RDF>`
+	nf, err := rss.Parse(strings.NewReader(noChan))
+	if err != nil {
+		t.Fatalf("channel-less RDF Parse: %v", err)
+	}
+	if nf.Version != "1.0" || nf.Language != "de" || len(nf.Items) != 1 {
+		t.Errorf("channel-less RDF = %+v", nf)
+	}
 }

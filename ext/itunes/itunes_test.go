@@ -21,21 +21,25 @@ func TestDecodeFeed(t *testing.T) {
 	}
 
 	exts := ext.Extensions{
+		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "title", Value: "Show Title"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "author", Value: "Host"},
-		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "block", Value: "Yes"},
+		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "block", Value: "no"},
+		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "block", Value: "yes"}, // second block must not override first "no"
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "explicit", Value: "explicit"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "keywords", Value: " go, , podcast , "},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "subtitle", Value: "Sub"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "summary", Value: "Sum"},
-		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "image", Attrs: []ext.Attr{{Name: "href", Value: "https://example.org/art.jpg"}}},
+		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "image", Value: "https://example.org/art.jpg"}, // text fallback when href omitted
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "complete", Value: "true"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "new-feed-url", Value: "https://example.org/new.xml"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "type", Value: "serial"},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "owner", Children: []ext.Element{
+			{Space: "https://other.example/", Prefix: "other", Name: "name", Value: "Noise"},
 			{Name: "name", Value: "Jane"},
 			{Name: "email", Value: "jane@example.org"},
 		}},
 		{Space: "https://www.itunes.com/dtds/podcast-1.0.dtd", Prefix: "pod", Name: "category", Attrs: []ext.Attr{{Name: "text", Value: "Tech"}}, Children: []ext.Element{
+			{Space: "https://other.example/", Prefix: "other", Name: "category", Attrs: []ext.Attr{{Name: "text", Value: "Noise"}}},
 			{Name: "category", Attrs: []ext.Attr{{Name: "text", Value: "Go"}}},
 		}},
 	}
@@ -44,7 +48,7 @@ func TestDecodeFeed(t *testing.T) {
 	if !ok {
 		t.Fatal("expected ok=true")
 	}
-	if f.Author != "Host" || !f.Block || !f.Complete || f.Subtitle != "Sub" || f.Summary != "Sum" ||
+	if f.Title != "Show Title" || f.Author != "Host" || f.Block || !f.Complete || f.Subtitle != "Sub" || f.Summary != "Sum" ||
 		f.Image != "https://example.org/art.jpg" || f.NewFeedURL != "https://example.org/new.xml" || f.Type != "serial" {
 		t.Errorf("unexpected feed: %+v", f)
 	}
@@ -73,7 +77,11 @@ func TestDecodeItemAndDurations(t *testing.T) {
 		{"05:30.25", 5*time.Minute + 30*time.Second + 250*time.Millisecond},
 		{"01:02:03", time.Hour + 2*time.Minute + 3*time.Second},
 		{"01:02:03.5", time.Hour + 2*time.Minute + 3*time.Second + 500*time.Millisecond},
+		{"01: 02", time.Minute + 2*time.Second},
 		{"-5", 0},
+		{"-0:30", 0},
+		{"1_000", 0},
+		{"0x1p4", 0},
 		{"99999999999999999999", 0}, // overflow guard
 		{"1:2:3:4", 0},
 		{"garbage", 0},
@@ -110,5 +118,21 @@ func TestDecodeItemAndDurations(t *testing.T) {
 		it.Episode != 7 || it.Season != 2 || it.Order != 1 || it.EpisodeType != "trailer" ||
 		it.Explicit == nil || *it.Explicit {
 		t.Errorf("unexpected item: %+v", it)
+	}
+
+	// Negative episode/season/order rejected; cross-level unrecognized elements return ok=false.
+	neg, ok := itunes.DecodeItem(ext.Extensions{
+		{Space: "http://www.itunes.com/DTDs/PodCast-1.0.dtd", Name: "episode", Value: "-1"},
+		{Space: "http://www.itunes.com/DTDs/PodCast-1.0.dtd", Name: "season", Value: "0"},
+		{Space: "http://www.itunes.com/DTDs/PodCast-1.0.dtd", Name: "order", Value: "-5"},
+	})
+	if !ok || neg.Episode != 0 || neg.Season != 0 || neg.Order != 0 {
+		t.Errorf("negative ints = (%+v, %v)", neg, ok)
+	}
+	if _, ok := itunes.DecodeFeed(ext.Extensions{{Space: "http://www.itunes.com/DTDs/PodCast-1.0.dtd", Name: "duration", Value: "60"}}); ok {
+		t.Error("DecodeFeed with only item-level duration should return ok=false")
+	}
+	if _, ok := itunes.DecodeItem(ext.Extensions{{Space: "http://www.itunes.com/DTDs/PodCast-1.0.dtd", Name: "owner"}}); ok {
+		t.Error("DecodeItem with only feed-level owner should return ok=false")
 	}
 }
