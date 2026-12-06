@@ -3,12 +3,12 @@
 package itunes
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
 )
 
 // Feed holds feed-level iTunes podcast metadata.
@@ -283,8 +283,6 @@ func parseExplicit(s string) *bool {
 	return nil
 }
 
-const maxDurationSeconds = float64(math.MaxInt64 / int64(time.Second))
-
 // parseDuration parses Apple Podcasts durations in "SS", "MM:SS", or "HH:MM:SS"
 // form (with optional fractional seconds), returning 0 if malformed, negative,
 // or out of time.Duration range.
@@ -297,14 +295,14 @@ func parseDuration(s string) time.Duration {
 	var totalSec float64
 	switch len(parts) {
 	case 1:
-		sec, ok := parseNonNegDecimalFloat(parts[0])
+		sec, ok := feed.ParseNonNegDecimalFloat(parts[0])
 		if !ok {
 			return 0
 		}
 		totalSec = sec
 	case 2:
 		min, ok1 := parseNonNegDecimalInt(parts[0])
-		sec, ok2 := parseNonNegDecimalFloat(parts[1])
+		sec, ok2 := feed.ParseNonNegDecimalFloat(parts[1])
 		if !ok1 || !ok2 {
 			return 0
 		}
@@ -312,7 +310,7 @@ func parseDuration(s string) time.Duration {
 	case 3:
 		hr, ok1 := parseNonNegDecimalInt(parts[0])
 		min, ok2 := parseNonNegDecimalInt(parts[1])
-		sec, ok3 := parseNonNegDecimalFloat(parts[2])
+		sec, ok3 := feed.ParseNonNegDecimalFloat(parts[2])
 		if !ok1 || !ok2 || !ok3 {
 			return 0
 		}
@@ -320,10 +318,7 @@ func parseDuration(s string) time.Duration {
 	default:
 		return 0
 	}
-	if totalSec >= maxDurationSeconds {
-		return 0
-	}
-	return time.Duration(math.Round(totalSec * float64(time.Second)))
+	return feed.SecondsToDuration(totalSec)
 }
 
 func parseNonNegDecimalInt(s string) (int64, bool) {
@@ -341,34 +336,4 @@ func parseNonNegDecimalInt(s string) (int64, bool) {
 		return 0, false
 	}
 	return n, true
-}
-
-func parseNonNegDecimalFloat(s string) (float64, bool) {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0, false
-	}
-	var digits, dots int
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9':
-			digits++
-		case c == '.':
-			dots++
-			if dots > 1 {
-				return 0, false
-			}
-		default:
-			return 0, false
-		}
-	}
-	if digits == 0 {
-		return 0, false
-	}
-	v, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(v) || math.IsInf(v, 0) || v < 0 {
-		return 0, false
-	}
-	return v, true
 }

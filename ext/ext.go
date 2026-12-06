@@ -93,8 +93,8 @@ func (e Element) AttrNS(space, name string) (string, bool) {
 		if a.Space == space {
 			return a.Value, true
 		}
-		aSpace := normalizeXMLSpace(a.Space)
-		qSpace := normalizeXMLSpace(space)
+		aSpace := ns.NormalizeXMLSpace(a.Space)
+		qSpace := ns.NormalizeXMLSpace(space)
 		if aSpace == qSpace {
 			return a.Value, true
 		}
@@ -218,11 +218,4 @@ func MatchNamespace(el Element, space string) bool {
 
 func isURI(s string) bool {
 	return strings.ContainsAny(s, ":/")
-}
-
-func normalizeXMLSpace(s string) string {
-	if strings.EqualFold(strings.TrimSpace(s), "xml") {
-		return "http://www.w3.org/XML/1998/namespace"
-	}
-	return s
 }

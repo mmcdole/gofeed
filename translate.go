@@ -13,6 +13,7 @@ import (
 	"github.com/mmcdole/gofeed/v2/ext/itunes"
 	"github.com/mmcdole/gofeed/v2/ext/media"
 	"github.com/mmcdole/gofeed/v2/internal/feed"
+	"github.com/mmcdole/gofeed/v2/internal/xmlfeed"
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 	"github.com/mmcdole/gofeed/v2/rss"
 )
@@ -103,7 +104,7 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 		item.ContentType = "text/html"
 	} else {
 		for _, el := range findAtomExt(ri.Extensions, "content") {
-			if val := extElementTextOrXHTML(el); val != "" {
+			if val := xmlfeed.RenderExtXHTML(el); val != "" {
 				item.Content = val
 				item.ContentType = atomContentMediaType(el.AttrValue("type"))
 				break
@@ -792,100 +793,11 @@ func atomExtValue(exts ext.Extensions, name string) string {
 
 func atomExtTextOrXHTML(exts ext.Extensions, name string) string {
 	for _, el := range findAtomExt(exts, name) {
-		if val := extElementTextOrXHTML(el); val != "" {
+		if val := xmlfeed.RenderExtXHTML(el); val != "" {
 			return val
 		}
 	}
 	return ""
-}
-
-// extElementTextOrXHTML returns el.Value when non-empty, or serializes inline
-// XHTML children (unwrapping a single <div> wrapper) for embedded
-// <atom:content type="xhtml"> / <atom:summary type="xhtml"> in RSS feeds.
-func extElementTextOrXHTML(el ext.Element) string {
-	if el.Value != "" {
-		return el.Value
-	}
-	if len(el.Children) == 0 {
-		return ""
-	}
-	children := el.Children
-	var divText string
-	if len(children) == 1 && strings.EqualFold(children[0].Name, "div") {
-		divText = children[0].Value
-		children = children[0].Children
-	}
-	var buf strings.Builder
-	if divText != "" {
-		writeEscapedText(&buf, divText)
-	}
-	for _, ch := range children {
-		renderExtHTML(&buf, ch)
-	}
-	return strings.TrimSpace(buf.String())
-}
-
-var extVoidHTML = map[string]bool{
-	"area": true, "base": true, "br": true, "col": true, "embed": true,
-	"hr": true, "img": true, "input": true, "link": true, "meta": true,
-	"param": true, "source": true, "track": true, "wbr": true,
-}
-
-func renderExtHTML(buf *strings.Builder, el ext.Element) {
-	buf.WriteByte('<')
-	buf.WriteString(el.Name)
-	for _, a := range el.Attrs {
-		buf.WriteByte(' ')
-		buf.WriteString(a.Name)
-		buf.WriteString(`="`)
-		writeEscapedAttr(buf, a.Value)
-		buf.WriteByte('"')
-	}
-	buf.WriteByte('>')
-	if len(el.Children) == 0 && el.Value == "" && extVoidHTML[strings.ToLower(el.Name)] {
-		return
-	}
-	if el.Value != "" {
-		writeEscapedText(buf, el.Value)
-	}
-	for _, ch := range el.Children {
-		renderExtHTML(buf, ch)
-	}
-	buf.WriteString("</")
-	buf.WriteString(el.Name)
-	buf.WriteByte('>')
-}
-
-func writeEscapedText(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		default:
-			buf.WriteByte(s[i])
-		}
-	}
-}
-
-func writeEscapedAttr(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		case '"':
-			buf.WriteString("&quot;")
-		default:
-			buf.WriteByte(s[i])
-		}
-	}
 }
 
 func hasEnclosureURL(encs []Enclosure, u string) bool {

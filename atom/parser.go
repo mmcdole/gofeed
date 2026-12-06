@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/mmcdole/gofeed/v2/ext"
 	"github.com/mmcdole/gofeed/v2/internal/feed"
@@ -27,11 +28,16 @@ var (
 	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 
+const (
+	atom10Namespace = "http://www.w3.org/2005/Atom"
+	atom03Namespace = "http://purl.org/atom/ns#"
+)
+
 var nativeNamespaces = []string{
 	"",
 	"atom",
-	xmlfeed.Atom10Namespace,
-	xmlfeed.Atom03Namespace,
+	atom10Namespace,
+	atom03Namespace,
 }
 
 // Parser parses Atom 0.3 and 1.0 feeds. A Parser is immutable after
@@ -314,7 +320,7 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
 
 func (p *Parser) parseSource(c *xmlfeed.Cursor, native []string) (*Source, error) {
 	inheritedLang := c.Lang()
-	_, hasOwnLang := c.AttrNS(xmlfeed.XMLNamespace, "lang")
+	_, hasOwnLang := c.AttrNS(ns.XMLNamespace, "lang")
 	s := &Source{}
 	mt := sourceMetaTarget(s)
 	err := c.ForEachChild(func(name string) error {
@@ -542,7 +548,7 @@ func parseVersion(c *xmlfeed.Cursor) string {
 			return v
 		}
 	}
-	if ns.NormalizeURI(c.RawSpace()) == ns.NormalizeURI(xmlfeed.Atom03Namespace) {
+	if ns.NormalizeURI(c.RawSpace()) == ns.NormalizeURI(atom03Namespace) {
 		return "0.3"
 	}
 	return "1.0"
@@ -644,7 +650,6 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 	lowerType := normalizeMediaType(c.AttrValue("type"))
 	lowerMode := strings.ToLower(strings.TrimSpace(c.AttrValue("mode")))
 	xmlBase := c.XMLBase()
-	remDepth := p.remainingDepth(c.Depth())
 
 	// Atom 0.3 mode="base64" takes precedence over type.
 	if lowerMode == "base64" {
@@ -652,17 +657,12 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 		if err != nil {
 			return "", err
 		}
-		decoded, ok := decodeBase64Lenient(raw)
+		decoded, ok := decodeBase64UTF8(raw)
 		if !ok {
 			return raw, nil
 		}
-		switch {
-		case isXHTMLMediaType(lowerType):
-			return p.parseEscapedXHTML(decoded, xmlBase, remDepth)
-		case lowerType == "html" || lowerType == "text/html":
-			if xmlBase != nil {
-				return xmlfeed.ResolveHTML(xmlBase, decoded), nil
-			}
+		if xmlBase != nil && (isXHTMLMediaType(lowerType) || lowerType == "html" || lowerType == "text/html") {
+			return xmlfeed.ResolveHTML(xmlBase, decoded), nil
 		}
 		return decoded, nil
 	}
@@ -672,14 +672,17 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 		return c.ReadXHTML()
 	}
 
-	// Escaped XHTML (Atom 0.3 mode="escaped"): unescape, unwrap single XHTML
-	// <div>, and resolve HTML URI attributes against xmlBase once.
+	// Escaped XHTML (Atom 0.3 mode="escaped"): decode text and resolve relative
+	// HTML URI attributes against xmlBase when active.
 	if isXHTMLMediaType(lowerType) {
 		raw, err := c.ReadText()
 		if err != nil {
 			return "", err
 		}
-		return p.parseEscapedXHTML(raw, xmlBase, remDepth)
+		if xmlBase != nil {
+			raw = xmlfeed.ResolveHTML(xmlBase, raw)
+		}
+		return raw, nil
 	}
 
 	// XML media types (RFC 4287 §4.1.3.3 rule 4, including text/xml).
@@ -692,14 +695,7 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 
 	// HTML (Atom 1.0 type="html" or Atom 0.3 type="text/html").
 	if lowerType == "html" || lowerType == "text/html" {
-		raw, err := c.ReadMarkup()
-		if err != nil {
-			return "", err
-		}
-		if xmlBase != nil {
-			raw = xmlfeed.ResolveHTML(xmlBase, raw)
-		}
-		return raw, nil
+		return c.ReadHTML()
 	}
 
 	// Plain text or text/* media types (preserves naked child markup if present,
@@ -711,13 +707,15 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 		return c.ReadMarkup()
 	}
 
-	// RFC 4287 §4.1.3.3 rule 6: non-text, non-XML MIME types on atom:content are Base64.
+	// RFC 4287 §4.1.3.3 rule 6: non-text, non-XML MIME types on atom:content are
+	// Base64. Only decode into a Go string when the payload is valid UTF-8 so
+	// binary payloads (e.g. PNG/PDF) stay intact and JSON-safe.
 	if (isContent && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType) {
 		raw, err := c.ReadText()
 		if err != nil {
 			return "", err
 		}
-		if decoded, ok := decodeBase64Lenient(raw); ok {
+		if decoded, ok := decodeBase64UTF8(raw); ok {
 			return decoded, nil
 		}
 		return raw, nil
@@ -726,47 +724,11 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 	return c.ReadMarkup()
 }
 
-func (p *Parser) remainingDepth(curDepth int) int {
-	maxDepth := p.cfg.MaxDepth()
-	if maxDepth <= 0 {
-		return 0
-	}
-	// +1 accounts for the synthetic <_> wrapper element on the sub-cursor.
-	rem := maxDepth - curDepth + 1
-	if rem < 1 {
-		return 1
-	}
-	return rem
-}
-
-func (p *Parser) parseEscapedXHTML(raw string, xmlBase *url.URL, remDepth int) (string, error) {
-	sub := xmlfeed.NewCursor(strings.NewReader("<_>"+raw+"</_>"), xmlfeed.CursorConfig{
-		XMLBase:  xmlBase,
-		MaxDepth: remDepth,
-	})
-	if err := sub.FindRoot(); err == nil {
-		unwrapped, uerr := sub.ReadXHTML()
-		if uerr == nil {
-			// Verify the sub-cursor reached EOF so a literal "</_>" inside the
-			// payload cannot silently truncate the remaining content.
-			if sub.ExpectEOF() {
-				return unwrapped, nil
-			}
-		} else if errors.Is(uerr, ErrMaxDepthExceeded) {
-			return "", ErrMaxDepthExceeded
-		}
-	}
-	if xmlBase != nil {
-		raw = xmlfeed.ResolveHTML(xmlBase, raw)
-	}
-	return raw, nil
-}
-
 func isXHTMLMediaType(t string) bool {
 	return t == "xhtml" || t == "application/xhtml+xml"
 }
 
-func decodeBase64Lenient(raw string) (string, bool) {
+func decodeBase64UTF8(raw string) (string, bool) {
 	cleaned := strings.Map(func(r rune) rune {
 		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
 			return -1
@@ -774,7 +736,7 @@ func decodeBase64Lenient(raw string) (string, bool) {
 		return r
 	}, raw)
 	decoded, err := base64.StdEncoding.DecodeString(cleaned)
-	if err != nil {
+	if err != nil || !utf8.Valid(decoded) {
 		return "", false
 	}
 	return string(decoded), true

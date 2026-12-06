@@ -3,12 +3,12 @@
 package media
 
 import (
-	"math"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/mmcdole/gofeed/v2/ext"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
 )
 
 // Extension holds core Media RSS metadata decoded from a feed or item.
@@ -227,7 +227,7 @@ func decodeContent(el ext.Element) Content {
 		FileSize:  fs,
 		Width:     parseNonNegInt(el.AttrValue("width")),
 		Height:    parseNonNegInt(el.AttrValue("height")),
-		Duration:  parseSeconds(el.AttrValue("duration")),
+		Duration:  feed.ParseSecondsDuration(el.AttrValue("duration")),
 		IsDefault: strings.EqualFold(strings.TrimSpace(el.AttrValue("isDefault")), "true"),
 	}
 	for _, child := range el.Children {
@@ -268,38 +268,6 @@ func decodeGroup(el ext.Element) Group {
 		}
 	}
 	return g
-}
-
-const maxSeconds = float64(math.MaxInt64 / int64(time.Second))
-
-func parseSeconds(s string) time.Duration {
-	s = strings.TrimSpace(s)
-	if s == "" {
-		return 0
-	}
-	var digits, dots int
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		switch {
-		case c >= '0' && c <= '9':
-			digits++
-		case c == '.':
-			dots++
-			if dots > 1 {
-				return 0
-			}
-		default:
-			return 0
-		}
-	}
-	if digits == 0 {
-		return 0
-	}
-	sec, err := strconv.ParseFloat(s, 64)
-	if err != nil || math.IsNaN(sec) || math.IsInf(sec, 0) || sec < 0 || sec >= maxSeconds {
-		return 0
-	}
-	return time.Duration(math.Round(sec * float64(time.Second)))
 }
 
 func parseNonNegInt(s string) int {

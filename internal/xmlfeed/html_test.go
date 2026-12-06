@@ -37,16 +37,16 @@ func TestResolveHTML(t *testing.T) {
 		t.Errorf("ResolveHTML:\ngot:  %s\nwant: %s", got, want)
 	}
 
-	if v := ResolveHTMLAttr(base, "a", "href", "x"); v != "https://example.org/blog/post/x" {
-		t.Errorf("ResolveHTMLAttr a/@href = %q", v)
+	if v := resolveHTMLAttr(base, "a", "href", "x"); v != "https://example.org/blog/post/x" {
+		t.Errorf("resolveHTMLAttr a/@href = %q", v)
 	}
-	if v := ResolveHTMLAttr(base, "img", "usemap", "#nav"); v != "#nav" {
-		t.Errorf("ResolveHTMLAttr img/@usemap = %q, want #nav", v)
+	if v := resolveHTMLAttr(base, "img", "usemap", "#nav"); v != "#nav" {
+		t.Errorf("resolveHTMLAttr img/@usemap = %q, want #nav", v)
 	}
-	if v := ResolveHTMLAttr(base, "div", "data", "42"); v != "42" {
-		t.Errorf("ResolveHTMLAttr div/@data = %q, want 42", v)
+	if v := resolveHTMLAttr(base, "div", "data", "42"); v != "42" {
+		t.Errorf("resolveHTMLAttr div/@data = %q, want 42", v)
 	}
-	if v := ResolveHTMLAttr(base, "img", "src", ""); v != "" {
-		t.Errorf("ResolveHTMLAttr img/@src empty = %q, want empty", v)
+	if v := resolveHTMLAttr(base, "img", "src", ""); v != "" {
+		t.Errorf("resolveHTMLAttr img/@src empty = %q, want empty", v)
 	}
 }

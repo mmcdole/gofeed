@@ -180,9 +180,8 @@ func TestCursor_ReadTextAndReadMarkup(t *testing.T) {
 }
 
 func TestCursor_ReadXHTMLPreservesPrefixedAttrsAndResolvesXLink(t *testing.T) {
-	base := feed.ParseBaseURL("https://example.org/blog/")
-	in := `<content xmlns:xlink="http://www.w3.org/1999/xlink"><div xmlns="http://www.w3.org/1999/xhtml"><svg><use xlink:href="icons.svg#i"/></svg><style>a > b {}</style></div></content>`
-	c := NewCursor(strings.NewReader(in), CursorConfig{XMLBase: base, MaxDepth: feed.DefaultMaxDepth})
+	in := `<content xml:base="https://example.org/blog/" xmlns:xlink="http://www.w3.org/1999/xlink"><div xmlns="http://www.w3.org/1999/xhtml"><svg><use xlink:href="icons.svg#i"/></svg><style>a > b {}</style></div></content>`
+	c := NewCursor(strings.NewReader(in), CursorConfig{MaxDepth: feed.DefaultMaxDepth})
 	if err := c.FindRoot(); err != nil {
 		t.Fatal(err)
 	}
@@ -193,6 +192,42 @@ func TestCursor_ReadXHTMLPreservesPrefixedAttrsAndResolvesXLink(t *testing.T) {
 	want := `<svg><use xlink:href="https://example.org/blog/icons.svg#i"></use></svg><style>a > b {}</style>`
 	if got != want {
 		t.Errorf("ReadXHTML:\ngot:  %s\nwant: %s", got, want)
+	}
+
+	// Verify streaming ReadXHTML handles multi-sibling, text+div, and nested xml:base.
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{
+			`<content><div id="a">Hi</div><p>More</p></content>`,
+			`<div id="a">Hi</div><p>More</p>`,
+		},
+		{
+			`<content><div>Hi</div>   text</content>`,
+			`<div>Hi</div>   text`,
+		},
+		{
+			`<content>text<div>Hi</div></content>`,
+			`text<div>Hi</div>`,
+		},
+		{
+			`<content xml:base="https://example.org/a/"><div xml:base="b/"><a href="x.html">Go</a></div></content>`,
+			`<a href="https://example.org/a/b/x.html">Go</a>`,
+		},
+	}
+	for _, tc := range cases {
+		cc := NewCursor(strings.NewReader(tc.in), CursorConfig{MaxDepth: feed.DefaultMaxDepth})
+		if err := cc.FindRoot(); err != nil {
+			t.Fatal(err)
+		}
+		got, err := cc.ReadXHTML()
+		if err != nil {
+			t.Fatalf("ReadXHTML(%s): %v", tc.in, err)
+		}
+		if got != tc.want {
+			t.Errorf("ReadXHTML(%s) = %q, want %q", tc.in, got, tc.want)
+		}
 	}
 }
 
@@ -243,8 +278,8 @@ func TestCursor_ReadExtensionSchemePreservedAndMaxDepth(t *testing.T) {
 	if err := c2.Skip(); !errors.Is(err, feed.ErrMaxDepthExceeded) {
 		t.Fatalf("err = %v, want ErrMaxDepthExceeded", err)
 	}
-	if c2.Depth() != 10 {
-		t.Errorf("depth after ErrMaxDepthExceeded = %d, want 10", c2.Depth())
+	if c2.depth != 10 {
+		t.Errorf("depth after ErrMaxDepthExceeded = %d, want 10", c2.depth)
 	}
 }
 

@@ -1,5 +1,5 @@
 // Package xmlfeed provides XML pull-parsing, charset transcoding, XML 1.0
-// sanitization, and HTML URI resolution for RSS and Atom feed parsers.
+// sanitization, and HTML/XHTML markup handling for RSS and Atom feed parsers.
 package xmlfeed
 
 import (
@@ -16,6 +16,32 @@ import (
 	"github.com/mmcdole/gofeed/v2/internal/ns"
 )
 
+// Cursor is a thin pull-parser cursor directly over encoding/xml.Decoder that
+// tracks XML namespaces (copy-on-write), xml:base (seeded with an optional
+// document BaseURL), xml:lang, and element nesting depth.
+type Cursor struct {
+	dec        *xml.Decoder
+	docBase    *url.URL
+	nsStk      []nsScope
+	xmlBaseStk []*url.URL // explicit xml:base stack (nil entry = no xml:base in scope yet)
+	langStk    []string   // inherited xml:lang stack
+	depth      int
+	maxDepth   int
+
+	// Current event state.
+	name  string
+	space string
+	attrs []xml.Attr
+	text  string
+}
+
+// CursorConfig configures a Cursor.
+type CursorConfig struct {
+	ContentType string
+	BaseURL     *url.URL // fallback document base URL (e.g. HTTP request URL)
+	MaxDepth    int      // 0 means unlimited
+}
+
 // EventType identifies the kind of XML event returned by Cursor.Next.
 type EventType uint8
 
@@ -30,17 +56,10 @@ const (
 	EndDocument
 )
 
-const (
-	// Common feed XML namespaces.
-	Atom10Namespace   = "http://www.w3.org/2005/Atom"
-	Atom03Namespace   = "http://purl.org/atom/ns#"
-	RDFNamespace      = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
-	RSS10Namespace    = "http://purl.org/rss/1.0/"
-	RSS09Namespace    = "http://channel.netscape.com/rdf/simple/0.9/"
-	RSS09AltNamespace = "http://my.netscape.com/rdf/simple/0.9/"
-	XHTMLNamespace    = "http://www.w3.org/1999/xhtml"
-	XMLNamespace      = "http://www.w3.org/XML/1998/namespace"
-)
+type nsScope struct {
+	byPrefix map[string]string // prefix ("" = default) -> trimmed URI
+	byURI    map[string]string // trimmed URI -> most-recently-declared prefix
+}
 
 const xmlWhitespace = " \t\r\n"
 
@@ -53,46 +72,12 @@ var extURIAttrs = map[string]bool{
 	"url":  true,
 }
 
-// CursorConfig configures a Cursor.
-type CursorConfig struct {
-	ContentType string
-	BaseURL     *url.URL // fallback document base URL (e.g. HTTP request URL)
-	XMLBase     *url.URL // optional explicit initial xml:base (used for sub-cursors)
-	MaxDepth    int      // 0 means unlimited
-}
-
-// Cursor is a thin pull-parser cursor directly over encoding/xml.Decoder that
-// tracks XML namespaces (copy-on-write), xml:base (seeded with an optional
-// document BaseURL), xml:lang, and element nesting depth.
-type Cursor struct {
-	dec         *xml.Decoder
-	docBase     *url.URL
-	initXMLBase *url.URL
-	nsStk       []nsScope
-	xmlBaseStk  []*url.URL // explicit xml:base stack (nil entry = no xml:base in scope yet)
-	langStk     []string   // inherited xml:lang stack
-	depth       int
-	maxDepth    int
-
-	// Current event state.
-	name  string
-	space string
-	attrs []xml.Attr
-	text  string
-}
-
-type nsScope struct {
-	byPrefix map[string]string // prefix ("" = default) -> trimmed URI
-	byURI    map[string]string // trimmed URI -> most-recently-declared prefix
-}
-
 // NewCursor constructs a Cursor over a decode-first, XML-1.0-sanitized stream.
 func NewCursor(r io.Reader, cfg CursorConfig) *Cursor {
 	return &Cursor{
-		dec:         NewXMLDecoder(r, cfg.ContentType),
-		docBase:     cfg.BaseURL,
-		initXMLBase: cfg.XMLBase,
-		maxDepth:    cfg.MaxDepth,
+		dec:      NewXMLDecoder(r, cfg.ContentType),
+		docBase:  cfg.BaseURL,
+		maxDepth: cfg.MaxDepth,
 	}
 }
 
@@ -155,30 +140,6 @@ func (c *Cursor) FindRoot() error {
 		}
 		if ev == EndDocument {
 			return fmt.Errorf("failed to find root element before end of document")
-		}
-	}
-}
-
-// Depth returns the current element nesting depth (1 at the root element).
-func (c *Cursor) Depth() int { return c.depth }
-
-// ExpectEOF reports whether no further markup or non-whitespace text remains
-// before the end of the XML document.
-func (c *Cursor) ExpectEOF() bool {
-	for {
-		ev, err := c.Next()
-		if err != nil {
-			return false
-		}
-		switch ev {
-		case EndDocument:
-			return true
-		case Text:
-			if strings.TrimSpace(c.Text()) != "" {
-				return false
-			}
-		default:
-			return false
 		}
 	}
 }
@@ -301,13 +262,13 @@ func (c *Cursor) AttrValue(name string) string {
 // AttrNS returns the value of the first attribute matching namespace URI (or
 // undeclared prefix; "" for unprefixed) and local name.
 func (c *Cursor) AttrNS(space, name string) (string, bool) {
-	want := normalizeAttrSpace(space)
+	want := ns.NormalizeXMLSpace(space)
 	wantNorm := ns.NormalizeURI(want)
 	for _, a := range c.attrs {
 		if !strings.EqualFold(a.Name.Local, name) {
 			continue
 		}
-		got := normalizeAttrSpace(a.Name.Space)
+		got := ns.NormalizeXMLSpace(a.Name.Space)
 		if want == "" {
 			if got == "" {
 				return a.Value, true
@@ -319,14 +280,6 @@ func (c *Cursor) AttrNS(space, name string) (string, bool) {
 		}
 	}
 	return "", false
-}
-
-func normalizeAttrSpace(space string) string {
-	s := strings.TrimSpace(space)
-	if strings.EqualFold(s, "xml") {
-		return XMLNamespace
-	}
-	return s
 }
 
 // AttrURL returns the named URL attribute trimmed and resolved against BaseURL
@@ -433,103 +386,6 @@ func (c *Cursor) ReadTextURL() (string, error) {
 	return feed.ResolveURL(base, s), nil
 }
 
-// ReadMarkup consumes the current element and returns its text/markup content.
-//
-// Fast path: when the element contains only character data (escaped HTML or
-// CDATA, the 99.9% case), text is accumulated directly into a strings.Builder
-// with zero intermediate node allocations. When broken feeds embed raw
-// unescaped HTML tags directly as child elements, those tags are serialized
-// cleanly into HTML.
-func (c *Cursor) ReadMarkup() (string, error) {
-	var textBuf strings.Builder
-	for {
-		ev, err := c.Next()
-		if err != nil {
-			return "", err
-		}
-		switch ev {
-		case EndTag:
-			return strings.TrimSpace(textBuf.String()), nil
-		case EndDocument:
-			return "", io.ErrUnexpectedEOF
-		case Text:
-			textBuf.WriteString(c.Text())
-		case StartTag:
-			// Slow path: child element encountered; serialize as HTML markup.
-			var out strings.Builder
-			if textBuf.Len() > 0 {
-				writeEscapedHTMLText(&out, textBuf.String())
-			}
-			first, err := c.readMarkupElement(nil)
-			if err != nil {
-				return "", err
-			}
-			renderMarkupNode(&out, first, false)
-			rest, err := c.readMarkupNodes(nil)
-			if err != nil {
-				return "", err
-			}
-			for _, n := range rest {
-				renderMarkupNode(&out, n, false)
-			}
-			return strings.TrimSpace(out.String()), nil
-		}
-	}
-}
-
-// ReadXMLMarkup consumes the current element and streams its child content as
-// self-contained well-formed XML (preserving xmlns declarations, emitting any
-// inherited in-scope bindings referenced by the fragment, preserving element
-// and attribute prefixes, xml:base, character-data escaping, and self-closing
-// empty tags) per RFC 4287 §4.1.3.3 rule 4.
-func (c *Cursor) ReadXMLMarkup() (string, error) {
-	var buf strings.Builder
-	emitted := map[string]string{}
-	if err := c.writeXMLChildren(&buf, emitted); err != nil {
-		return "", err
-	}
-	return strings.TrimSpace(buf.String()), nil
-}
-
-// ReadXHTML consumes an Atom XHTML element per RFC 4287 §3.1.1.3: walks child
-// tokens, unwraps a single XHTML <div> wrapper (regardless of namespace
-// prefix), resolves relative HTML URI attributes against any active xml:base,
-// preserves CDATA/entity escaping, and renders empty non-void elements as
-// explicit open+close tags.
-func (c *Cursor) ReadXHTML() (string, error) {
-	nodes, err := c.readMarkupNodes(c.XMLBase)
-	if err != nil {
-		return "", err
-	}
-
-	var div *markupNode
-	onlyDiv := true
-	for _, n := range nodes {
-		if n.name == "" {
-			if strings.TrimSpace(n.text) != "" {
-				onlyDiv = false
-				break
-			}
-			continue
-		}
-		if div == nil && strings.EqualFold(n.name, "div") && (n.space == "" || ns.CanonicalPrefix(n.space) == "xhtml") {
-			div = n
-		} else {
-			onlyDiv = false
-			break
-		}
-	}
-	if onlyDiv && div != nil {
-		nodes = div.children
-	}
-
-	var buf strings.Builder
-	for _, n := range nodes {
-		renderMarkupNode(&buf, n, false)
-	}
-	return strings.TrimSpace(buf.String()), nil
-}
-
 // ReadExtension consumes the current StartTag and returns an ordered
 // ext.Element preserving namespace URI, declared prefix, attributes, trimmed
 // value, and child elements.
@@ -551,7 +407,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 			val = feed.ResolveURL(base, val)
 		}
 		el.Attrs = append(el.Attrs, ext.Attr{
-			Space: normalizeAttrSpace(a.Name.Space),
+			Space: ns.NormalizeXMLSpace(a.Name.Space),
 			Name:  a.Name.Local,
 			Value: val,
 		})
@@ -585,8 +441,6 @@ func (c *Cursor) pushScope() {
 	var curXMLBase *url.URL
 	if len(c.xmlBaseStk) > 0 {
 		curXMLBase = c.xmlBaseStk[len(c.xmlBaseStk)-1]
-	} else if c.initXMLBase != nil {
-		curXMLBase = c.initXMLBase
 	}
 	var curLang string
 	if len(c.langStk) > 0 {
@@ -594,7 +448,7 @@ func (c *Cursor) pushScope() {
 	}
 
 	for _, a := range c.attrs {
-		if a.Name.Space != XMLNamespace && a.Name.Space != "xml" {
+		if a.Name.Space != ns.XMLNamespace && a.Name.Space != "xml" {
 			continue
 		}
 		switch a.Name.Local {
@@ -637,181 +491,6 @@ func (c *Cursor) popScope() {
 	if len(c.langStk) > 0 {
 		c.langStk = c.langStk[:len(c.langStk)-1]
 	}
-}
-
-func (c *Cursor) writeXMLChildren(buf *strings.Builder, emitted map[string]string) error {
-	for {
-		ev, err := c.Next()
-		if err != nil {
-			return err
-		}
-		switch ev {
-		case EndTag:
-			return nil
-		case EndDocument:
-			return io.ErrUnexpectedEOF
-		case Text:
-			writeEscapedHTMLText(buf, c.Text())
-		case StartTag:
-			if err := c.writeXMLElement(buf, emitted); err != nil {
-				return err
-			}
-		}
-	}
-}
-
-type nsDelta struct {
-	pfx     string
-	prev    string
-	hadPrev bool
-}
-
-func (c *Cursor) writeXMLElement(buf *strings.Builder, emitted map[string]string) error {
-	space, pfx := c.SpaceAndPrefix()
-	qname := c.Name()
-	if pfx != "" {
-		qname = pfx + ":" + qname
-	}
-	buf.WriteByte('<')
-	buf.WriteString(qname)
-
-	var deltas []nsDelta
-	record := func(p, uri string) {
-		prev, had := emitted[p]
-		deltas = append(deltas, nsDelta{pfx: p, prev: prev, hadPrev: had})
-		emitted[p] = uri
-	}
-	defer func() {
-		for i := len(deltas) - 1; i >= 0; i-- {
-			d := deltas[i]
-			if d.hadPrev {
-				emitted[d.pfx] = d.prev
-			} else {
-				delete(emitted, d.pfx)
-			}
-		}
-	}()
-
-	attrs := c.attrs
-	// First record any explicit xmlns declarations already present on this
-	// element so we don't synthesize duplicates.
-	for _, a := range attrs {
-		if a.Name.Space == "xmlns" {
-			record(a.Name.Local, strings.TrimSpace(a.Value))
-		} else if a.Name.Space == "" && a.Name.Local == "xmlns" {
-			record("", strings.TrimSpace(a.Value))
-		}
-	}
-
-	// Synthesize inherited xmlns declaration for this element's own namespace
-	// if it isn't already bound in the output fragment.
-	if space != "" && emitted[pfx] != space {
-		writeXMLNSAttr(buf, pfx, space)
-		record(pfx, space)
-	} else if space == "" && pfx == "" && emitted[""] != "" {
-		writeXMLNSAttr(buf, "", "")
-		record("", "")
-	}
-
-	// Emit attributes, synthesizing any inherited xmlns:pfx declarations
-	// required by namespaced attributes.
-	for _, a := range attrs {
-		attrName, aSpace, aPfx := c.formatXMLAttr(a.Name)
-		if aSpace != "" && aPfx != "" && aPfx != "xml" && emitted[aPfx] != aSpace {
-			writeXMLNSAttr(buf, aPfx, aSpace)
-			record(aPfx, aSpace)
-		}
-		buf.WriteByte(' ')
-		buf.WriteString(attrName)
-		buf.WriteString(`="`)
-		writeEscapedHTMLAttr(buf, a.Value)
-		buf.WriteByte('"')
-	}
-
-	// Stream children directly into buf without intermediate builders (O(N)).
-	ev, err := c.Next()
-	if err != nil {
-		return err
-	}
-	if ev == EndTag {
-		buf.WriteString("/>")
-		return nil
-	}
-	buf.WriteByte('>')
-	for {
-		switch ev {
-		case EndTag:
-			buf.WriteString("</")
-			buf.WriteString(qname)
-			buf.WriteByte('>')
-			return nil
-		case EndDocument:
-			return io.ErrUnexpectedEOF
-		case Text:
-			writeEscapedHTMLText(buf, c.Text())
-		case StartTag:
-			if err := c.writeXMLElement(buf, emitted); err != nil {
-				return err
-			}
-		}
-		ev, err = c.Next()
-		if err != nil {
-			return err
-		}
-	}
-}
-
-func writeXMLNSAttr(buf *strings.Builder, pfx, uri string) {
-	if pfx == "" {
-		buf.WriteString(` xmlns="`)
-	} else {
-		buf.WriteString(" xmlns:")
-		buf.WriteString(pfx)
-		buf.WriteString(`="`)
-	}
-	writeEscapedHTMLAttr(buf, uri)
-	buf.WriteByte('"')
-}
-
-// formatXMLAttr returns the qualified attribute name along with its resolved
-// namespace URI and prefix (if it requires an xmlns binding).
-func (c *Cursor) formatXMLAttr(name xml.Name) (qname, space, pfx string) {
-	s := strings.TrimSpace(name.Space)
-	if s == "" {
-		return name.Local, "", ""
-	}
-	if s == "xmlns" {
-		return "xmlns:" + name.Local, "", ""
-	}
-	if s == XMLNamespace || s == "xml" {
-		return "xml:" + name.Local, XMLNamespace, "xml"
-	}
-	if p, ok := c.attrPrefixForURI(s); ok {
-		return p + ":" + name.Local, s, p
-	}
-	if !strings.ContainsAny(s, ":/") {
-		// Undeclared prefix on attribute (e.g. foo:bar="1").
-		return s + ":" + name.Local, "", ""
-	}
-	return name.Local, "", ""
-}
-
-// attrPrefixForURI finds a non-empty prefix currently bound to URI space,
-// avoiding the default "" binding (which does not apply to XML attributes).
-func (c *Cursor) attrPrefixForURI(space string) (string, bool) {
-	if pfx, ok := c.prefixForURI(space); ok && pfx != "" {
-		return pfx, true
-	}
-	var best string
-	for pfx, uri := range c.Namespaces() {
-		if pfx == "" || uri != space {
-			continue
-		}
-		if best == "" || pfx < best {
-			best = pfx
-		}
-	}
-	return best, best != ""
 }
 
 func (c *Cursor) prefixForURI(uri string) (string, bool) {
@@ -884,150 +563,6 @@ func (c *Cursor) pushNamespaces(attrs []xml.Attr) {
 func (c *Cursor) popNamespaces() {
 	if len(c.nsStk) > 0 {
 		c.nsStk = c.nsStk[:len(c.nsStk)-1]
-	}
-}
-
-type markupAttr struct {
-	name  string
-	value string
-}
-
-type markupNode struct {
-	name     string // empty for text nodes
-	space    string
-	attrs    []markupAttr
-	text     string
-	children []*markupNode
-}
-
-func (c *Cursor) readMarkupElement(baseFn func() *url.URL) (*markupNode, error) {
-	var base *url.URL
-	if baseFn != nil {
-		base = baseFn()
-	}
-	elem := &markupNode{
-		name:  c.Name(),
-		space: c.RawSpace(),
-	}
-	for _, a := range c.attrs {
-		if isXMLNSAttr(a) {
-			continue
-		}
-		if (a.Name.Space == XMLNamespace || a.Name.Space == "xml") && a.Name.Local == "base" {
-			continue
-		}
-		qname, _, aPfx := c.formatXMLAttr(a.Name)
-		val := a.Value
-		if base != nil && (a.Name.Space == "" || strings.EqualFold(aPfx, "xlink")) {
-			val = ResolveHTMLAttr(base, elem.name, a.Name.Local, val)
-		}
-		elem.attrs = append(elem.attrs, markupAttr{
-			name:  qname,
-			value: val,
-		})
-	}
-	children, err := c.readMarkupNodes(baseFn)
-	if err != nil {
-		return nil, err
-	}
-	elem.children = children
-	return elem, nil
-}
-
-func (c *Cursor) readMarkupNodes(baseFn func() *url.URL) ([]*markupNode, error) {
-	var nodes []*markupNode
-	for {
-		ev, err := c.Next()
-		if err != nil {
-			return nil, err
-		}
-		switch ev {
-		case EndTag:
-			return nodes, nil
-		case EndDocument:
-			return nil, io.ErrUnexpectedEOF
-		case Text:
-			nodes = append(nodes, &markupNode{text: c.Text()})
-		case StartTag:
-			elem, err := c.readMarkupElement(baseFn)
-			if err != nil {
-				return nil, err
-			}
-			nodes = append(nodes, elem)
-		}
-	}
-}
-
-var htmlVoidElements = map[string]bool{
-	"area": true, "base": true, "br": true, "col": true, "embed": true,
-	"hr": true, "img": true, "input": true, "link": true, "meta": true,
-	"param": true, "source": true, "track": true, "wbr": true,
-}
-
-func isHTMLRawTextElement(name string) bool {
-	return strings.EqualFold(name, "script") || strings.EqualFold(name, "style")
-}
-
-func renderMarkupNode(buf *strings.Builder, n *markupNode, rawText bool) {
-	if n.name == "" {
-		if rawText {
-			buf.WriteString(n.text)
-		} else {
-			writeEscapedHTMLText(buf, n.text)
-		}
-		return
-	}
-	buf.WriteByte('<')
-	buf.WriteString(n.name)
-	for _, a := range n.attrs {
-		buf.WriteByte(' ')
-		buf.WriteString(a.name)
-		buf.WriteString(`="`)
-		writeEscapedHTMLAttr(buf, a.value)
-		buf.WriteByte('"')
-	}
-	buf.WriteByte('>')
-	if len(n.children) == 0 && htmlVoidElements[strings.ToLower(n.name)] {
-		return
-	}
-	childRaw := isHTMLRawTextElement(n.name)
-	for _, ch := range n.children {
-		renderMarkupNode(buf, ch, childRaw)
-	}
-	buf.WriteString("</")
-	buf.WriteString(n.name)
-	buf.WriteByte('>')
-}
-
-func writeEscapedHTMLText(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		default:
-			buf.WriteByte(s[i])
-		}
-	}
-}
-
-func writeEscapedHTMLAttr(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		case '"':
-			buf.WriteString("&quot;")
-		default:
-			buf.WriteByte(s[i])
-		}
 	}
 }
 

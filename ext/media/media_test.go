@@ -1,7 +1,9 @@
 package media_test
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -160,5 +162,14 @@ func TestDecodeAndNestedContent(t *testing.T) {
 	// Unrecognized media element must return ok=false.
 	if _, ok := media.Decode(ext.Extensions{{Space: ns, Name: "copyright", Value: "2026"}}); ok {
 		t.Error("Decode on undecoded MRSS tag should return ok=false")
+	}
+
+	// Zero Player struct must be omitted in JSON via omitzero.
+	b, err := json.Marshal(m3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"player"`) {
+		t.Errorf("omitzero should omit zero Player struct: %s", b)
 	}
 }

@@ -25,14 +25,21 @@ var (
 	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 
+const (
+	rdfNamespace      = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
+	rss10Namespace    = "http://purl.org/rss/1.0/"
+	rss09Namespace    = "http://channel.netscape.com/rdf/simple/0.9/"
+	rss09AltNamespace = "http://my.netscape.com/rdf/simple/0.9/"
+)
+
 var nativeNamespaces = []string{
 	"",
 	"rss",
 	"rdf",
-	xmlfeed.RDFNamespace,
-	xmlfeed.RSS10Namespace,
-	xmlfeed.RSS09Namespace,
-	xmlfeed.RSS09AltNamespace,
+	rdfNamespace,
+	rss10Namespace,
+	rss09Namespace,
+	rss09AltNamespace,
 }
 
 // Parser parses RSS 0.9, 1.0 (RDF), and 2.0 feeds. A Parser is immutable after
@@ -295,9 +302,9 @@ func parseVersion(c *xmlfeed.Cursor, isRDF bool) string {
 
 func rssVersionForNamespace(space string) string {
 	switch ns.NormalizeURI(space) {
-	case ns.NormalizeURI(xmlfeed.RSS10Namespace):
+	case ns.NormalizeURI(rss10Namespace):
 		return "1.0"
-	case ns.NormalizeURI(xmlfeed.RSS09Namespace), ns.NormalizeURI(xmlfeed.RSS09AltNamespace):
+	case ns.NormalizeURI(rss09Namespace), ns.NormalizeURI(rss09AltNamespace):
 		return "0.9"
 	default:
 		return ""
@@ -328,12 +335,8 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 				f.Title = v
 			}
 		case "description":
-			xmlBase := c.XMLBase()
 			var v string
-			v, err = c.ReadMarkup()
-			if err == nil && xmlBase != nil {
-				v = xmlfeed.ResolveHTML(xmlBase, v)
-			}
+			v, err = c.ReadHTML()
 			if err == nil && (f.Description == "" || v != "") {
 				f.Description = v
 			}
@@ -478,7 +481,7 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 	var it Item
 	var rdfAbout string
-	if about, ok := c.AttrNS(xmlfeed.RDFNamespace, "about"); ok {
+	if about, ok := c.AttrNS(rdfNamespace, "about"); ok {
 		rdfAbout = feed.ResolveIRI(c.BaseURL(), about)
 	} else if about, ok := c.AttrNS("rdf", "about"); ok {
 		rdfAbout = feed.ResolveIRI(c.BaseURL(), about)
@@ -488,13 +491,9 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 		if !c.InNamespace(native...) {
 			space, prefix := c.SpaceAndPrefix()
 			if name == "encoded" && isContentNamespace(space, prefix) {
-				xmlBase := c.XMLBase()
-				content, cerr := c.ReadMarkup()
+				content, cerr := c.ReadHTML()
 				if cerr != nil {
 					return cerr
-				}
-				if xmlBase != nil {
-					content = xmlfeed.ResolveHTML(xmlBase, content)
 				}
 				if it.Content == "" || content != "" {
 					it.Content = content
@@ -518,12 +517,8 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 				it.Title = v
 			}
 		case "description":
-			xmlBase := c.XMLBase()
 			var v string
-			v, err = c.ReadMarkup()
-			if err == nil && xmlBase != nil {
-				v = xmlfeed.ResolveHTML(xmlBase, v)
-			}
+			v, err = c.ReadHTML()
 			if err == nil && (it.Description == "" || v != "") {
 				it.Description = v
 			}

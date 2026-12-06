@@ -7,13 +7,14 @@ import "strings"
 // XMLNamespace is the W3C XML 1.0 reserved namespace URI (xml:*).
 const XMLNamespace = "http://www.w3.org/XML/1998/namespace"
 
-// NormalizeXMLSpace maps encoding/xml's literal "xml" attribute namespace to
-// XMLNamespace, leaving all other values unchanged.
+// NormalizeXMLSpace maps "xml" (case- and whitespace-insensitive, as emitted
+// by encoding/xml for xml:* attributes) to XMLNamespace, trimming other values.
 func NormalizeXMLSpace(space string) string {
-	if space == "xml" {
+	s := strings.TrimSpace(space)
+	if strings.EqualFold(s, "xml") {
 		return XMLNamespace
 	}
-	return space
+	return s
 }
 
 // NormalizeURI canonicalizes a namespace URI for tolerant comparison: trims

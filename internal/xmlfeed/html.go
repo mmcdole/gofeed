@@ -5,10 +5,79 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/mmcdole/gofeed/v2/ext"
 	"github.com/mmcdole/gofeed/v2/internal/feed"
 	"golang.org/x/net/html"
 	htmlatom "golang.org/x/net/html/atom"
 )
+
+// ResolveHTML resolves relative URIs in HTML attributes against base using an
+// HTML5 fragment parser. When base is nil or relative, relHTML is returned
+// unchanged.
+func ResolveHTML(base *url.URL, relHTML string) string {
+	if base == nil || base.Scheme == "" {
+		return relHTML
+	}
+
+	body := &html.Node{
+		Type:     html.ElementNode,
+		DataAtom: htmlatom.Body,
+		Data:     "body",
+	}
+	nodes, err := html.ParseFragment(strings.NewReader(relHTML), body)
+	if err != nil {
+		return relHTML
+	}
+
+	var visit func(*html.Node)
+	visit = func(n *html.Node) {
+		if n.Type == html.ElementNode {
+			for i, a := range n.Attr {
+				if a.Namespace == "" || strings.EqualFold(a.Namespace, "xlink") {
+					n.Attr[i].Val = resolveHTMLAttr(base, n.Data, a.Key, a.Val)
+				}
+			}
+		}
+		for c := n.FirstChild; c != nil; c = c.NextSibling {
+			visit(c)
+		}
+	}
+
+	var w bytes.Buffer
+	for _, n := range nodes {
+		visit(n)
+		if err := html.Render(&w, n); err != nil {
+			return relHTML
+		}
+	}
+	return w.String()
+}
+
+// RenderExtXHTML returns el.Value when non-empty, or serializes inline XHTML
+// children (unwrapping a single <div> wrapper) for embedded Atom extensions
+// such as <atom:content type="xhtml"> or <atom:summary type="xhtml"> in RSS.
+func RenderExtXHTML(el ext.Element) string {
+	if el.Value != "" {
+		return el.Value
+	}
+	if len(el.Children) == 0 {
+		return ""
+	}
+	children := el.Children
+	var divText string
+	if len(children) == 1 && strings.EqualFold(children[0].Name, "div") {
+		divText = children[0].Value
+		children = children[0].Children
+	}
+	var buf strings.Builder
+	if divText != "" {
+		writeEscapedHTMLText(&buf, divText)
+	}
+	for _, ch := range children {
+		renderExtHTML(&buf, ch)
+	}
+	return strings.TrimSpace(buf.String())
+}
 
 type htmlURIAttrMode uint8
 
@@ -17,6 +86,22 @@ const (
 	uriAttrResource                 // keep empty "" empty (ResolveURL)
 	uriAttrNav                      // resolve empty "" to base per RFC 3986 §4.4 (ResolveRef)
 )
+
+// resolveHTMLAttr resolves val against base when attr is a URI attribute on
+// element tag and base is an absolute URL; otherwise val is returned unchanged.
+func resolveHTMLAttr(base *url.URL, tag, attr, val string) string {
+	if base == nil || base.Scheme == "" {
+		return val
+	}
+	switch htmlURIAttrModeFor(tag, attr) {
+	case uriAttrResource:
+		return feed.ResolveURL(base, val)
+	case uriAttrNav:
+		return feed.ResolveRef(base, val)
+	default:
+		return val
+	}
+}
 
 // htmlURIAttrModeFor reports whether attr on HTML element tag holds a URI
 // reference and how empty values should be handled per HTML5.
@@ -69,60 +154,69 @@ func htmlURIAttrModeFor(tag, attr string) htmlURIAttrMode {
 	return uriAttrNone
 }
 
-// ResolveHTMLAttr resolves val against base when attr is a URI attribute on
-// element tag and base is an absolute URL; otherwise val is returned unchanged.
-func ResolveHTMLAttr(base *url.URL, tag, attr, val string) string {
-	if base == nil || base.Scheme == "" {
-		return val
+var htmlVoidElements = map[string]bool{
+	"area": true, "base": true, "br": true, "col": true, "embed": true,
+	"hr": true, "img": true, "input": true, "link": true, "meta": true,
+	"param": true, "source": true, "track": true, "wbr": true,
+}
+
+func isHTMLRawTextElement(name string) bool {
+	return strings.EqualFold(name, "script") || strings.EqualFold(name, "style")
+}
+
+func renderExtHTML(buf *strings.Builder, el ext.Element) {
+	buf.WriteByte('<')
+	buf.WriteString(el.Name)
+	for _, a := range el.Attrs {
+		buf.WriteByte(' ')
+		buf.WriteString(a.Name)
+		buf.WriteString(`="`)
+		writeEscapedHTMLAttr(buf, a.Value)
+		buf.WriteByte('"')
 	}
-	switch htmlURIAttrModeFor(tag, attr) {
-	case uriAttrResource:
-		return feed.ResolveURL(base, val)
-	case uriAttrNav:
-		return feed.ResolveRef(base, val)
-	default:
-		return val
+	buf.WriteByte('>')
+	if len(el.Children) == 0 && el.Value == "" && htmlVoidElements[strings.ToLower(el.Name)] {
+		return
+	}
+	if el.Value != "" {
+		writeEscapedHTMLText(buf, el.Value)
+	}
+	for _, ch := range el.Children {
+		renderExtHTML(buf, ch)
+	}
+	buf.WriteString("</")
+	buf.WriteString(el.Name)
+	buf.WriteByte('>')
+}
+
+func writeEscapedHTMLText(buf *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			buf.WriteString("&amp;")
+		case '<':
+			buf.WriteString("&lt;")
+		case '>':
+			buf.WriteString("&gt;")
+		default:
+			buf.WriteByte(s[i])
+		}
 	}
 }
 
-// ResolveHTML resolves relative URIs in HTML attributes against base using an
-// HTML5 fragment parser. When base is nil or relative, relHTML is returned
-// unchanged.
-func ResolveHTML(base *url.URL, relHTML string) string {
-	if base == nil || base.Scheme == "" {
-		return relHTML
-	}
-
-	body := &html.Node{
-		Type:     html.ElementNode,
-		DataAtom: htmlatom.Body,
-		Data:     "body",
-	}
-	nodes, err := html.ParseFragment(strings.NewReader(relHTML), body)
-	if err != nil {
-		return relHTML
-	}
-
-	var visit func(*html.Node)
-	visit = func(n *html.Node) {
-		if n.Type == html.ElementNode {
-			for i, a := range n.Attr {
-				if a.Namespace == "" || strings.EqualFold(a.Namespace, "xlink") {
-					n.Attr[i].Val = ResolveHTMLAttr(base, n.Data, a.Key, a.Val)
-				}
-			}
-		}
-		for c := n.FirstChild; c != nil; c = c.NextSibling {
-			visit(c)
+func writeEscapedHTMLAttr(buf *strings.Builder, s string) {
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '&':
+			buf.WriteString("&amp;")
+		case '<':
+			buf.WriteString("&lt;")
+		case '>':
+			buf.WriteString("&gt;")
+		case '"':
+			buf.WriteString("&quot;")
+		default:
+			buf.WriteByte(s[i])
 		}
 	}
-
-	var w bytes.Buffer
-	for _, n := range nodes {
-		visit(n)
-		if err := html.Render(&w, n); err != nil {
-			return relHTML
-		}
-	}
-	return w.String()
 }
