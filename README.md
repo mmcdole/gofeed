@@ -46,15 +46,10 @@ defer resp.Body.Close()
 feed, err := gofeed.ParseResponse(resp)
 ```
 
-`ParseResponse` does not close `resp.Body`. It returns `*gofeed.HTTPError` on non-2xx status codes and picks up `Content-Type` and `resp.Request.URL` automatically.
-
 ### From an `io.Reader` or String
 
 ```go
 feed, err := gofeed.Parse(file)
-```
-
-```go
 feed, err := gofeed.ParseString(feedData)
 ```
 
