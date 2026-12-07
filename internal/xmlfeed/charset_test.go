@@ -109,6 +109,24 @@ func TestXMLReader_Encodings(t *testing.T) {
 			want:        "<rss><title>café</title></rss>",
 		},
 		{
+			name:        "comma-joined http content-type uses final charset",
+			in:          []byte("<rss><title>caf\xe9</title></rss>"),
+			contentType: "application/rss+xml, text/xml; charset=ISO-8859-1",
+			want:        "<rss><title>café</title></rss>",
+		},
+		{
+			name:        "comma-joined http content-type final charset overrides earlier charset",
+			in:          []byte("<rss><title>caf\xe9</title></rss>"),
+			contentType: "text/xml; charset=UTF-8, application/rss+xml; charset=ISO-8859-1",
+			want:        "<rss><title>café</title></rss>",
+		},
+		{
+			name:        "comma-joined http content-type falls back to earlier charset when final omits it",
+			in:          []byte("<rss><title>caf\xe9</title></rss>"),
+			contentType: `text/xml; note="a,b"; charset=ISO-8859-1, application/rss+xml`,
+			want:        "<rss><title>café</title></rss>",
+		},
+		{
 			name:        "http content-type charset used when xml prolog omits encoding",
 			in:          []byte("<?xml version=\"1.0\"?><rss><title>caf\xe9</title></rss>"),
 			contentType: `application/xml; charset="windows-1252"`,

@@ -736,6 +736,37 @@ func TestParseResponseAndParseURL(t *testing.T) {
 		}
 	})
 
+	t.Run("ParseResponse handles duplicate and comma-joined Content-Type headers", func(t *testing.T) {
+		resp := &http.Response{
+			StatusCode: http.StatusOK,
+			Header: http.Header{
+				"Content-Type": {
+					"text/html",
+					"application/rss+xml, text/xml; charset=ISO-8859-1",
+				},
+			},
+			Body: io.NopCloser(bytes.NewReader([]byte("<rss version=\"2.0\"><channel><title>caf\xe9</title></channel></rss>"))),
+		}
+		f, err := gofeed.ParseResponse(resp)
+		if err != nil {
+			t.Fatalf("ParseResponse error: %v", err)
+		}
+		if f.Title != "café" {
+			t.Errorf("Title = %q, want café", f.Title)
+		}
+
+		// Final Content-Type determines HTML annotation on non-feed empty body.
+		respNonHTML := &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": {"text/html", "application/rss+xml"}},
+			Body:       io.NopCloser(strings.NewReader("")),
+		}
+		_, err = gofeed.ParseResponse(respNonHTML)
+		if !errors.Is(err, gofeed.ErrUnknownFormat) || errors.Is(err, gofeed.ErrHTMLDocument) {
+			t.Errorf("err = %v, want plain ErrUnknownFormat when final Content-Type is not HTML", err)
+		}
+	})
+
 	t.Run("ParseURL sends Accept and User-Agent, handles HTML error and context timeout", func(t *testing.T) {
 		var gotUA, gotAccept string
 		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

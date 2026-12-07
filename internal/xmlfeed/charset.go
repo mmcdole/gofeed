@@ -160,7 +160,7 @@ func sniffXMLEncoding(head []byte, contentType string) (encoding.Encoding, int) 
 		}
 	}
 
-	if label := parseContentTypeCharset(contentType); label != "" {
+	if _, label := ParseContentType(contentType); label != "" {
 		if enc, ok := lookupASCIIEncoding(label); ok {
 			return enc, 0
 		}
@@ -276,15 +276,71 @@ func parseXMLDeclEncoding(head []byte) string {
 	return ""
 }
 
-func parseContentTypeCharset(contentType string) string {
-	if strings.TrimSpace(contentType) == "" {
-		return ""
+// ParseContentType extracts the effective media type and charset parameter
+// from an HTTP Content-Type header value, tolerating duplicate or comma-joined
+// values (for example "application/rss+xml, text/xml; charset=ISO-8859-1").
+// When multiple values are present, the last valid media type and the last
+// explicit charset win.
+func ParseContentType(contentType string) (mediaType, charset string) {
+	ct := strings.TrimSpace(contentType)
+	if ct == "" {
+		return "", ""
 	}
-	_, params, err := mime.ParseMediaType(contentType)
-	if err != nil {
-		return ""
+	if mt, params, err := mime.ParseMediaType(ct); err == nil {
+		return mt, strings.TrimSpace(params["charset"])
 	}
-	return strings.TrimSpace(params["charset"])
+	parts := splitMediaTypes(ct)
+	for i := len(parts) - 1; i >= 0; i-- {
+		part := strings.TrimSpace(parts[i])
+		if part == "" {
+			continue
+		}
+		mt, params, err := mime.ParseMediaType(part)
+		if err != nil {
+			continue
+		}
+		if mediaType == "" {
+			mediaType = mt
+		}
+		if charset == "" {
+			charset = strings.TrimSpace(params["charset"])
+		}
+		if mediaType != "" && charset != "" {
+			break
+		}
+	}
+	return mediaType, charset
+}
+
+// splitMediaTypes splits a comma-joined Content-Type string on commas outside
+// double-quoted parameter values.
+func splitMediaTypes(s string) []string {
+	var parts []string
+	start := 0
+	inQuotes := false
+	escaped := false
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if escaped {
+			escaped = false
+			continue
+		}
+		switch c {
+		case '\\':
+			if inQuotes {
+				escaped = true
+			}
+		case '"':
+			inQuotes = !inQuotes
+		case ',':
+			if !inQuotes {
+				parts = append(parts, s[start:i])
+				start = i + 1
+			}
+		}
+	}
+	parts = append(parts, s[start:])
+	return parts
 }
 
 func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {

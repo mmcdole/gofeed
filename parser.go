@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"net/http"
 	"strings"
 	"time"
@@ -261,8 +260,12 @@ func (p *Parser) ParseResponse(resp *http.Response, opts ...ParseOption) (*Feed,
 	}
 
 	var cfg parseConfig
-	if ct := resp.Header.Get("Content-Type"); ct != "" {
-		cfg.contentType = ct
+	if vals := resp.Header.Values("Content-Type"); len(vals) > 0 {
+		if len(vals) == 1 {
+			cfg.contentType = vals[0]
+		} else {
+			cfg.contentType = strings.Join(vals, ", ")
+		}
 	}
 	if resp.Request != nil && resp.Request.URL != nil {
 		cfg.baseURL = resp.Request.URL.String()
@@ -379,10 +382,7 @@ func annotateHTMLResponse(err error, contentType string, statusCode int) error {
 	if (err != ErrUnknownFormat && err != ErrHTMLDocument) || contentType == "" {
 		return err
 	}
-	mediaType, _, perr := mime.ParseMediaType(contentType)
-	if perr != nil {
-		return err
-	}
+	mediaType, _ := xmlfeed.ParseContentType(contentType)
 	if mediaType == "text/html" || mediaType == "application/xhtml+xml" {
 		return fmt.Errorf("%w (%s, HTTP %d)", ErrHTMLDocument, mediaType, statusCode)
 	}
