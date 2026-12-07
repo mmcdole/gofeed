@@ -17,7 +17,7 @@ import (
 
 var (
 	// ErrNotJSONFeed is returned when valid JSON does not represent a JSON Feed
-	// document (missing a valid JSON Feed "version" and "items" array).
+	// document (missing a valid JSON Feed "version" URL).
 	ErrNotJSONFeed = errors.New("jsonfeed: document is not a JSON Feed")
 
 	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
@@ -147,7 +147,6 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 
 	f := &Feed{}
 	var validVersion bool
-	var validItems bool
 
 	err = decodeObjectBody(dec, &f.Extensions, func(k string) error {
 		switch k {
@@ -201,7 +200,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 			f.Hubs = hubs
 		case "items":
 			items := []Item{}
-			isArr, ierr := decodeObjectArray(dec, "items", func() error {
+			ierr := decodeObjectArray(dec, "items", func() error {
 				it, err := p.decodeItemBody(dec)
 				if err != nil {
 					return err
@@ -213,7 +212,6 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 				return ierr
 			}
 			f.Items = items
-			validItems = isArr
 		default:
 			return skipJSONValue(dec)
 		}
@@ -240,7 +238,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 		return nil, err
 	}
 
-	if !validVersion && !validItems {
+	if !validVersion {
 		return nil, ErrNotJSONFeed
 	}
 
@@ -411,7 +409,7 @@ func decodeTagsValue(dec *json.Decoder) ([]string, error) {
 
 func decodeAuthorsValue(dec *json.Decoder, field string) ([]Author, error) {
 	var out []Author
-	_, err := decodeObjectArray(dec, field, func() error {
+	err := decodeObjectArray(dec, field, func() error {
 		a, err := decodeAuthorBody(dec)
 		if err != nil {
 			return err
@@ -455,7 +453,7 @@ func decodeAuthorBody(dec *json.Decoder) (Author, error) {
 
 func decodeHubsValue(dec *json.Decoder) ([]Hub, error) {
 	var out []Hub
-	_, err := decodeObjectArray(dec, "hubs", func() error {
+	err := decodeObjectArray(dec, "hubs", func() error {
 		h, err := decodeHubBody(dec)
 		if err != nil {
 			return err
@@ -483,7 +481,7 @@ func decodeHubBody(dec *json.Decoder) (Hub, error) {
 
 func decodeAttachmentsValue(dec *json.Decoder) ([]Attachment, error) {
 	var out []Attachment
-	_, err := decodeObjectArray(dec, "attachments", func() error {
+	err := decodeObjectArray(dec, "attachments", func() error {
 		a, err := decodeAttachmentBody(dec)
 		if err != nil {
 			return err
@@ -558,38 +556,34 @@ func decodeObjectBody(dec *json.Decoder, exts *map[string]json.RawMessage, fn fu
 }
 
 // decodeObjectArray decodes a JSON array of non-null objects, calling elemFn
-// immediately after consuming each element's opening '{'. It reports whether
-// the value was a JSON array (false for null).
-func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) (bool, error) {
+// immediately after consuming each element's opening '{'.
+func decodeObjectArray(dec *json.Decoder, field string, elemFn func() error) error {
 	tok, err := nextToken(dec)
 	if err != nil {
-		return false, err
+		return err
 	}
 	if tok == nil {
-		return false, nil
+		return nil
 	}
 	if tok != json.Delim('[') {
-		return false, fmt.Errorf("jsonfeed: %s must be an array", field)
+		return fmt.Errorf("jsonfeed: %s must be an array", field)
 	}
 	for i := 0; dec.More(); i++ {
 		etok, err := nextToken(dec)
 		if err != nil {
-			return false, err
+			return err
 		}
 		if etok == nil {
-			return false, fmt.Errorf("jsonfeed: %s[%d] must not be null", field, i)
+			return fmt.Errorf("jsonfeed: %s[%d] must not be null", field, i)
 		}
 		if etok != json.Delim('{') {
-			return false, fmt.Errorf("jsonfeed: %s[%d] must be an object", field, i)
+			return fmt.Errorf("jsonfeed: %s[%d] must be an object", field, i)
 		}
 		if err := elemFn(); err != nil {
-			return false, err
+			return err
 		}
 	}
-	if err := expectDelim(dec, ']'); err != nil {
-		return false, err
-	}
-	return true, nil
+	return expectDelim(dec, ']')
 }
 
 func decodeString(dec *json.Decoder, dst *string) error {
