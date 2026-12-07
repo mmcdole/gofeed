@@ -84,7 +84,11 @@ Pass `WithKeepSource()` when you also want access to the underlying `*rss.Feed`,
 
 ## Extensions
 
-Unrecognized and namespaced XML tags are preserved in `Feed.Extensions` and `Item.Extensions`. Built-in decoders are available for common namespaces:
+All namespaced XML elements and unrecognized plain tags are preserved in document order on `Feed.Extensions` and `Item.Extensions`, along with their attributes and nested children.
+
+### Built-In Decoders
+
+Typed decoders are included for common extensions (`ext/itunes`, `ext/media`, and `ext/dc`):
 
 ```go
 import (
@@ -107,8 +111,23 @@ if m, ok := media.Decode(item.Extensions); ok {
 if d, ok := dc.Decode(item.Extensions); ok {
 	fmt.Println(d.Creator)
 }
+```
 
-// Query any namespace URI, prefix, or plain tag (""):
+### Arbitrary & Custom Extensions
+
+For any other namespace or custom tag, query `Extensions` directly by canonical prefix, declared prefix, full namespace URI, or `""` for plain unnamespaced tags:
+
+```go
+// Single text value (e.g. <yt:videoId>...</yt:videoId>)
+videoID := item.Extensions.Value("yt", "videoId")
+
+// Elements with attributes or nested children (e.g. Podcasting 2.0)
+for _, tr := range item.Extensions.Find("podcast", "transcript") {
+	fmt.Println(tr.AttrValue("url"), tr.AttrValue("type"))
+}
+
+// Match by full namespace URI or plain unnamespaced tag ("")
+license := feed.Extensions.Value("http://creativecommons.org/ns#", "license")
 custom := item.Extensions.Value("", "myTag")
 ```
 
