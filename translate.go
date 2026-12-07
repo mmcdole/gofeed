@@ -100,6 +100,9 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 	if item.Description == "" {
 		item.Description = atomExtTextOrXHTML(ri.Extensions, "summary")
 	}
+	if item.Description == "" {
+		item.Description = mediaFirstDescription(ri.Extensions)
+	}
 	if item.Content != "" {
 		item.ContentType = "text/html"
 	} else {
@@ -427,6 +430,9 @@ func translateAtomEntry(e *atom.Entry, feedAuthors []Person) Item {
 	}
 
 	it, _ := itunes.DecodeItem(e.Extensions)
+	if item.Description == "" {
+		item.Description = mediaFirstDescription(e.Extensions)
+	}
 	item.Image = translateItemImage(it.Image, e.Extensions, item.Enclosures)
 	return item
 }
@@ -852,6 +858,34 @@ func mediaFirstImage(exts ext.Extensions) Image {
 		return Image{}
 	}
 	return Image{URL: img.URL, Width: img.Width, Height: img.Height}
+}
+
+func mediaFirstDescription(exts ext.Extensions) string {
+	m, ok := media.Decode(exts)
+	if !ok {
+		return ""
+	}
+	if m.Description != "" {
+		return m.Description
+	}
+	for _, g := range m.Groups {
+		if g.Description != "" {
+			return g.Description
+		}
+	}
+	for _, c := range m.Content {
+		if c.Description != "" {
+			return c.Description
+		}
+	}
+	for _, g := range m.Groups {
+		for _, c := range g.Content {
+			if c.Description != "" {
+				return c.Description
+			}
+		}
+	}
+	return ""
 }
 
 func hasImageMIME(typ string) bool {

@@ -1351,6 +1351,68 @@ func TestSkipsEmptyURLEnclosures(t *testing.T) {
 	}
 }
 
+func TestMediaDescriptionFallback(t *testing.T) {
+	ytAtom := `<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015"
+      xmlns:media="http://search.yahoo.com/mrss/"
+      xmlns="http://www.w3.org/2005/Atom">
+  <title>Channel</title>
+  <entry>
+    <id>yt:video:abc123</id>
+    <title>Demo Video</title>
+    <media:group>
+      <media:title>Demo Video</media:title>
+      <media:thumbnail url="https://i.ytimg.com/vi/abc123/hqdefault.jpg" width="480" height="360"/>
+      <media:description>Full video description here.</media:description>
+    </media:group>
+  </entry>
+  <entry>
+    <id>yt:video:def456</id>
+    <title>Explicit Summary Wins</title>
+    <summary>Atom summary</summary>
+    <media:group>
+      <media:description>Media description ignored</media:description>
+    </media:group>
+  </entry>
+</feed>`
+
+	f, err := gofeed.ParseString(ytAtom)
+	if err != nil {
+		t.Fatalf("ParseString atom: %v", err)
+	}
+	if len(f.Items) != 2 {
+		t.Fatalf("len(Items) = %d, want 2", len(f.Items))
+	}
+	if f.Items[0].Description != "Full video description here." {
+		t.Errorf("Items[0].Description = %q, want YouTube media:description", f.Items[0].Description)
+	}
+	if f.Items[0].Image.URL != "https://i.ytimg.com/vi/abc123/hqdefault.jpg" {
+		t.Errorf("Items[0].Image = %+v", f.Items[0].Image)
+	}
+	if f.Items[1].Description != "Atom summary" {
+		t.Errorf("Items[1].Description = %q, want Atom summary", f.Items[1].Description)
+	}
+
+	rssMedia := `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+		<channel>
+			<title>Video RSS</title>
+			<item>
+				<title>Clip 1</title>
+				<media:content url="https://example.org/v.mp4" type="video/mp4">
+					<media:description>Nested content description</media:description>
+				</media:content>
+			</item>
+		</channel>
+	</rss>`
+	rf, err := gofeed.ParseString(rssMedia)
+	if err != nil {
+		t.Fatalf("ParseString rss: %v", err)
+	}
+	if len(rf.Items) != 1 || rf.Items[0].Description != "Nested content description" {
+		t.Errorf("RSS Item.Description = %q, want Nested content description", rf.Items[0].Description)
+	}
+}
+
 // --- Runnable Examples ---
 
 func ExampleParse() {
