@@ -343,6 +343,25 @@ func splitMediaTypes(s string) []string {
 	return parts
 }
 
+// legacyCharsetAliases maps non-WHATWG codepage labels commonly emitted by
+// older CMSes and feed generators to canonical WHATWG encoding labels.
+var legacyCharsetAliases = map[string]string{
+	"cp-1250": "windows-1250",
+	"cp-1251": "windows-1251",
+	"cp-1252": "windows-1252",
+	"cp-1253": "windows-1253",
+	"cp-1254": "windows-1254",
+	"cp-1255": "windows-1255",
+	"cp-1256": "windows-1256",
+	"cp-1257": "windows-1257",
+	"cp-1258": "windows-1258",
+	"cp874":   "windows-874",
+	"cp-874":  "windows-874",
+	"cp949":   "euc-kr",
+	"cp-949":  "euc-kr",
+	"uhc":     "euc-kr",
+}
+
 func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {
 	label = strings.TrimSpace(label)
 	if label == "" {
@@ -352,6 +371,9 @@ func lookupASCIIEncoding(label string) (encoding.Encoding, bool) {
 	if strings.HasPrefix(lower, "utf-16") || strings.HasPrefix(lower, "utf-32") ||
 		lower == "utf16" || lower == "utf32" || lower == "ucs-2" || lower == "ucs-4" {
 		return nil, true
+	}
+	if canonical, ok := legacyCharsetAliases[lower]; ok {
+		label = canonical
 	}
 	enc, name := charset.Lookup(label)
 	if enc == nil || name == "replacement" {

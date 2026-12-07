@@ -11,6 +11,7 @@ import (
 	"golang.org/x/text/encoding"
 	"golang.org/x/text/encoding/charmap"
 	"golang.org/x/text/encoding/japanese"
+	"golang.org/x/text/encoding/korean"
 	"golang.org/x/text/encoding/simplifiedchinese"
 	"golang.org/x/text/encoding/unicode"
 	"golang.org/x/text/encoding/unicode/utf32"
@@ -101,6 +102,31 @@ func TestXMLReader_Encodings(t *testing.T) {
 			name: "windows-1251 cyrillic",
 			in:   mustEncode(t, charmap.Windows1251, `<?xml version="1.0" encoding="windows-1251"?><root>Привет</root>`),
 			want: `<?xml version="1.0" encoding="windows-1251"?><root>Привет</root>`,
+		},
+		{
+			name: "cp-1251 hyphenated alias",
+			in:   mustEncode(t, charmap.Windows1251, `<?xml version="1.0" encoding="cp-1251"?><root>Привет</root>`),
+			want: `<?xml version="1.0" encoding="cp-1251"?><root>Привет</root>`,
+		},
+		{
+			name: "cp-1252 hyphenated alias",
+			in:   mustEncode(t, charmap.Windows1252, `<?xml version="1.0" encoding="CP-1252"?><root>café €</root>`),
+			want: `<?xml version="1.0" encoding="CP-1252"?><root>café €</root>`,
+		},
+		{
+			name: "cp949 korean alias",
+			in:   mustEncode(t, korean.EUCKR, `<?xml version="1.0" encoding="cp949"?><root>한국어</root>`),
+			want: `<?xml version="1.0" encoding="cp949"?><root>한국어</root>`,
+		},
+		{
+			name: "uhc korean alias with extended cp949 byte sequence",
+			in:   []byte("<?xml version=\"1.0\" encoding=\"UHC\"?><root>\x94\xee</root>"),
+			want: `<?xml version="1.0" encoding="UHC"?><root>뷁</root>`,
+		},
+		{
+			name: "cp874 thai alias",
+			in:   mustEncode(t, charmap.Windows874, `<?xml version="1.0" encoding="cp874"?><root>สวัสดี</root>`),
+			want: `<?xml version="1.0" encoding="cp874"?><root>สวัสดี</root>`,
 		},
 		{
 			name:        "http content-type charset used when xml has no encoding attr",
