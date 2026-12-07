@@ -100,7 +100,7 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 	var m Extension
 	var found bool
 	for _, el := range exts {
-		if !ext.MatchNamespace(el, "media") {
+		if !el.InNamespace("media") {
 			continue
 		}
 		switch strings.ToLower(el.Name) {
@@ -165,7 +165,7 @@ func isImageMedium(s string) bool {
 }
 
 func isMediaChild(el ext.Element) bool {
-	return ext.MatchNamespace(el, "media") || (el.Space == "" && el.Prefix == "")
+	return el.InNamespace("media") || el.InNamespace("")
 }
 
 func decodeMeta(el ext.Element, title, desc *string, keywords *[]string, credits *[]Credit, ratings *[]Rating, categories *[]Category, player *Player) bool {

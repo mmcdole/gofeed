@@ -3,7 +3,7 @@
 // elements without losing document order, attributes, or nesting.
 //
 // Namespace queries ([Extensions.Find], [Extensions.First], [Extensions.Value],
-// [Extensions.Values], [MatchNamespace], and [Element.AttrNS]) recognize the
+// [Extensions.Values], [Element.InNamespace], and [Element.AttrNS]) recognize the
 // following canonical short prefixes (matched by normalized namespace URI, and
 // protected against collisions with unrelated URIs reusing the same prefix):
 //
@@ -35,7 +35,7 @@ type Extensions []Element
 func (e Extensions) Find(space, name string) []Element {
 	var out []Element
 	for _, el := range e {
-		if !MatchNamespace(el, space) {
+		if !el.InNamespace(space) {
 			continue
 		}
 		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
@@ -50,7 +50,7 @@ func (e Extensions) Find(space, name string) []Element {
 // (case-insensitive). Pass name == "" or "*" to match any element name.
 func (e Extensions) First(space, name string) (Element, bool) {
 	for _, el := range e {
-		if !MatchNamespace(el, space) {
+		if !el.InNamespace(space) {
 			continue
 		}
 		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
@@ -76,7 +76,7 @@ func (e Extensions) Value(space, name string) string {
 func (e Extensions) Values(space, name string) []string {
 	var out []string
 	for _, el := range e {
-		if !MatchNamespace(el, space) {
+		if !el.InNamespace(space) {
 			continue
 		}
 		if name != "" && name != "*" && !strings.EqualFold(el.Name, name) {
@@ -101,6 +101,46 @@ type Element struct {
 	Attrs    []Attr     `json:"attrs,omitzero"`
 	Value    string     `json:"value,omitzero"`
 	Children Extensions `json:"children,omitzero"`
+}
+
+// InNamespace reports whether e belongs to namespace space, matching
+// normalized URI, canonical prefix, or declared prefix.
+//
+// When space == "", it matches only plain unnamespaced elements (both Space and
+// Prefix empty). When space is a known canonical prefix (e.g. "media", "dc",
+// "itunes") and e carries an explicit namespace URI (e.Space != ""), e only
+// matches if its URI maps to that canonical prefix, preventing unrelated
+// third-party namespaces that reuse a popular prefix from colliding with
+// canonical decoders.
+func (e Element) InNamespace(space string) bool {
+	if space == "" {
+		return e.Space == "" && e.Prefix == ""
+	}
+	if e.Space == space {
+		return true
+	}
+	if e.Space != "" {
+		if isURI(space) {
+			return ns.NormalizeURI(e.Space) == ns.NormalizeURI(space)
+		}
+		if canon := ns.CanonicalPrefix(e.Space); canon != "" && strings.EqualFold(canon, space) {
+			return true
+		}
+		if ns.IsCanonicalPrefix(space) {
+			return false
+		}
+		return e.Prefix != "" && strings.EqualFold(e.Prefix, space)
+	}
+	if e.Prefix == "" {
+		return false
+	}
+	if strings.EqualFold(e.Prefix, space) {
+		return true
+	}
+	if canon := ns.CanonicalPrefix(space); canon != "" {
+		return strings.EqualFold(e.Prefix, canon)
+	}
+	return false
 }
 
 // Attr returns the value of the first attribute with the given local name
@@ -174,46 +214,6 @@ type Attr struct {
 	Space string `json:"space,omitzero"` // namespace URI; empty for unprefixed attributes
 	Name  string `json:"name"`
 	Value string `json:"value"`
-}
-
-// MatchNamespace reports whether el belongs to namespace space, matching
-// normalized URI, canonical prefix, or declared prefix.
-//
-// When space == "", it matches only plain unnamespaced elements (both Space and
-// Prefix empty). When space is a known canonical prefix (e.g. "media", "dc",
-// "itunes") and el carries an explicit namespace URI (el.Space != ""), el only
-// matches if its URI maps to that canonical prefix — preventing unrelated
-// third-party namespaces that reuse a popular prefix from colliding with
-// canonical decoders.
-func MatchNamespace(el Element, space string) bool {
-	if space == "" {
-		return el.Space == "" && el.Prefix == ""
-	}
-	if el.Space == space {
-		return true
-	}
-	if el.Space != "" {
-		if isURI(space) {
-			return ns.NormalizeURI(el.Space) == ns.NormalizeURI(space)
-		}
-		if canon := ns.CanonicalPrefix(el.Space); canon != "" && strings.EqualFold(canon, space) {
-			return true
-		}
-		if ns.IsCanonicalPrefix(space) {
-			return false
-		}
-		return el.Prefix != "" && strings.EqualFold(el.Prefix, space)
-	}
-	if el.Prefix == "" {
-		return false
-	}
-	if strings.EqualFold(el.Prefix, space) {
-		return true
-	}
-	if canon := ns.CanonicalPrefix(space); canon != "" {
-		return strings.EqualFold(el.Prefix, canon)
-	}
-	return false
 }
 
 func isURI(s string) bool {

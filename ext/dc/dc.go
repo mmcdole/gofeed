@@ -35,7 +35,7 @@ func Decode(exts ext.Extensions) (Extension, bool) {
 	var d Extension
 	var found bool
 	for _, el := range exts {
-		if !ext.MatchNamespace(el, "dc") || el.Value == "" {
+		if !el.InNamespace("dc") || el.Value == "" {
 			continue
 		}
 		switch strings.ToLower(el.Name) {

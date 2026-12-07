@@ -710,7 +710,7 @@ func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 		if !strings.EqualFold(el.Name, name) {
 			continue
 		}
-		if ext.MatchNamespace(el, "atom") || ext.MatchNamespace(el, "atom03") ||
+		if el.InNamespace("atom") || el.InNamespace("atom03") ||
 			(el.Space == "" && strings.EqualFold(el.Prefix, "atom10")) {
 			out = append(out, el)
 		}

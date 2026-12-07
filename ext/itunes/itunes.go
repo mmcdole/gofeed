@@ -66,7 +66,7 @@ func DecodeFeed(exts ext.Extensions) (Feed, bool) {
 	var f Feed
 	var found, seenBlock, seenComplete bool
 	for _, el := range exts {
-		if !ext.MatchNamespace(el, "itunes") {
+		if !el.InNamespace("itunes") {
 			continue
 		}
 		switch strings.ToLower(el.Name) {
@@ -135,7 +135,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 	var it Item
 	var found, seenBlock, seenCC bool
 	for _, el := range exts {
-		if !ext.MatchNamespace(el, "itunes") {
+		if !el.InNamespace("itunes") {
 			continue
 		}
 		switch strings.ToLower(el.Name) {
@@ -205,7 +205,7 @@ func DecodeItem(exts ext.Extensions) (Item, bool) {
 }
 
 func isITunesChild(el ext.Element) bool {
-	return ext.MatchNamespace(el, "itunes") || (el.Space == "" && el.Prefix == "")
+	return el.InNamespace("itunes") || el.InNamespace("")
 }
 
 func decodeImageURL(el ext.Element) string {
