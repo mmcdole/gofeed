@@ -70,11 +70,8 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 		}
 	}
 
-	r, lr := p.cfg.WrapReader(r)
+	r, _ = p.cfg.WrapReader(r)
 	data, err := io.ReadAll(r)
-	if lr != nil && lr.Err() == ErrDocumentTooLarge {
-		return nil, ErrDocumentTooLarge
-	}
 	if err != nil {
 		return nil, err
 	}
@@ -95,7 +92,7 @@ type Option func(*Parser)
 // default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		p.cfg.SetMaxDocumentSize(n)
+		p.cfg.MaxBytes = n
 	}
 }
 
@@ -104,7 +101,7 @@ func WithMaxDocumentSize(n int64) Option {
 // while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.cfg.SetDateParser(fn)
+		p.cfg.DateParser = fn
 	}
 }
 

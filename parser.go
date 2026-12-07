@@ -56,20 +56,20 @@ func NewParser(opts ...Option) *Parser {
 	// Prebuild immutable subparsers only when depth or date parsing is
 	// customized; otherwise reuse the package defaults. Size limiting is
 	// handled once at the outer reader layer.
-	if p.cfg.RawMaxDepth() != 0 || p.cfg.DateParser() != nil {
+	if p.cfg.MaxDepth != 0 || p.cfg.DateParser != nil {
 		p.rp = rss.NewParser(
 			rss.WithMaxDocumentSize(-1),
-			rss.WithMaxDepth(p.cfg.RawMaxDepth()),
-			rss.WithDateParser(p.cfg.DateParser()),
+			rss.WithMaxDepth(p.cfg.MaxDepth),
+			rss.WithDateParser(p.cfg.DateParser),
 		)
 		p.ap = atom.NewParser(
 			atom.WithMaxDocumentSize(-1),
-			atom.WithMaxDepth(p.cfg.RawMaxDepth()),
-			atom.WithDateParser(p.cfg.DateParser()),
+			atom.WithMaxDepth(p.cfg.MaxDepth),
+			atom.WithDateParser(p.cfg.DateParser),
 		)
 		p.jp = jsonfeed.NewParser(
 			jsonfeed.WithMaxDocumentSize(-1),
-			jsonfeed.WithDateParser(p.cfg.DateParser()),
+			jsonfeed.WithDateParser(p.cfg.DateParser),
 		)
 	}
 	return p
@@ -139,9 +139,6 @@ func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
 	br := bufio.NewReaderSize(r, detectionPeekSize)
 	prefix, peekErr := br.Peek(detectionPeekSize)
 	if peekErr != nil && !errors.Is(peekErr, io.EOF) {
-		if lr != nil && lr.Err() == ErrDocumentTooLarge {
-			return nil, ErrDocumentTooLarge
-		}
 		return nil, peekErr
 	}
 
@@ -163,9 +160,6 @@ func (p *Parser) parse(r io.Reader, cfg parseConfig) (*Feed, error) {
 			head := make([]byte, maxDetectionPeekSize)
 			n, rerr := io.ReadFull(br, head)
 			if rerr != nil && !errors.Is(rerr, io.EOF) && !errors.Is(rerr, io.ErrUnexpectedEOF) {
-				if lr != nil && lr.Err() == ErrDocumentTooLarge {
-					return nil, ErrDocumentTooLarge
-				}
 				return nil, rerr
 			}
 			prefix = head[:n]
@@ -297,7 +291,7 @@ type Option func(*Parser)
 // 0 uses the default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		p.cfg.SetMaxDocumentSize(n)
+		p.cfg.MaxBytes = n
 	}
 }
 
@@ -305,7 +299,7 @@ func WithMaxDocumentSize(n int64) Option {
 // 0 uses the default (128); negative values disable the limit.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
-		p.cfg.SetMaxDepth(n)
+		p.cfg.MaxDepth = n
 	}
 }
 
@@ -316,7 +310,7 @@ func WithMaxDepth(n int) Option {
 // original string.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.cfg.SetDateParser(fn)
+		p.cfg.DateParser = fn
 	}
 }
 

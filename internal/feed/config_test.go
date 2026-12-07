@@ -14,25 +14,25 @@ func TestParserConfigLimitsAndDates(t *testing.T) {
 	var cfg feed.ParserConfig
 
 	// Zero values use safe defaults.
-	if got := cfg.MaxDocumentSize(); got != feed.DefaultMaxDocumentSize {
-		t.Fatalf("default MaxDocumentSize = %d, want %d", got, feed.DefaultMaxDocumentSize)
+	if got := cfg.DepthLimit(); got != feed.DefaultMaxDepth {
+		t.Fatalf("default DepthLimit = %d, want %d", got, feed.DefaultMaxDepth)
 	}
-	if got := cfg.MaxDepth(); got != feed.DefaultMaxDepth {
-		t.Fatalf("default MaxDepth = %d, want %d", got, feed.DefaultMaxDepth)
+	if _, lr := cfg.WrapReader(strings.NewReader("hello")); lr == nil {
+		t.Fatal("expected LimitedReader for default MaxBytes")
 	}
 
 	// Positive values apply explicitly.
-	cfg.SetMaxDocumentSize(1024)
-	cfg.SetMaxDepth(32)
-	if cfg.MaxDocumentSize() != 1024 || cfg.MaxDepth() != 32 || cfg.RawMaxDepth() != 32 {
-		t.Fatalf("explicit config = (%d, %d, %d)", cfg.MaxDocumentSize(), cfg.MaxDepth(), cfg.RawMaxDepth())
+	cfg.MaxBytes = 1024
+	cfg.MaxDepth = 32
+	if cfg.DepthLimit() != 32 || cfg.MaxDepth != 32 {
+		t.Fatalf("explicit config = (%d, %d)", cfg.DepthLimit(), cfg.MaxDepth)
 	}
 
-	// Negative values disable limits (return 0 effective limit).
-	cfg.SetMaxDocumentSize(-1)
-	cfg.SetMaxDepth(-5)
-	if cfg.MaxDocumentSize() != 0 || cfg.MaxDepth() != 0 || cfg.RawMaxDepth() != -5 {
-		t.Fatalf("unlimited config = (%d, %d, %d)", cfg.MaxDocumentSize(), cfg.MaxDepth(), cfg.RawMaxDepth())
+	// Negative values disable limits (return 0 effective depth, nil LimitedReader).
+	cfg.MaxBytes = -1
+	cfg.MaxDepth = -5
+	if cfg.DepthLimit() != 0 || cfg.MaxDepth != -5 {
+		t.Fatalf("unlimited config = (%d, %d)", cfg.DepthLimit(), cfg.MaxDepth)
 	}
 	r, lr := cfg.WrapReader(strings.NewReader("hello"))
 	if lr != nil {
@@ -43,14 +43,17 @@ func TestParserConfigLimitsAndDates(t *testing.T) {
 	}
 
 	// Zero resets back to defaults.
-	cfg.SetMaxDocumentSize(0)
-	cfg.SetMaxDepth(0)
-	if cfg.MaxDocumentSize() != feed.DefaultMaxDocumentSize || cfg.MaxDepth() != feed.DefaultMaxDepth {
-		t.Fatalf("reset config = (%d, %d)", cfg.MaxDocumentSize(), cfg.MaxDepth())
+	cfg.MaxBytes = 0
+	cfg.MaxDepth = 0
+	if cfg.DepthLimit() != feed.DefaultMaxDepth {
+		t.Fatalf("reset DepthLimit = %d, want %d", cfg.DepthLimit(), feed.DefaultMaxDepth)
+	}
+	if _, lr := cfg.WrapReader(strings.NewReader("hello")); lr == nil {
+		t.Fatal("expected LimitedReader after resetting MaxBytes to 0")
 	}
 
 	// Limited WrapReader enforces bound.
-	cfg.SetMaxDocumentSize(3)
+	cfg.MaxBytes = 3
 	r, lr = cfg.WrapReader(strings.NewReader("hello"))
 	if _, err := io.ReadAll(r); !errors.Is(err, feed.ErrDocumentTooLarge) || lr.Err() != feed.ErrDocumentTooLarge {
 		t.Fatalf("limited read err = %v, lr.Err = %v", err, lr.Err())
@@ -64,12 +67,12 @@ func TestParserConfigLimitsAndDates(t *testing.T) {
 		t.Fatal("default ParseDate failed")
 	}
 	want := time.Date(2026, 7, 8, 0, 0, 0, 0, time.UTC)
-	cfg.SetDateParser(func(s string) (time.Time, error) {
+	cfg.DateParser = func(s string) (time.Time, error) {
 		if s == "CUSTOM" {
 			return want, nil
 		}
 		return time.Time{}, errors.New("bad")
-	})
+	}
 	if !cfg.ParseDate("CUSTOM").Equal(want) || !cfg.ParseDate("other").IsZero() {
 		t.Fatal("custom DateParser failed")
 	}

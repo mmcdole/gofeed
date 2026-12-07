@@ -43,21 +43,21 @@ func TestLimitedReaderBoundaries(t *testing.T) {
 	payload := strings.Repeat("a", 100)
 
 	// Exact fit succeeds.
-	lr := NewLimitedReader(strings.NewReader(payload), 100)
+	lr := newLimitedReader(strings.NewReader(payload), 100)
 	got, err := io.ReadAll(lr)
 	if err != nil || len(got) != 100 || lr.Err() != io.EOF {
 		t.Fatalf("exact fit: len=%d err=%v lr.Err=%v", len(got), err, lr.Err())
 	}
 
 	// 1 byte over returns ErrDocumentTooLarge.
-	lr2 := NewLimitedReader(strings.NewReader(payload), 99)
+	lr2 := newLimitedReader(strings.NewReader(payload), 99)
 	_, err = io.ReadAll(lr2)
 	if !errors.Is(err, ErrDocumentTooLarge) || !errors.Is(lr2.Err(), ErrDocumentTooLarge) {
 		t.Fatalf("overflow: err=%v lr.Err=%v", err, lr2.Err())
 	}
 
 	// Negative maxBytes clamps to 0 without panicking or looping.
-	lr3 := NewLimitedReader(strings.NewReader("x"), -5)
+	lr3 := newLimitedReader(strings.NewReader("x"), -5)
 	_, err = io.ReadAll(lr3)
 	if !errors.Is(err, ErrDocumentTooLarge) {
 		t.Fatalf("negative limit err = %v, want ErrDocumentTooLarge", err)

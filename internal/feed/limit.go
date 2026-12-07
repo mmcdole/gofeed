@@ -27,9 +27,9 @@ type LimitedReader struct {
 	err  error
 }
 
-// NewLimitedReader returns a LimitedReader allowing at most maxBytes bytes.
+// newLimitedReader returns a LimitedReader allowing at most maxBytes bytes.
 // Negative maxBytes values are clamped to 0.
-func NewLimitedReader(r io.Reader, maxBytes int64) *LimitedReader {
+func newLimitedReader(r io.Reader, maxBytes int64) *LimitedReader {
 	if maxBytes < 0 {
 		maxBytes = 0
 	}

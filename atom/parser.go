@@ -86,17 +86,14 @@ func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
 	c := xmlfeed.NewCursor(r, xmlfeed.CursorConfig{
 		ContentType: cfg.contentType,
 		BaseURL:     cfg.baseURL,
-		MaxDepth:    p.cfg.MaxDepth(),
+		MaxDepth:    p.cfg.DepthLimit(),
 	})
 
-	if err := c.FindRoot(); err != nil {
-		if lr != nil && lr.Err() == ErrDocumentTooLarge {
-			return nil, ErrDocumentTooLarge
-		}
-		return nil, err
+	var f *Feed
+	err := c.FindRoot()
+	if err == nil {
+		f, err = p.parseRoot(c)
 	}
-
-	f, err := p.parseRoot(c)
 	if lr != nil && lr.Err() == ErrDocumentTooLarge {
 		return nil, ErrDocumentTooLarge
 	}
@@ -118,7 +115,7 @@ type Option func(*Parser)
 // default (32 MiB); negative values disable the limit.
 func WithMaxDocumentSize(n int64) Option {
 	return func(p *Parser) {
-		p.cfg.SetMaxDocumentSize(n)
+		p.cfg.MaxBytes = n
 	}
 }
 
@@ -126,7 +123,7 @@ func WithMaxDocumentSize(n int64) Option {
 // (128); negative values disable the limit.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
-		p.cfg.SetMaxDepth(n)
+		p.cfg.MaxDepth = n
 	}
 }
 
@@ -134,7 +131,7 @@ func WithMaxDepth(n int) Option {
 // error leaves the parsed time.Time zero while preserving the *Raw field.
 func WithDateParser(fn func(string) (time.Time, error)) Option {
 	return func(p *Parser) {
-		p.cfg.SetDateParser(fn)
+		p.cfg.DateParser = fn
 	}
 }
 
