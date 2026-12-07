@@ -77,6 +77,65 @@ func TestParseDateHostLocalIndependenceAndNumericPrecedence(t *testing.T) {
 	}
 }
 
+// ParseDate must match stdlib time.Parse on every standard Go time layout
+// (exact instant, nanoseconds, and numeric zone offset).
+func TestParseDateMatchesStdlib(t *testing.T) {
+	samples := []time.Time{
+		time.Date(2006, time.January, 2, 15, 4, 5, 0, time.UTC),
+		time.Date(2024, time.February, 29, 23, 59, 59, 987654321, time.FixedZone("", -7*3600)),
+		time.Date(2026, time.September, 15, 0, 0, 0, 123000000, time.FixedZone("", 5*3600+30*60)),
+		time.Date(1999, time.December, 31, 12, 30, 45, 500000000, time.FixedZone("", 9*3600)),
+	}
+	numericLayouts := []string{
+		time.RFC3339,
+		time.RFC3339Nano,
+		time.RFC1123Z,
+		time.RFC822Z,
+		time.RubyDate,
+		time.ANSIC,
+	}
+	utcLayouts := []string{
+		time.RFC1123,
+		time.RFC822,
+		time.RFC850,
+		time.UnixDate,
+	}
+
+	check := func(layout, rendered string) {
+		t.Helper()
+		want, err := time.Parse(layout, rendered)
+		if err != nil {
+			t.Fatalf("stdlib time.Parse(%q, %q) failed: %v", layout, rendered, err)
+		}
+		got, err := ParseDate(rendered)
+		if err != nil {
+			t.Errorf("ParseDate(%q) [%s] failed: %v", rendered, layout, err)
+			return
+		}
+		if !got.Equal(want) {
+			t.Errorf("ParseDate(%q) [%s] = %v, stdlib = %v", rendered, layout, got, want)
+		}
+		if got.Nanosecond() != want.Nanosecond() {
+			t.Errorf("ParseDate(%q) [%s] nsec = %d, stdlib = %d", rendered, layout, got.Nanosecond(), want.Nanosecond())
+		}
+		_, gotOff := got.Zone()
+		_, wantOff := want.Zone()
+		if gotOff != wantOff {
+			t.Errorf("ParseDate(%q) [%s] offset = %d, stdlib = %d", rendered, layout, gotOff, wantOff)
+		}
+	}
+
+	for _, ts := range samples {
+		for _, layout := range numericLayouts {
+			check(layout, ts.Format(layout))
+		}
+		utc := ts.UTC()
+		for _, layout := range utcLayouts {
+			check(layout, utc.Format(layout))
+		}
+	}
+}
+
 // Representative formats across ISO 8601, RFC 5322, natural month-name,
 // 12-hour AM/PM, Unix/Ruby/ANSIC, dot, and slash dates (issue #119).
 func TestParseDateFormats(t *testing.T) {
@@ -90,21 +149,34 @@ func TestParseDateFormats(t *testing.T) {
 		{"2006-01-02T15:04:05-07:00", "2006-01-02 22:04:05"},
 		{"2006-01-02 15:04:05 +02:00", "2006-01-02 13:04:05"},
 		{"2006-01-02T15:04:05+02", "2006-01-02 13:04:05"},
+		{"2006-01-02T15:04:05+05:30:00", "2006-01-02 09:34:05"},
 		{"2006-01-02T15:04:05.500Z", "2006-01-02 15:04:05"},
+		{"2006-01-02T15:04:05,500Z", "2006-01-02 15:04:05"},
 		{"2006-01-02T15:04:05.123456789999Z", "2006-01-02 15:04:05"}, // >9 frac digits
 		{"2006-01-02 15:04:05", "2006-01-02 15:04:05"},
 		{"2006-01-02 at 15:04:05", "2006-01-02 15:04:05"},
 		{"2006-01-02", "2006-01-02 00:00:00"},
-		{"January 2, 2006, 3:04 p.m.", "2006-01-02 15:04:00"}, // properly PM, not AM
+		{"2006 January 2", "2006-01-02 00:00:00"},
+		{"2 Jan 2006", "2006-01-02 00:00:00"},
+		{"Jan 2, 2006", "2006-01-02 00:00:00"},
+		{"Thurs, Sept. 15, 2006 12:00 PM", "2006-09-15 12:00:00"},  // noon
+		{"Tues, Sept 15, 2006 12:00 AM", "2006-09-15 00:00:00"},    // midnight
+		{"January 2, 2006, 3:04 p.m.", "2006-01-02 15:04:00"},      // properly PM, not AM
 		{"January 2, 2006 12:05 a.m.", "2006-01-02 00:05:00"},
-		{"Mon Jan  2 15:04:05 MST 2006", "2006-01-02 22:04:05"},
-		{"Mon Jan 02 15:04:05 -0700 2006", "2006-01-02 22:04:05"},
+		{"Mon Jan  2 15:04:05 2006", "2006-01-02 15:04:05"},        // ANSIC
+		{"Mon Jan  2 15:04:05 MST 2006", "2006-01-02 22:04:05"},    // UnixDate
+		{"Mon Jan 02 15:04:05 -0700 2006", "2006-01-02 22:04:05"},  // RubyDate
 		{"02.01.2006 15:04:05", "2006-01-02 15:04:05"},
+		{"02.01.2006 -0700", "2006-01-02 07:00:00"},
+		{"15:04 02.01.2006 -0700", "2006-01-02 22:04:00"},
 		{"2006/01/02", "2006-01-02 00:00:00"},
-		{"02/01/2006", "2006-01-02 00:00:00"}, // DD/MM preferred when ambiguous
-		{"01/15/2006", "2006-01-15 00:00:00"}, // falls back to MM/DD when day > 12
+		{"02/01/2006", "2006-01-02 00:00:00"},                      // DD/MM preferred when ambiguous
+		{"01/15/2006", "2006-01-15 00:00:00"},                      // falls back to MM/DD when day > 12
+		{"1/15/2006 3:04:05 PM MST", "2006-01-15 22:04:05"},        // Stage 3 digit named zone
+		{"06/1/2 15:04", "2006-01-02 15:04:00"},                    // Stage 3 2-digit year
 		{"Mon, 2006-01-02 15:04", "2006-01-02 15:04:00"},
-		{"2024-02-29T12:00:00Z", "2024-02-29 12:00:00"}, // leap day
+		{"2024-02-29T12:00:00Z", "2024-02-29 12:00:00"},            // leap day
+		{"Fri, 21 Nov 1997 09:55:06 -0600 (outer (nested))", "1997-11-21 15:55:06"},
 	}
 	for _, c := range cases {
 		got, err := ParseDate(c.in)
@@ -114,6 +186,25 @@ func TestParseDateFormats(t *testing.T) {
 		}
 		if g := got.UTC().Format("2006-01-02 15:04:05"); g != c.wantUTC {
 			t.Errorf("%q -> %s UTC, want %s", c.in, g, c.wantUTC)
+		}
+	}
+
+	// Verify exact nanosecond preservation (dot, comma, and >9 fractional digits).
+	for _, tc := range []struct {
+		in       string
+		wantNsec int
+	}{
+		{"2006-01-02T15:04:05.5Z", 500_000_000},
+		{"2006-01-02T15:04:05,25Z", 250_000_000},
+		{"2006-01-02T15:04:05.123456789999Z", 123_456_789},
+	} {
+		got, err := ParseDate(tc.in)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", tc.in, err)
+			continue
+		}
+		if got.Nanosecond() != tc.wantNsec {
+			t.Errorf("%q -> nsec=%d, want %d", tc.in, got.Nanosecond(), tc.wantNsec)
 		}
 	}
 }
@@ -293,11 +384,46 @@ func TestParseDateRejectsInvalid(t *testing.T) {
 		"Mon, 02 Jan 2006 15:04:05 +9900",
 		"Mon, 02 Jan 2006 15:04:05 -0700 (unclosed",
 		"Mon, 99 Xyz 2026 99:99:99 QQQ",
+		"January 2, 2006 0:30 AM",
+		"January 2, 2006 13:00 PM",
+		"2006-01-02T15:04:05.Z",
 	} {
 		if got, err := ParseDate(bad); err == nil {
 			t.Errorf("ParseDate(%q) = %v, want error", bad, got)
 		}
 	}
+}
+
+func FuzzParseDate(f *testing.F) {
+	for _, seed := range []string{
+		"",
+		"2006-01-02T15:04:05.123456789Z",
+		"2006-01-02 15:04:05+02:00",
+		"2025-12-07T24:00:00Z",
+		"Mon, 02 Jan 2006 15:04:05 -0700 (CST)",
+		"Mon, 02 Aug 50 12:00:00 GMT",
+		"January 2, 2006, 3:04 p.m.",
+		"Mon Jan  2 15:04:05 MST 2006",
+		"02.01.2006 15:04:05",
+		"1/15/2006 3:04:05 PM MST",
+		"not a date at all",
+		"(((unclosed",
+	} {
+		f.Add(seed)
+	}
+	f.Fuzz(func(t *testing.T, s string) {
+		got, err := ParseDate(s)
+		if err != nil {
+			return
+		}
+		if got.Location() == nil {
+			t.Errorf("ParseDate(%q) returned nil location", s)
+		}
+		got2, err2 := ParseDate(s)
+		if err2 != nil || !got.Equal(got2) {
+			t.Errorf("ParseDate(%q) not deterministic: (%v, %v) vs (%v, %v)", s, got, err, got2, err2)
+		}
+	})
 }
 
 func BenchmarkParseDate(b *testing.B) {

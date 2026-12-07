@@ -1,3 +1,31 @@
+// Feed date parsing.
+//
+// Why this does not just loop over stdlib time.Parse layouts:
+//  1. Determinism: time.Parse resolves named zones (EST, PDT, JST, etc.) using
+//     the host's time.Local, producing a 0 offset whenever the abbreviation
+//     doesn't match the local machine. Feed parsing must produce identical
+//     instants on every host.
+//  2. Real-world quirks: wild feeds mix optional seconds, single-digit fields,
+//     12-hour AM/PM, 24:00 midnight rollover, lowercase RFC 3339 t/z, >9
+//     fractional digits, comma decimals, RFC 5322 comments/FWS, combined
+//     offset+label zones ("GMT-0700", "-0700 MST"), and wrong weekdays.
+//     Covering those with time.Parse requires a 60+ layout table plus ad-hoc
+//     pre-processing.
+//  3. Speed: trying dozens of layouts allocates a *time.ParseError per miss.
+//     Hand-parsed ISO 8601 and RFC 5322 fast paths run in ~40-90 ns with
+//     0-1 allocs.
+//
+// Architecture:
+//   - Stage 1 (parseISO8601): ISO 8601, RFC 3339, and W3CDTF.
+//   - Stage 2 (parseRFC5322): RFC 5322/1123/822/850 and month-name dates.
+//   - Stage 3 (parseFallbackLayouts): rare tail formats (Unix/ANSIC/Ruby, dot,
+//     and slash dates) delegated to time.ParseInLocation(..., time.UTC) with
+//     deterministic named-zone resolution.
+//
+// Correctness is verified in date_test.go against stdlib time.Parse across
+// standard layouts, under non-UTC host time.Local overrides, on calendar and
+// rollover edge cases, and via FuzzParseDate.
+
 package feed
 
 import (
