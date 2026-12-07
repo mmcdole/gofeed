@@ -4,15 +4,25 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/mmcdole/gofeed/v2.svg)](https://pkg.go.dev/github.com/mmcdole/gofeed/v2)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-`gofeed` parses RSS, Atom, and JSON Feeds in Go into a single universal `Feed` struct, or into format-specific structs when you want the raw schema.
+`gofeed` is a robust RSS, Atom, and JSON Feed parser for Go. It detects the feed format automatically, handles the quirks of real-world feeds, and returns a single universal `Feed` struct.
 
 > **Note:** This is the `v2` development branch (`github.com/mmcdole/gofeed/v2`). For the stable `v1` release, see `master`.
 
 ## Supported Formats
 
-- RSS 0.9, 1.0 (RDF), and 2.0
-- Atom 0.3 and 1.0
-- JSON Feed 1.0 and 1.1
+- **RSS** 0.9, 1.0 (RDF), and 2.0
+- **Atom** 0.3 and 1.0
+- **JSON Feed** 1.0 and 1.1
+
+## Built for Real-World Feeds
+
+Feeds in the wild rarely follow the spec. `gofeed` handles common quirks out of the box:
+
+- **Non-standard markup & types:** handles unescaped HTML tags, HTML entities, illegal XML 1.0 control characters, undeclared namespace prefixes, and loose JSON Feed field types (like numeric IDs or stringified byte sizes).
+- **Messy encodings:** detects and transcodes BOMs, UTF-16/UTF-32, XML prolog charsets, and HTTP `Content-Type` encodings (ISO-8859-1, Windows-1252, Shift-JIS, etc.) to UTF-8.
+- **Inconsistent dates:** parses RFC 3339, RFC 5322, W3CDTF, and common CMS/human date formats, preserving the raw date string when a feed invents something new.
+- **Relative URLs & `xml:base`:** resolves relative links, enclosures, images, and inline HTML/XHTML attributes against `xml:base` and the feed URL.
+- **Safe defaults:** enforces document size (32 MiB) and XML nesting depth (128) limits out of the box so malformed or hostile feeds don't exhaust memory.
 
 ## Install
 
