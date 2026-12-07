@@ -335,6 +335,14 @@ func (p *Parser) parseChannel(c *xmlfeed.Cursor, native []string) (*Feed, error)
 				f.Description = v
 			}
 		case "link":
+			if isTypedAttrLink(c) {
+				el, eerr := c.ReadExtension()
+				if eerr != nil {
+					return eerr
+				}
+				f.Extensions = append(f.Extensions, el)
+				return nil
+			}
 			link, lerr := parseLink(c)
 			if lerr != nil {
 				return lerr
@@ -517,6 +525,14 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 				it.Description = v
 			}
 		case "link":
+			if isTypedAttrLink(c) {
+				el, eerr := c.ReadExtension()
+				if eerr != nil {
+					return eerr
+				}
+				it.Extensions = append(it.Extensions, el)
+				return nil
+			}
 			link, lerr := parseLink(c)
 			if lerr != nil {
 				return lerr
@@ -763,6 +779,30 @@ func parseSkipDays(c *xmlfeed.Cursor, native []string) ([]string, error) {
 		return nil
 	})
 	return out, err
+}
+
+const ianaRelationPrefix = "http://www.iana.org/assignments/relation/"
+
+// isTypedAttrLink reports whether a native RSS <link> carries an Atom-style
+// href with an explicit non-alternate rel (such as rel="self" or rel="hub") in
+// a namespace recognized by RSS link translation. Preserving it in Extensions
+// prevents non-alternate links from hijacking Feed.Link / Item.Link while
+// letting translation map its rel.
+func isTypedAttrLink(c *xmlfeed.Cursor) bool {
+	if c.AttrValue("href") == "" {
+		return false
+	}
+	if !c.InNamespace(nativeNamespaces...) {
+		return false
+	}
+	rel := c.AttrValue("rel")
+	if len(rel) >= len(ianaRelationPrefix) && strings.EqualFold(rel[:len(ianaRelationPrefix)], ianaRelationPrefix) {
+		rel = rel[len(ianaRelationPrefix):]
+	}
+	if !strings.ContainsAny(rel, ":/") {
+		rel = strings.ToLower(rel)
+	}
+	return rel != "" && rel != "alternate"
 }
 
 func parseLink(c *xmlfeed.Cursor) (string, error) {

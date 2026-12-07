@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -1012,6 +1013,108 @@ func firstDiffOffset(a, b []byte) int {
 		}
 	}
 	return n
+}
+
+func TestParse_RSSTypedUnnamespacedLinks(t *testing.T) {
+	// CoinDesk-style RSS with unnamespaced <link rel="self"/> and <link rel="hub"/>
+	// alongside <link>text</link> and <atom:link rel="self"/> (issue #192).
+	coindesk := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+	<title>CoinDesk</title>
+	<link>https://www.coindesk.com</link>
+	<link href="https://www.coindesk.com/rss/" rel="self" type="application/rss+xml"/>
+	<link href="https://pubsubhubbub.appspot.com/" rel="hub"/>
+	<atom:link href="https://www.coindesk.com/rss/" rel="self" type="application/rss+xml"/>
+	<item>
+		<title>Post</title>
+		<link>https://www.coindesk.com/post/1</link>
+		<link href="https://www.coindesk.com/rss/" rel="self" type="application/atom+xml"/>
+		<link href="https://pubsubhubbub.appspot.com/" rel="hub"/>
+	</item>
+</channel>
+</rss>`
+
+	f, err := gofeed.ParseString(coindesk)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	if f.Link != "https://www.coindesk.com" {
+		t.Errorf("Feed.Link = %q, want https://www.coindesk.com", f.Link)
+	}
+	if f.FeedLink != "https://www.coindesk.com/rss/" {
+		t.Errorf("Feed.FeedLink = %q, want https://www.coindesk.com/rss/", f.FeedLink)
+	}
+	wantFeedLinks := []gofeed.Link{
+		{Href: "https://www.coindesk.com", Rel: "alternate"},
+		{Href: "https://www.coindesk.com/rss/", Rel: "self", Type: "application/rss+xml"},
+		{Href: "https://pubsubhubbub.appspot.com/", Rel: "hub"},
+	}
+	if !slices.Equal(f.Links, wantFeedLinks) {
+		t.Errorf("Feed.Links = %+v, want %+v", f.Links, wantFeedLinks)
+	}
+	if len(f.Items) != 1 || f.Items[0].Link != "https://www.coindesk.com/post/1" {
+		t.Fatalf("Items = %+v", f.Items)
+	}
+	wantItemLinks := []gofeed.Link{
+		{Href: "https://www.coindesk.com/post/1", Rel: "alternate"},
+		{Href: "https://www.coindesk.com/rss/", Rel: "self", Type: "application/atom+xml"},
+		{Href: "https://pubsubhubbub.appspot.com/", Rel: "hub"},
+	}
+	if !slices.Equal(f.Items[0].Links, wantItemLinks) {
+		t.Errorf("Item.Links = %+v, want %+v", f.Items[0].Links, wantItemLinks)
+	}
+
+	// A leading unnamespaced <link rel="self"/> (including uppercase rel / IANA URI)
+	// must not hijack Feed.Link, and rel="enclosure" maps to Item.Enclosures.
+	reordered := `<rss version="2.0"><channel>
+		<title>Reordered</title>
+		<link href="https://example.org/feed.xml" rel="HTTP://www.iana.org/assignments/relation/self"/>
+		<link>https://example.org</link>
+		<item>
+			<title>Ep</title>
+			<link href="https://example.org/ep.mp3" rel="ENCLOSURE" type="audio/mpeg" length="4096"/>
+			<link>https://example.org/ep</link>
+		</item>
+	</channel></rss>`
+	f2, err := gofeed.ParseString(reordered)
+	if err != nil {
+		t.Fatalf("ParseString reordered: %v", err)
+	}
+	if f2.Link != "https://example.org" || f2.FeedLink != "https://example.org/feed.xml" {
+		t.Errorf("reordered Link=%q FeedLink=%q", f2.Link, f2.FeedLink)
+	}
+	if len(f2.Items) != 1 || f2.Items[0].Link != "https://example.org/ep" ||
+		len(f2.Items[0].Enclosures) != 1 || f2.Items[0].Enclosures[0].URL != "https://example.org/ep.mp3" ||
+		f2.Items[0].Enclosures[0].Length != 4096 {
+		t.Errorf("reordered item = %+v", f2.Items)
+	}
+
+	// RSS 1.0 (RDF) typed <link rel="self"/> and <link rel="hub"/> translate cleanly too.
+	rdf := `<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/">
+<channel rdf:about="https://example.org/feed.rdf">
+	<title>RDF</title>
+	<link href="https://example.org/feed.rdf" rel="SELF"/>
+	<link href="https://hub.example.org/" rel="hub"/>
+	<link>https://example.org/</link>
+</channel>
+</rdf:RDF>`
+	f3, err := gofeed.ParseString(rdf)
+	if err != nil {
+		t.Fatalf("ParseString rdf: %v", err)
+	}
+	if f3.Link != "https://example.org/" || f3.FeedLink != "https://example.org/feed.rdf" {
+		t.Errorf("rdf Link=%q FeedLink=%q", f3.Link, f3.FeedLink)
+	}
+	wantRDFLinks := []gofeed.Link{
+		{Href: "https://example.org/", Rel: "alternate"},
+		{Href: "https://example.org/feed.rdf", Rel: "self"},
+		{Href: "https://hub.example.org/", Rel: "hub"},
+	}
+	if !slices.Equal(f3.Links, wantRDFLinks) {
+		t.Errorf("rdf Links = %+v, want %+v", f3.Links, wantRDFLinks)
+	}
 }
 
 func TestParse_IllegalNumericCharRefs(t *testing.T) {

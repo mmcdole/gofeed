@@ -144,7 +144,7 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 			item.Enclosures[i] = Enclosure{URL: e.URL, Type: e.Type, Length: e.Length}
 		}
 	}
-	for _, el := range findAtomExt(ri.Extensions, "link") {
+	for _, el := range findRSSExtLinks(ri.Extensions) {
 		if canonicalAtomRel(strings.TrimSpace(el.AttrValue("rel"))) != "enclosure" {
 			continue
 		}
@@ -174,7 +174,7 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 			links = append(links, Link{Href: u, Rel: "alternate"})
 		}
 	}
-	for _, el := range findAtomExt(exts, "link") {
+	for _, el := range findRSSExtLinks(exts) {
 		href := strings.TrimSpace(el.AttrValue("href"))
 		if href == "" {
 			continue
@@ -704,6 +704,25 @@ func personsFromTexts(raws []string) []Person {
 	return out
 }
 
+func findRSSExtLinks(exts ext.Extensions) []ext.Element {
+	var out []ext.Element
+	for _, el := range exts {
+		if !strings.EqualFold(el.Name, "link") {
+			continue
+		}
+		if el.InNamespace("") ||
+			el.InNamespace("atom") || el.InNamespace("atom03") ||
+			el.InNamespace("rdf") ||
+			el.InNamespace("http://purl.org/rss/1.0/") ||
+			el.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
+			el.InNamespace("http://channel.netscape.com/rdf/simple/0.9/") ||
+			(el.Space == "" && (strings.EqualFold(el.Prefix, "atom10") || strings.EqualFold(el.Prefix, "rss"))) {
+			out = append(out, el)
+		}
+	}
+	return out
+}
+
 func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 	var out []ext.Element
 	for _, el := range exts {
@@ -786,7 +805,13 @@ func atomContentMediaType(raw string) string {
 }
 
 func canonicalAtomRel(rel string) string {
-	return strings.TrimPrefix(rel, ianaRelationPrefix)
+	if len(rel) >= len(ianaRelationPrefix) && strings.EqualFold(rel[:len(ianaRelationPrefix)], ianaRelationPrefix) {
+		rel = rel[len(ianaRelationPrefix):]
+	}
+	if !strings.ContainsAny(rel, ":/") {
+		return strings.ToLower(rel)
+	}
+	return rel
 }
 
 func translateItemImage(itunesImg string, exts ext.Extensions, enclosures []Enclosure) Image {

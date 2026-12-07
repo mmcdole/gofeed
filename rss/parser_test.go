@@ -490,3 +490,33 @@ func TestParse_AuditHardening(t *testing.T) {
 		t.Errorf("channel-less RDF = %+v", nf)
 	}
 }
+
+func TestParseTypedAttrLinks(t *testing.T) {
+	in := `<rss version="2.0" xml:base="https://example.org/blog/"><channel>
+		<link rel="self" href="feed.xml"/>
+		<link rel="self">https://example.org/text-fallback</link>
+		<link rel="alternate" href="alt.html"/>
+		<link rel="http://www.iana.org/assignments/relation/hub" href="/hub"/>
+	</channel></rss>`
+
+	f, err := rss.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	if f.Link != "https://example.org/text-fallback" {
+		t.Errorf("Link = %q, want https://example.org/text-fallback", f.Link)
+	}
+	if len(f.Links) != 2 || f.Links[0] != "https://example.org/text-fallback" || f.Links[1] != "https://example.org/blog/alt.html" {
+		t.Errorf("Links = %v", f.Links)
+	}
+	links := f.Extensions.Find("", "link")
+	if len(links) != 2 {
+		t.Fatalf("typed links in Extensions = %+v, want 2", links)
+	}
+	if links[0].AttrValue("rel") != "self" || links[0].AttrValue("href") != "https://example.org/blog/feed.xml" {
+		t.Errorf("self ext link = %+v", links[0])
+	}
+	if links[1].AttrValue("href") != "https://example.org/hub" {
+		t.Errorf("hub ext link = %+v", links[1])
+	}
+}
