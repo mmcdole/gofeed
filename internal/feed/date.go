@@ -220,6 +220,12 @@ func parseRFC5322(s string) (time.Time, bool) {
 		return buildTime(year, month, day, 0, 0, 0, 0, false, time.UTC)
 	}
 
+	// Optional Drupal-style " - " separator between year and clock
+	// ("Tuesday, June 25, 2019 - 19:32").
+	if s[i] == '-' && i+1 < len(s) && s[i+1] == ' ' {
+		i = skipSpaces(s, i+1)
+	}
+
 	hour, min, sec, nsec, endOfDay, i, ok := parseClock(s, i)
 	if !ok {
 		return time.Time{}, false
@@ -421,20 +427,29 @@ func parseZone(z string) (*time.Location, bool) {
 	return nil, false
 }
 
-// parseNumericOffset parses ±HHMM, ±HH:MM, ±HH:MM:SS, or ±HH at the start of s.
+// parseNumericOffset parses ±HHMM, ±HH:MM, ±HH:MM:SS, ±HH, or single-digit
+// colon offsets (±H:MM, ±H:MM:SS) at the start of s.
 func parseNumericOffset(s string) (offsetSec int, rest string, ok bool) {
-	if len(s) < 3 || (s[0] != '+' && s[0] != '-') || !isDigit(s[1]) || !isDigit(s[2]) {
+	if len(s) < 3 || (s[0] != '+' && s[0] != '-') || !isDigit(s[1]) {
 		return 0, "", false
 	}
 	sign := 1
 	if s[0] == '-' {
 		sign = -1
 	}
-	hh := int(s[1]-'0')*10 + int(s[2]-'0')
+	var hh, i int
+	if isDigit(s[2]) {
+		hh = int(s[1]-'0')*10 + int(s[2]-'0')
+		i = 3
+	} else if s[2] == ':' {
+		hh = int(s[1] - '0')
+		i = 2
+	} else {
+		return 0, "", false
+	}
 	if hh > 23 {
 		return 0, "", false
 	}
-	i := 3
 	var mm, ss int
 	if i < len(s) && s[i] == ':' {
 		if i+2 >= len(s) || !isDigit(s[i+1]) || !isDigit(s[i+2]) {
@@ -732,7 +747,10 @@ var fallbackWeekdayNamedZoneLayouts = []string{
 }
 
 var fallbackDigitNumericLayouts = []string{
-	"2006/01/02",
+	"2006/1/2 15:04:05 -0700",
+	"2006/1/2 15:04:05",
+	"2006/1/2 15:04",
+	"2006/1/2",
 	"2006 January 2",
 	"2.1.2006 15:04:05",
 	"2.1.2006 15:04",
@@ -755,6 +773,8 @@ var fallbackDigitNumericLayouts = []string{
 }
 
 var fallbackDigitNamedZoneLayouts = []string{
+	"2006/1/2 15:04:05 MST",
+	"2006/1/2 15:04 MST",
 	"2/1/2006 15:04 MST",
 	"2-1-2006 15:04:05 MST",
 	"1/2/2006 3:04:05 PM MST",
@@ -775,6 +795,8 @@ var timezoneAbbreviations = map[string]int{
 	"BST":  1 * 3600,
 	"CET":  1 * 3600,
 	"CEST": 2 * 3600,
+	"MET":  1 * 3600,
+	"MEST": 2 * 3600,
 	"EET":  2 * 3600,
 	"EEST": 3 * 3600,
 	"MSK":  3 * 3600,

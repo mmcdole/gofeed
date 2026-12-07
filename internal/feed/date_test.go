@@ -387,9 +387,110 @@ func TestParseDateRejectsInvalid(t *testing.T) {
 		"January 2, 2006 0:30 AM",
 		"January 2, 2006 13:00 PM",
 		"2006-01-02T15:04:05.Z",
+		"Mon, 2 Jan 2006 -",
+		"2021-11-01T12:00:00+5",
+		"2021-11-01T12:00:00+500",
+		"2021-11-01T12:00:00+5:60",
 	} {
 		if got, err := ParseDate(bad); err == nil {
 			t.Errorf("ParseDate(%q) = %v, want error", bad, got)
+		}
+	}
+}
+
+func TestParseDateRealWorldEdgeCases(t *testing.T) {
+	cases := []struct {
+		in      string
+		wantUTC time.Time
+		wantOff int
+	}{
+		// MET / MEST European timezone abbreviations.
+		{
+			in:      "Thu, 30 Apr 2015 08:57:00 MET",
+			wantUTC: time.Date(2015, 4, 30, 7, 57, 0, 0, time.UTC),
+			wantOff: 1 * 3600,
+		},
+		{
+			in:      "Thu, 30 Apr 2015 08:57:00 MEST",
+			wantUTC: time.Date(2015, 4, 30, 6, 57, 0, 0, time.UTC),
+			wantOff: 2 * 3600,
+		},
+		// Year-first slash dates with single- or double-digit month/day and time.
+		{
+			in:      "2016/6/29 15:07:41",
+			wantUTC: time.Date(2016, 6, 29, 15, 7, 41, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2016/06/29 15:07:41",
+			wantUTC: time.Date(2016, 6, 29, 15, 7, 41, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2016/6/29 15:07",
+			wantUTC: time.Date(2016, 6, 29, 15, 7, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2016/6/29",
+			wantUTC: time.Date(2016, 6, 29, 0, 0, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2016/6/29 15:07:41 MEST",
+			wantUTC: time.Date(2016, 6, 29, 13, 7, 41, 0, time.UTC),
+			wantOff: 2 * 3600,
+		},
+		// Drupal-style " - " separator between year and clock.
+		{
+			in:      "Tuesday, June 25, 2019 - 19:32",
+			wantUTC: time.Date(2019, 6, 25, 19, 32, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "June 25, 2019 - 19:32",
+			wantUTC: time.Date(2019, 6, 25, 19, 32, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "Mon, 2 Jan 2006 - 15:04:05 -0500",
+			wantUTC: time.Date(2006, 1, 2, 20, 4, 5, 0, time.UTC),
+			wantOff: -5 * 3600,
+		},
+		// Single-digit hour numeric offsets with colon.
+		{
+			in:      "2021-11-01T12:00:00+0:00",
+			wantUTC: time.Date(2021, 11, 1, 12, 0, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2021-11-01T12:00:00-5:00",
+			wantUTC: time.Date(2021, 11, 1, 17, 0, 0, 0, time.UTC),
+			wantOff: -5 * 3600,
+		},
+		{
+			in:      "2021-11-01T12:00:00+5:30",
+			wantUTC: time.Date(2021, 11, 1, 6, 30, 0, 0, time.UTC),
+			wantOff: 5*3600 + 30*60,
+		},
+		{
+			in:      "Mon, 01 Nov 2021 12:00:00 +0:00",
+			wantUTC: time.Date(2021, 11, 1, 12, 0, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+	}
+
+	for _, tc := range cases {
+		got, err := ParseDate(tc.in)
+		if err != nil {
+			t.Errorf("ParseDate(%q) error = %v", tc.in, err)
+			continue
+		}
+		if !got.Equal(tc.wantUTC) {
+			t.Errorf("ParseDate(%q) = %v, want %v", tc.in, got.UTC(), tc.wantUTC)
+		}
+		if _, off := got.Zone(); off != tc.wantOff {
+			t.Errorf("ParseDate(%q) offset = %d, want %d", tc.in, off, tc.wantOff)
 		}
 	}
 }
