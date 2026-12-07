@@ -577,7 +577,9 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 			if eerr != nil {
 				return eerr
 			}
-			it.Enclosures = append(it.Enclosures, enc)
+			if enc.URL != "" {
+				it.Enclosures = append(it.Enclosures, enc)
+			}
 		case "guid":
 			var g GUID
 			g, err = parseGUID(c)

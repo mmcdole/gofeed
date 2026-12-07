@@ -1265,6 +1265,61 @@ func BenchmarkParse(b *testing.B) {
 	}
 }
 
+func TestSkipsEmptyURLEnclosures(t *testing.T) {
+	cases := []struct {
+		name string
+		in   string
+	}{
+		{
+			name: "rss",
+			in: `<rss version="2.0"><channel><title>T</title><item>
+				<title>I</title>
+				<enclosure type="image/jpeg" length="100"/>
+				<enclosure url="https://example.org/a.mp3" type="audio/mpeg" length="200"/>
+			</item></channel></rss>`,
+		},
+		{
+			name: "atom",
+			in: `<feed xmlns="http://www.w3.org/2005/Atom"><title>T</title><entry>
+				<title>I</title>
+				<link rel="enclosure" type="image/jpeg"/>
+				<link rel="enclosure" href="   " type="image/png"/>
+				<link rel="enclosure" href="https://example.org/a.mp3" type="audio/mpeg" length="200"/>
+			</entry></feed>`,
+		},
+		{
+			name: "jsonfeed",
+			in: `{
+				"version": "https://jsonfeed.org/version/1.1",
+				"title": "T",
+				"items": [{
+					"id": "1",
+					"attachments": [
+						{"mime_type": "image/jpeg"},
+						{"url": "", "mime_type": "image/png"},
+						{"url": "https://example.org/a.mp3", "mime_type": "audio/mpeg", "size_in_bytes": 200}
+					]
+				}]
+			}`,
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			f, err := gofeed.ParseString(tc.in)
+			if err != nil {
+				t.Fatalf("ParseString: %v", err)
+			}
+			if len(f.Items) != 1 {
+				t.Fatalf("len(Items) = %d, want 1", len(f.Items))
+			}
+			if len(f.Items[0].Enclosures) != 1 || f.Items[0].Enclosures[0].URL != "https://example.org/a.mp3" {
+				t.Errorf("Enclosures = %+v, want only https://example.org/a.mp3", f.Items[0].Enclosures)
+			}
+		})
+	}
+}
+
 // --- Runnable Examples ---
 
 func ExampleParse() {

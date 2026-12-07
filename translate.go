@@ -138,11 +138,11 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 	item.Authors = translateRSSItemAuthors(ri, d, it, baseURL)
 	item.Categories = translateRSSCategories(ri.Categories, d, nil, it.Keywords, ri.Extensions)
 
-	if len(ri.Enclosures) > 0 {
-		item.Enclosures = make([]Enclosure, len(ri.Enclosures))
-		for i, e := range ri.Enclosures {
-			item.Enclosures[i] = Enclosure{URL: e.URL, Type: e.Type, Length: e.Length}
+	for _, e := range ri.Enclosures {
+		if e.URL == "" {
+			continue
 		}
+		item.Enclosures = append(item.Enclosures, Enclosure{URL: e.URL, Type: e.Type, Length: e.Length})
 	}
 	for _, el := range findRSSExtLinks(ri.Extensions) {
 		if canonicalAtomRel(strings.TrimSpace(el.AttrValue("rel"))) != "enclosure" {
@@ -402,7 +402,7 @@ func translateAtomEntry(e *atom.Entry, feedAuthors []Person) Item {
 	item.Categories = translateAtomCategories(e.Categories)
 
 	for _, l := range e.Links {
-		if canonicalAtomRel(l.Rel) == "enclosure" {
+		if canonicalAtomRel(l.Rel) == "enclosure" && l.Href != "" {
 			item.Enclosures = append(item.Enclosures, Enclosure{
 				URL:    l.Href,
 				Type:   l.Type,
@@ -564,15 +564,15 @@ func translateJSONItem(ji *jsonfeed.Item, feedAuthors []Person) Item {
 		}
 	}
 
-	if len(ji.Attachments) > 0 {
-		item.Enclosures = make([]Enclosure, len(ji.Attachments))
-		for i, a := range ji.Attachments {
-			item.Enclosures[i] = Enclosure{
-				URL:    a.URL,
-				Type:   a.MimeType,
-				Length: a.SizeInBytes,
-			}
+	for _, a := range ji.Attachments {
+		if a.URL == "" {
+			continue
 		}
+		item.Enclosures = append(item.Enclosures, Enclosure{
+			URL:    a.URL,
+			Type:   a.MimeType,
+			Length: a.SizeInBytes,
+		})
 	}
 
 	item.Image = translateJSONItemImage(ji, item.Enclosures)

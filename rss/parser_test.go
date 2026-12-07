@@ -185,9 +185,10 @@ func TestParser_ElementsEdgeCasesAndLimits(t *testing.T) {
 		t.Errorf("skip/cats = %v / %v / %+v", f.SkipHours, f.SkipDays, f.Categories)
 	}
 	it := f.Items[0]
-	// Empty enclosure/source URLs must stay empty (never resolve to BaseURL).
-	if it.Source.URL != "" || it.Enclosures[0].URL != "" {
-		t.Errorf("empty URLs resolved unexpectedly: source=%q enc=%q", it.Source.URL, it.Enclosures[0].URL)
+	// Empty source URL must stay empty (never resolve to BaseURL), and an
+	// enclosure with an empty URL must be skipped rather than resolving to BaseURL.
+	if it.Source.URL != "" || len(it.Enclosures) != 0 {
+		t.Errorf("empty URLs resolved or retained unexpectedly: source=%q encs=%+v", it.Source.URL, it.Enclosures)
 	}
 	if !it.GUID.IsPermaLink || it.Content != "<p>HTTPS content</p>" || it.Author != "Jane Doe <jane@example.org>" {
 		t.Errorf("item = %+v", it)
@@ -518,5 +519,25 @@ func TestParseTypedAttrLinks(t *testing.T) {
 	}
 	if links[1].AttrValue("href") != "https://example.org/hub" {
 		t.Errorf("hub ext link = %+v", links[1])
+	}
+}
+
+func TestParser_SkipsEmptyURLEnclosure(t *testing.T) {
+	in := `<rss version="2.0"><channel><title>T</title><item>
+		<title>Ep</title>
+		<enclosure type="audio/mpeg" length="1234"/>
+		<enclosure url="   " type="image/jpeg"/>
+		<enclosure url="https://example.org/a.mp3" type="audio/mpeg" length="42"/>
+	</item></channel></rss>`
+
+	f, err := rss.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	if len(f.Items) != 1 || len(f.Items[0].Enclosures) != 1 {
+		t.Fatalf("Enclosures = %+v, want 1", f.Items[0].Enclosures)
+	}
+	if f.Items[0].Enclosures[0].URL != "https://example.org/a.mp3" {
+		t.Errorf("URL = %q", f.Items[0].Enclosures[0].URL)
 	}
 }
