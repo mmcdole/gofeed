@@ -1014,6 +1014,37 @@ func firstDiffOffset(a, b []byte) int {
 	return n
 }
 
+func TestParse_IllegalNumericCharRefs(t *testing.T) {
+	// Illegal XML 1.0 numeric character references (issue #206) must be stripped
+	// in both element text and attributes, while valid refs decode normally and
+	// literal refs inside CDATA remain untouched.
+	in := `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0"><channel>
+	<title>Hi&#x08; &#4;there&#x1C;&#0;&#xD800;&#xFFFF;&#x2019;s&#33;</title>
+	<item>
+		<title>Item&#x0B;One&#x1F600;</title>
+		<category domain="ex&#x08;.org">cat</category>
+		<description><![CDATA[literal &#x08; kept]]></description>
+	</item>
+</channel></rss>`
+	f, err := gofeed.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	if f.Title != "Hi there’s!" {
+		t.Errorf("Title = %q, want %q", f.Title, "Hi there’s!")
+	}
+	if len(f.Items) != 1 || f.Items[0].Title != "ItemOne😀" {
+		t.Fatalf("Item[0].Title = %q, want %q", f.Items[0].Title, "ItemOne😀")
+	}
+	if len(f.Items[0].Categories) != 1 || f.Items[0].Categories[0].Scheme != "ex.org" {
+		t.Errorf("Item[0].Categories = %+v", f.Items[0].Categories)
+	}
+	if f.Items[0].Description != "literal &#x08; kept" {
+		t.Errorf("Item[0].Description = %q, want literal &#x08; kept", f.Items[0].Description)
+	}
+}
+
 // --- Fuzz Tests ---
 
 func FuzzParse(f *testing.F) {

@@ -51,6 +51,36 @@ func TestXMLSanitizerReader(t *testing.T) {
 			want: "ok",
 		},
 		{
+			name: "illegal numeric character references dropped, valid refs preserved",
+			in:   "a&#0;b&#4;c&#x08;d&#x0B;e&#x1C;f&#xD800;g&#xFFFE;h&#xFFFF;i&#x110000;j&#9;&#10;&#13;&#32;&#x2019;&#x1F600;&amp;k",
+			want: "abcdefghij&#9;&#10;&#13;&#32;&#x2019;&#x1F600;&amp;k",
+		},
+		{
+			name: "uppercase hex X and malformed or incomplete numeric refs preserved verbatim",
+			in:   "a&#X08;b&#;c&#x;d&#12x;e&#12&#x08;f&#x08",
+			want: "a&#X08;b&#;c&#x;d&#12x;e&#12f&#x08",
+		},
+		{
+			name: "leading zeros beyond 32 bytes handled consistently across chunk sizes",
+			in:   "a&#" + strings.Repeat("0", 40) + "8;b&#x" + strings.Repeat("0", 40) + "0008;c&#" + strings.Repeat("0", 40) + "65;d",
+			want: "abc&#" + strings.Repeat("0", 40) + "65;d",
+		},
+		{
+			name: "cdata preserves literal numeric refs while stripping raw illegal bytes",
+			in:   "<![CDATA[keep &#x08; and drop \x08!]]]>&#x08;after",
+			want: "<![CDATA[keep &#x08; and drop !]]]>after",
+		},
+		{
+			name: "comment containing cdata marker does not disable sanitization after comment",
+			in:   "<!-- <![CDATA[ -->&#x08;ok",
+			want: "<!-- <![CDATA[ -->ok",
+		},
+		{
+			name: "embedded control byte cannot synthesize an illegal numeric ref",
+			in:   "a&#\x008;b&\x00#8;c",
+			want: "abc",
+		},
+		{
 			name: "empty input",
 			in:   "",
 			want: "",
