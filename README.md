@@ -1,11 +1,18 @@
-# gofeed v2
+# gofeed
 
-[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml)
+[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg?branch=v2)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/mmcdole/gofeed/v2.svg)](https://pkg.go.dev/github.com/mmcdole/gofeed/v2)
+[![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-`gofeed/v2` parses **RSS** (0.9, 1.0/RDF, 2.0), **Atom** (0.3, 1.0), and **JSON Feed** (1.0, 1.1) documents into a single universal `gofeed.Feed` representation — accurate on valid feeds, resilient on messy real-world feeds, with minimal dependencies.
+`gofeed` parses RSS, Atom, and JSON Feeds in Go into a single universal `Feed` struct, or into format-specific structs when you want the raw schema.
 
-> **Branch note:** `v2` is active development for `github.com/mmcdole/gofeed/v2`. For the stable `v1` release, see the `master` branch.
+> **Note:** This is the `v2` development branch (`github.com/mmcdole/gofeed/v2`). For the stable `v1` release, see `master`.
+
+## Supported Formats
+
+- RSS 0.9, 1.0 (RDF), and 2.0
+- Atom 0.3 and 1.0
+- JSON Feed 1.0 and 1.1
 
 ## Install
 
@@ -13,34 +20,24 @@
 go get github.com/mmcdole/gofeed/v2
 ```
 
-## Quick Start
+## Usage
+
+### From a URL
 
 ```go
-package main
-
-import (
-	"context"
-	"fmt"
-	"log"
-
-	"github.com/mmcdole/gofeed/v2"
-)
-
-func main() {
-	feed, err := gofeed.ParseURL(context.Background(), "https://example.org/feed.xml")
-	if err != nil {
-		log.Fatal(err)
-	}
-	fmt.Println(feed.Title, feed.Format, len(feed.Items))
+feed, err := gofeed.ParseURL(ctx, "https://example.org/feed.xml")
+if err != nil {
+	log.Fatal(err)
 }
+fmt.Println(feed.Title)
 ```
 
-### Using Your Own `net/http` Client (`ParseResponse`)
+### From an `http.Response`
 
-For production crawlers and aggregators that manage their own `ETag`/`If-Modified-Since`, redirects, retries, or SSRF guards, pass `*http.Response` directly to `ParseResponse`:
+If you want to bring your own `http.Client` (custom timeouts, headers, caching, retries, or redirect rules), fetch the feed yourself and pass the response to `ParseResponse`:
 
 ```go
-resp, err := myClient.Do(req)
+resp, err := client.Do(req)
 if err != nil {
 	return err
 }
@@ -49,17 +46,28 @@ defer resp.Body.Close()
 feed, err := gofeed.ParseResponse(resp)
 ```
 
-`ParseResponse` reads from `resp.Body` (without closing it), returns `*gofeed.HTTPError` for non-2xx statuses, and automatically picks up `Content-Type` (charset) and `resp.Request.URL` (fallback base URL).
+`ParseResponse` does not close `resp.Body`. It returns `*gofeed.HTTPError` on non-2xx status codes and picks up `Content-Type` and `resp.Request.URL` automatically.
 
-### Configuring an Immutable, Concurrency-Safe `Parser`
+### From an `io.Reader` or String
+
+```go
+feed, err := gofeed.Parse(file)
+```
+
+```go
+feed, err := gofeed.ParseString(feedData)
+```
+
+### Parser Options
+
+Create a `Parser` when you need custom size limits, XML depth limits, or date parsing. A `Parser` is safe to share across goroutines.
 
 ```go
 p := gofeed.NewParser(
-	gofeed.WithMaxDocumentSize(16<<20), // 0 = default (32 MiB), <0 = unlimited
-	gofeed.WithMaxDepth(128),           // 0 = default (128), <0 = unlimited
+	gofeed.WithMaxDocumentSize(16<<20),
+	gofeed.WithMaxDepth(128),
 )
 
-// Safe to share across goroutines; pass per-document options via ParseOption:
 feed, err := p.Parse(r,
 	gofeed.WithBaseURL("https://example.org/feed.xml"),
 	gofeed.WithContentType("application/rss+xml; charset=ISO-8859-1"),
@@ -67,9 +75,11 @@ feed, err := p.Parse(r,
 )
 ```
 
-### Extensions & On-Demand Typed Decoders
+Pass `WithKeepSource()` when you also want access to the underlying `*rss.Feed`, `*atom.Feed`, or `*jsonfeed.Feed` via `feed.RSS()`, `feed.Atom()`, or `feed.JSONFeed()`.
 
-All non-schema XML elements (both namespaced extensions and unknown plain elements) are preserved in document order in `Feed.Extensions` and `Item.Extensions`. For JSON Feed `_`-prefixed extensions, pass `WithKeepSource()` and read them from `feed.JSONFeed()`. Decode popular XML namespaces on demand:
+## Extensions
+
+Unrecognized and namespaced XML tags are preserved in `Feed.Extensions` and `Item.Extensions`. Built-in decoders are available for common namespaces:
 
 ```go
 import (
@@ -82,25 +92,49 @@ if show, ok := itunes.DecodeFeed(feed.Extensions); ok {
 	fmt.Println(show.Author, show.Image)
 }
 if ep, ok := itunes.DecodeItem(item.Extensions); ok {
-	fmt.Println(ep.Duration, ep.Season, ep.Episode)
+	fmt.Println(ep.Duration, ep.Episode)
 }
 if m, ok := media.Decode(item.Extensions); ok {
 	if img, ok := m.FirstImage(); ok {
-		fmt.Println(img.URL, img.Width, img.Height)
+		fmt.Println(img.URL)
 	}
 }
 if d, ok := dc.Decode(item.Extensions); ok {
 	fmt.Println(d.Creator)
 }
 
-// Or query any namespace URI, canonical prefix, declared prefix, or plain tag (""):
+// Query any namespace URI, prefix, or plain tag (""):
 custom := item.Extensions.Value("", "myTag")
 ```
 
-### Packages
+For JSON Feed `_`-prefixed extensions, pass `WithKeepSource()` and read them from `feed.JSONFeed()`.
 
-- `github.com/mmcdole/gofeed/v2` — universal `Feed`/`Item` model, `Parser`, `Parse*`, `ParseDate`
-- `github.com/mmcdole/gofeed/v2/rss` — standalone RSS 0.9 / 1.0 (RDF) / 2.0 parser
-- `github.com/mmcdole/gofeed/v2/atom` — standalone Atom 0.3 / 1.0 parser
-- `github.com/mmcdole/gofeed/v2/jsonfeed` — standalone JSON Feed 1.0 / 1.1 parser
-- `github.com/mmcdole/gofeed/v2/ext` (+ `ext/itunes`, `ext/dc`, `ext/media`) — ordered extension tree & on-demand decoders
+## Format-Specific Parsers
+
+If you only need one format, you can import `rss`, `atom`, or `jsonfeed` directly:
+
+```go
+rssFeed, err := rss.Parse(r)
+atomFeed, err := atom.Parse(r)
+jsonFeed, err := jsonfeed.Parse(r)
+```
+
+`jsonfeed` and `ext/*` depend only on the Go standard library.
+
+## Dependencies
+
+- [golang.org/x/net](https://pkg.go.dev/golang.org/x/net) for charset detection and HTML attribute resolution
+- [golang.org/x/text](https://pkg.go.dev/golang.org/x/text) for character encoding conversion
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
+
+## Credits
+
+- [cristoper](https://github.com/cristoper) for `xml:base` relative URI handling.
+- [Mark Pilgrim](https://en.wikipedia.org/wiki/Mark_Pilgrim) and [Kurt McKee](http://kurtmckee.org) for Python's [Universal Feed Parser](https://github.com/kurtmckee/feedparser), which inspired `gofeed`.
+- [Dan MacTough](http://blog.mact.me) for [node-feedparser](https://github.com/danmactough/node-feedparser).
+- [Matt Jibson](https://mattjibson.com/) for the original date parsing inspiration from [goread](https://github.com/mjibson/goread).
+- [Jim Teeuwen](https://github.com/jteeuwen) for the extension tree idea from [go-pkg-rss](https://github.com/jteeuwen/go-pkg-rss).
+- [Sudhanshu Raheja](https://revolt.ist) for the original JSON Feed parser contribution.
