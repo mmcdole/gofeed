@@ -278,7 +278,7 @@ func parseVersion(c *xmlfeed.Cursor, isRDF bool) string {
 			return ver
 		}
 		var fallback string
-		for _, uri := range c.Namespaces() {
+		for uri := range c.NamespaceURIs() {
 			switch rssVersionForNamespace(strings.TrimSpace(uri)) {
 			case "1.0":
 				return "1.0"
@@ -594,7 +594,7 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 }
 
 func parseCategory(c *xmlfeed.Cursor) (Category, error) {
-	domain := strings.TrimSpace(c.AttrValue("domain"))
+	domain := c.AttrValue("domain")
 	val, err := c.ReadText()
 	if err != nil {
 		return Category{}, err
@@ -604,8 +604,8 @@ func parseCategory(c *xmlfeed.Cursor) (Category, error) {
 
 func parseEnclosure(c *xmlfeed.Cursor) (Enclosure, error) {
 	u := c.AttrURL("url")
-	typ := strings.TrimSpace(c.AttrValue("type"))
-	length, err := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	typ := c.AttrValue("type")
+	length, err := strconv.ParseInt(c.AttrValue("length"), 10, 64)
 	if err != nil || length < 0 {
 		length = 0
 	}
@@ -712,16 +712,16 @@ func parseTextInput(c *xmlfeed.Cursor, native []string) (TextInput, error) {
 }
 
 func parseCloud(c *xmlfeed.Cursor) (Cloud, error) {
-	port, err := strconv.Atoi(strings.TrimSpace(c.AttrValue("port")))
+	port, err := strconv.Atoi(c.AttrValue("port"))
 	if err != nil || port <= 0 || port > 65535 {
 		port = 0
 	}
 	cl := Cloud{
-		Domain:            strings.TrimSpace(c.AttrValue("domain")),
+		Domain:            c.AttrValue("domain"),
 		Port:              port,
-		Path:              strings.TrimSpace(c.AttrValue("path")),
-		RegisterProcedure: strings.TrimSpace(c.AttrValue("registerProcedure")),
-		Protocol:          strings.TrimSpace(c.AttrValue("protocol")),
+		Path:              c.AttrValue("path"),
+		RegisterProcedure: c.AttrValue("registerProcedure"),
+		Protocol:          c.AttrValue("protocol"),
 	}
 	if err := c.Skip(); err != nil {
 		return Cloud{}, err

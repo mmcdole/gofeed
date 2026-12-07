@@ -32,18 +32,18 @@ func (c *Cursor) ReadHTML() (string, error) {
 func (c *Cursor) ReadMarkup() (string, error) {
 	var textBuf strings.Builder
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return "", err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			return strings.TrimSpace(textBuf.String()), nil
-		case EndDocument:
+		case evEndDocument:
 			return "", io.ErrUnexpectedEOF
-		case Text:
-			textBuf.WriteString(c.Text())
-		case StartTag:
+		case evText:
+			textBuf.WriteString(c.text)
+		case evStartTag:
 			var out strings.Builder
 			if textBuf.Len() > 0 {
 				writeEscapedHTMLText(&out, textBuf.String())
@@ -87,20 +87,20 @@ func (c *Cursor) ReadXHTML() (string, error) {
 	}
 
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return "", err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			if hasPendingDiv {
 				return strings.TrimSpace(divInner.String()), nil
 			}
 			return strings.TrimSpace(out.String()), nil
-		case EndDocument:
+		case evEndDocument:
 			return "", io.ErrUnexpectedEOF
-		case Text:
-			txt := c.Text()
+		case evText:
+			txt := c.text
 			if !hasOther && strings.TrimSpace(txt) == "" {
 				if hasPendingDiv {
 					trailingWS.WriteString(txt)
@@ -110,7 +110,7 @@ func (c *Cursor) ReadXHTML() (string, error) {
 			flushPendingDiv()
 			hasOther = true
 			writeEscapedHTMLText(&out, txt)
-		case StartTag:
+		case evStartTag:
 			if !hasOther && !hasPendingDiv && isXHTMLDiv(c.Name(), c.RawSpace()) {
 				var openBuf strings.Builder
 				c.writeHTMLOpenTag(&openBuf, true)
@@ -182,11 +182,11 @@ func (c *Cursor) writeHTMLElement(buf *strings.Builder, resolveBase bool) error 
 	name := c.Name()
 	c.writeHTMLOpenTag(buf, resolveBase)
 
-	ev, err := c.Next()
+	ev, err := c.next()
 	if err != nil {
 		return err
 	}
-	if ev == EndTag {
+	if ev == evEndTag {
 		if !htmlVoidElements[strings.ToLower(name)] {
 			buf.WriteString("</")
 			buf.WriteString(name)
@@ -198,25 +198,25 @@ func (c *Cursor) writeHTMLElement(buf *strings.Builder, resolveBase bool) error 
 	childRaw := isHTMLRawTextElement(name)
 	for {
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			buf.WriteString("</")
 			buf.WriteString(name)
 			buf.WriteByte('>')
 			return nil
-		case EndDocument:
+		case evEndDocument:
 			return io.ErrUnexpectedEOF
-		case Text:
+		case evText:
 			if childRaw {
-				buf.WriteString(c.Text())
+				buf.WriteString(c.text)
 			} else {
-				writeEscapedHTMLText(buf, c.Text())
+				writeEscapedHTMLText(buf, c.text)
 			}
-		case StartTag:
+		case evStartTag:
 			if err := c.writeHTMLElement(buf, resolveBase); err != nil {
 				return err
 			}
 		}
-		ev, err = c.Next()
+		ev, err = c.next()
 		if err != nil {
 			return err
 		}
@@ -225,18 +225,18 @@ func (c *Cursor) writeHTMLElement(buf *strings.Builder, resolveBase bool) error 
 
 func (c *Cursor) writeHTMLChildren(buf *strings.Builder, resolveBase bool) error {
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			return nil
-		case EndDocument:
+		case evEndDocument:
 			return io.ErrUnexpectedEOF
-		case Text:
-			writeEscapedHTMLText(buf, c.Text())
-		case StartTag:
+		case evText:
+			writeEscapedHTMLText(buf, c.text)
+		case evStartTag:
 			if err := c.writeHTMLElement(buf, resolveBase); err != nil {
 				return err
 			}
@@ -246,18 +246,18 @@ func (c *Cursor) writeHTMLChildren(buf *strings.Builder, resolveBase bool) error
 
 func (c *Cursor) writeXMLChildren(buf *strings.Builder, emitted map[string]string) error {
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			return nil
-		case EndDocument:
+		case evEndDocument:
 			return io.ErrUnexpectedEOF
-		case Text:
-			writeEscapedHTMLText(buf, c.Text())
-		case StartTag:
+		case evText:
+			writeEscapedHTMLText(buf, c.text)
+		case evStartTag:
 			if err := c.writeXMLElement(buf, emitted); err != nil {
 				return err
 			}
@@ -334,32 +334,32 @@ func (c *Cursor) writeXMLElement(buf *strings.Builder, emitted map[string]string
 	}
 
 	// Stream children directly into buf without intermediate builders (O(N)).
-	ev, err := c.Next()
+	ev, err := c.next()
 	if err != nil {
 		return err
 	}
-	if ev == EndTag {
+	if ev == evEndTag {
 		buf.WriteString("/>")
 		return nil
 	}
 	buf.WriteByte('>')
 	for {
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			buf.WriteString("</")
 			buf.WriteString(qname)
 			buf.WriteByte('>')
 			return nil
-		case EndDocument:
+		case evEndDocument:
 			return io.ErrUnexpectedEOF
-		case Text:
-			writeEscapedHTMLText(buf, c.Text())
-		case StartTag:
+		case evText:
+			writeEscapedHTMLText(buf, c.text)
+		case evStartTag:
 			if err := c.writeXMLElement(buf, emitted); err != nil {
 				return err
 			}
 		}
-		ev, err = c.Next()
+		ev, err = c.next()
 		if err != nil {
 			return err
 		}
@@ -408,7 +408,7 @@ func (c *Cursor) attrPrefixForURI(space string) (string, bool) {
 		return pfx, true
 	}
 	var best string
-	for pfx, uri := range c.Namespaces() {
+	for pfx, uri := range c.namespaces() {
 		if pfx == "" || uri != space {
 			continue
 		}

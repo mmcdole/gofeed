@@ -25,7 +25,7 @@ func mustEncode(t *testing.T, enc encoding.Encoding, s string) []byte {
 	return b
 }
 
-func TestNewXMLReader_Encodings(t *testing.T) {
+func TestXMLReader_Encodings(t *testing.T) {
 	utf16LEBOM := unicode.UTF16(unicode.LittleEndian, unicode.UseBOM)
 	utf16BEBOM := unicode.UTF16(unicode.BigEndian, unicode.UseBOM)
 	utf16LENoBOM := unicode.UTF16(unicode.LittleEndian, unicode.IgnoreBOM)
@@ -172,7 +172,7 @@ func TestNewXMLReader_Encodings(t *testing.T) {
 
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := io.ReadAll(NewXMLReader(bytes.NewReader(tc.in), tc.contentType))
+			got, err := io.ReadAll(newXMLReader(bytes.NewReader(tc.in), tc.contentType))
 			if err != nil {
 				t.Fatalf("unexpected error: %v", err)
 			}
@@ -181,7 +181,7 @@ func TestNewXMLReader_Encodings(t *testing.T) {
 			}
 
 			// Verify sniffing and decoding work identically under 1-byte reads.
-			got1, err := io.ReadAll(NewXMLReader(iotest.OneByteReader(bytes.NewReader(tc.in)), tc.contentType))
+			got1, err := io.ReadAll(newXMLReader(iotest.OneByteReader(bytes.NewReader(tc.in)), tc.contentType))
 			if err != nil {
 				t.Fatalf("OneByteReader unexpected error: %v", err)
 			}
@@ -192,14 +192,14 @@ func TestNewXMLReader_Encodings(t *testing.T) {
 	}
 }
 
-func TestNewXMLReader_Idempotent(t *testing.T) {
+func TestXMLReader_Idempotent(t *testing.T) {
 	// Wrapping a reader already decoded from ISO-8859-1 must NOT decode a
 	// second time even though the UTF-8 stream still declares ISO-8859-1.
 	in := []byte("<?xml version=\"1.0\" encoding=\"ISO-8859-1\"?><root>caf\xe9</root>")
-	first := NewXMLReader(bytes.NewReader(in), "")
-	second := NewXMLReader(first, "application/xml; charset=ISO-8859-1")
+	first := newXMLReader(bytes.NewReader(in), "")
+	second := newXMLReader(first, "application/xml; charset=ISO-8859-1")
 	if first != second {
-		t.Fatalf("NewXMLReader did not return existing xmlReader unchanged")
+		t.Fatalf("newXMLReader did not return existing xmlReader unchanged")
 	}
 
 	got, err := io.ReadAll(second)
@@ -212,26 +212,26 @@ func TestNewXMLReader_Idempotent(t *testing.T) {
 	}
 }
 
-func TestNewXMLReader_StreamsPastSniffWindow(t *testing.T) {
+func TestXMLReader_StreamsPastSniffWindow(t *testing.T) {
 	// Body longer than xmlSniffSize (1024 bytes) in both UTF-16LE and ISO-8859-1.
 	body := `<?xml version="1.0" encoding="ISO-8859-1"?><root>` + strings.Repeat("café ", 600) + `</root>`
 	latin1 := mustEncode(t, charmap.Windows1252, body)
-	if err := iotest.TestReader(NewXMLReader(bytes.NewReader(latin1), ""), []byte(body)); err != nil {
+	if err := iotest.TestReader(newXMLReader(bytes.NewReader(latin1), ""), []byte(body)); err != nil {
 		t.Fatalf("ISO-8859-1 TestReader failed: %v", err)
 	}
 
 	utf16Body := `<?xml version="1.0" encoding="UTF-16"?><root>` + strings.Repeat("日本語 ", 500) + `</root>`
 	utf16Bytes := mustEncode(t, unicode.UTF16(unicode.LittleEndian, unicode.UseBOM), utf16Body)
-	if err := iotest.TestReader(NewXMLReader(bytes.NewReader(utf16Bytes), ""), []byte(utf16Body)); err != nil {
+	if err := iotest.TestReader(newXMLReader(bytes.NewReader(utf16Bytes), ""), []byte(utf16Body)); err != nil {
 		t.Fatalf("UTF-16LE TestReader failed: %v", err)
 	}
 }
 
-func TestNewXMLReader_PropagatesError(t *testing.T) {
+func TestXMLReader_PropagatesError(t *testing.T) {
 	boom := errors.New("boom")
 
 	t.Run("immediate error", func(t *testing.T) {
-		_, err := io.ReadAll(NewXMLReader(iotest.ErrReader(boom), ""))
+		_, err := io.ReadAll(newXMLReader(iotest.ErrReader(boom), ""))
 		if !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
@@ -239,7 +239,7 @@ func TestNewXMLReader_PropagatesError(t *testing.T) {
 
 	t.Run("error during sniff", func(t *testing.T) {
 		r := io.MultiReader(strings.NewReader("<root>hi"), iotest.ErrReader(boom))
-		got, err := io.ReadAll(NewXMLReader(r, ""))
+		got, err := io.ReadAll(newXMLReader(r, ""))
 		if !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
@@ -251,7 +251,7 @@ func TestNewXMLReader_PropagatesError(t *testing.T) {
 	t.Run("error after sniff window", func(t *testing.T) {
 		prefix := "<root>" + strings.Repeat("a", xmlSniffSize+100)
 		r := io.MultiReader(strings.NewReader(prefix), iotest.ErrReader(boom))
-		got, err := io.ReadAll(NewXMLReader(r, ""))
+		got, err := io.ReadAll(newXMLReader(r, ""))
 		if !errors.Is(err, boom) {
 			t.Fatalf("err = %v, want %v", err, boom)
 		}
@@ -320,7 +320,7 @@ func TestNewXMLParser_UTF16AndISO2022JP(t *testing.T) {
 func TestXMLReader_UnexpectedEOFAndUTF32AndStrictUTF16Sniff(t *testing.T) {
 	// io.ErrUnexpectedEOF within the 1 KiB sniff window must be propagated, not swallowed as io.EOF.
 	trunc := io.MultiReader(strings.NewReader("<rss>"), errReader{err: io.ErrUnexpectedEOF})
-	_, err := io.ReadAll(NewXMLReader(trunc, ""))
+	_, err := io.ReadAll(newXMLReader(trunc, ""))
 	if !errors.Is(err, io.ErrUnexpectedEOF) {
 		t.Errorf("truncated stream err = %v, want io.ErrUnexpectedEOF", err)
 	}
@@ -335,7 +335,7 @@ func TestXMLReader_UnexpectedEOFAndUTF32AndStrictUTF16Sniff(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			doc := mustEncode(t, tc.enc, `<root>café 🚀</root>`)
-			got, err := io.ReadAll(NewXMLReader(bytes.NewReader(doc), ""))
+			got, err := io.ReadAll(newXMLReader(bytes.NewReader(doc), ""))
 			if err != nil {
 				t.Fatalf("ReadAll: %v", err)
 			}

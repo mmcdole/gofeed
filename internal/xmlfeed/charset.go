@@ -25,7 +25,7 @@ var (
 	encAttrKey = []byte("encoding")
 )
 
-// NewXMLReader returns an io.Reader that decodes an XML byte stream to UTF-8,
+// newXMLReader returns an io.Reader that decodes an XML byte stream to UTF-8,
 // strips any leading BOM, and sanitizes illegal XML 1.0 characters (C0
 // controls, U+FFFE, U+FFFF) while replacing invalid UTF-8 sequences with
 // U+FFFD.
@@ -38,8 +38,8 @@ var (
 //  4. Optional HTTP Content-Type charset parameter
 //  5. UTF-8 default (XML 1.0 §4.3.3)
 //
-// Calling NewXMLReader on a reader already returned by NewXMLReader is a no-op.
-func NewXMLReader(r io.Reader, contentType string) io.Reader {
+// Calling newXMLReader on a reader already returned by newXMLReader is a no-op.
+func newXMLReader(r io.Reader, contentType string) io.Reader {
 	if _, ok := r.(*xmlReader); ok {
 		return r
 	}
@@ -53,7 +53,7 @@ func NewXMLReader(r io.Reader, contentType string) io.Reader {
 // UTF-8 stream with Strict=false, HTML entity definitions enabled, and a no-op
 // CharsetReader so non-UTF-8 prolog declarations are never decoded twice.
 func NewXMLDecoder(r io.Reader, contentType string) *xml.Decoder {
-	d := xml.NewDecoder(NewXMLReader(r, contentType))
+	d := xml.NewDecoder(newXMLReader(r, contentType))
 	d.Strict = false
 	d.Entity = xml.HTMLEntity
 	d.CharsetReader = noopCharsetReader

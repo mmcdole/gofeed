@@ -515,20 +515,20 @@ func parseVersion(c *xmlfeed.Cursor) string {
 }
 
 func parseLink(c *xmlfeed.Cursor) (Link, error) {
-	length, err := strconv.ParseInt(strings.TrimSpace(c.AttrValue("length")), 10, 64)
+	length, err := strconv.ParseInt(c.AttrValue("length"), 10, 64)
 	if err != nil || length < 0 {
 		length = 0
 	}
-	rel := strings.TrimSpace(c.AttrValue("rel"))
+	rel := c.AttrValue("rel")
 	if rel == "" {
 		rel = "alternate"
 	}
 	l := Link{
 		Href:     c.AttrURI("href"),
-		Hreflang: strings.TrimSpace(c.AttrValue("hreflang")),
+		Hreflang: c.AttrValue("hreflang"),
 		Rel:      rel,
-		Type:     strings.TrimSpace(c.AttrValue("type")),
-		Title:    strings.TrimSpace(c.AttrValue("title")),
+		Type:     c.AttrValue("type"),
+		Title:    c.AttrValue("title"),
 		Length:   length,
 	}
 	if err := c.Skip(); err != nil {
@@ -573,9 +573,9 @@ func parsePerson(c *xmlfeed.Cursor, native []string) (Person, error) {
 
 func parseCategory(c *xmlfeed.Cursor) (Category, error) {
 	cat := Category{
-		Term:   strings.TrimSpace(c.AttrValue("term")),
-		Scheme: strings.TrimSpace(c.AttrValue("scheme")),
-		Label:  strings.TrimSpace(c.AttrValue("label")),
+		Term:   c.AttrValue("term"),
+		Scheme: c.AttrValue("scheme"),
+		Label:  c.AttrValue("label"),
 	}
 	if err := c.Skip(); err != nil {
 		return Category{}, err
@@ -588,7 +588,7 @@ func parseGenerator(c *xmlfeed.Cursor) (Generator, error) {
 	if uri == "" {
 		uri = c.AttrURL("url") // Atom 0.3
 	}
-	version := strings.TrimSpace(c.AttrValue("version"))
+	version := c.AttrValue("version")
 	val, err := c.ReadText()
 	if err != nil {
 		return Generator{}, err
@@ -598,7 +598,7 @@ func parseGenerator(c *xmlfeed.Cursor) (Generator, error) {
 
 func (p *Parser) parseContent(c *xmlfeed.Cursor) (Content, error) {
 	src := c.AttrURL("src")
-	typ := strings.TrimSpace(c.AttrValue("type"))
+	typ := c.AttrValue("type")
 	val, err := p.parseTextConstruct(c, true)
 	if err != nil {
 		return Content{}, err
@@ -608,7 +608,7 @@ func (p *Parser) parseContent(c *xmlfeed.Cursor) (Content, error) {
 
 func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, error) {
 	lowerType := normalizeMediaType(c.AttrValue("type"))
-	lowerMode := strings.ToLower(strings.TrimSpace(c.AttrValue("mode")))
+	lowerMode := strings.ToLower(c.AttrValue("mode"))
 	xmlBase := c.XMLBase()
 
 	// Atom 0.3 mode="base64" takes precedence over type.

@@ -6,6 +6,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"io"
+	"iter"
 	"maps"
 	"net/url"
 	"slices"
@@ -42,18 +43,14 @@ type CursorConfig struct {
 	MaxDepth    int      // 0 means unlimited
 }
 
-// EventType identifies the kind of XML event returned by Cursor.Next.
-type EventType uint8
+// eventType identifies the kind of XML event returned by Cursor.next.
+type eventType uint8
 
 const (
-	// StartTag indicates an XML opening element tag.
-	StartTag EventType = iota + 1
-	// EndTag indicates an XML closing element tag.
-	EndTag
-	// Text indicates XML character data (including CDATA sections).
-	Text
-	// EndDocument indicates the end of the XML stream.
-	EndDocument
+	evStartTag eventType = iota + 1
+	evEndTag
+	evText
+	evEndDocument
 )
 
 type nsScope struct {
@@ -81,23 +78,23 @@ func NewCursor(r io.Reader, cfg CursorConfig) *Cursor {
 	}
 }
 
-// Next advances to the next significant XML event (StartTag, EndTag, Text, or
-// EndDocument), skipping comments, directives, and processing instructions and
-// updating the namespace, xml:base, xml:lang, and depth stacks.
-func (c *Cursor) Next() (EventType, error) {
+// next advances to the next significant XML event (evStartTag, evEndTag,
+// evText, or evEndDocument), skipping comments, directives, and processing
+// instructions and updating the namespace, xml:base, xml:lang, and depth stacks.
+func (c *Cursor) next() (eventType, error) {
 	for {
 		tok, err := c.dec.Token()
 		if err != nil {
 			if err == io.EOF {
 				c.name, c.space, c.attrs, c.text = "", "", nil, ""
-				return EndDocument, nil
+				return evEndDocument, nil
 			}
 			return 0, err
 		}
 		switch t := tok.(type) {
 		case xml.StartElement:
 			if c.maxDepth > 0 && c.depth+1 > c.maxDepth {
-				return StartTag, feed.ErrMaxDepthExceeded
+				return evStartTag, feed.ErrMaxDepthExceeded
 			}
 			c.name = t.Name.Local
 			c.space = t.Name.Space
@@ -106,7 +103,7 @@ func (c *Cursor) Next() (EventType, error) {
 			c.depth++
 			c.pushNamespaces(t.Attr)
 			c.pushScope()
-			return StartTag, nil
+			return evStartTag, nil
 		case xml.EndElement:
 			c.name = t.Name.Local
 			c.space = t.Name.Space
@@ -117,28 +114,28 @@ func (c *Cursor) Next() (EventType, error) {
 			if c.depth > 0 {
 				c.depth--
 			}
-			return EndTag, nil
+			return evEndTag, nil
 		case xml.CharData:
 			c.name = ""
 			c.space = ""
 			c.attrs = nil
 			c.text = string(t)
-			return Text, nil
+			return evText, nil
 		}
 	}
 }
 
-// FindRoot advances to the document's root StartTag.
+// FindRoot advances to the document's root start tag.
 func (c *Cursor) FindRoot() error {
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return err
 		}
-		if ev == StartTag {
+		if ev == evStartTag {
 			return nil
 		}
-		if ev == EndDocument {
+		if ev == evEndDocument {
 			return fmt.Errorf("failed to find root element before end of document")
 		}
 	}
@@ -147,14 +144,11 @@ func (c *Cursor) FindRoot() error {
 // Name returns the current element's local name.
 func (c *Cursor) Name() string { return c.name }
 
-// Text returns the current Text event's character data.
-func (c *Cursor) Text() string { return c.text }
-
 // RawSpace returns the trimmed namespace string reported by encoding/xml.
 func (c *Cursor) RawSpace() string { return strings.TrimSpace(c.space) }
 
 // SpaceAndPrefix returns the resolved namespace URI and declared XML prefix of
-// the current StartTag. Undeclared prefixes (e.g. <dc:creator> without
+// the current element. Undeclared prefixes (e.g. <dc:creator> without
 // xmlns:dc) are normalized to Space == "", Prefix == rawPrefix.
 func (c *Cursor) SpaceAndPrefix() (space, prefix string) {
 	raw := strings.TrimSpace(c.space)
@@ -176,14 +170,22 @@ func (c *Cursor) DefaultNamespace() string {
 	return c.nsStk[len(c.nsStk)-1].byPrefix[""]
 }
 
-// Namespaces returns a map of all XML namespace prefix bindings currently in
-// scope (with "" mapped to the default namespace). Callers must not mutate the
-// returned map.
-func (c *Cursor) Namespaces() map[string]string {
+func (c *Cursor) namespaces() map[string]string {
 	if len(c.nsStk) == 0 {
 		return nil
 	}
 	return c.nsStk[len(c.nsStk)-1].byPrefix
+}
+
+// NamespaceURIs iterates over all XML namespace URIs currently in scope.
+func (c *Cursor) NamespaceURIs() iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for _, uri := range c.namespaces() {
+			if !yield(uri) {
+				return
+			}
+		}
+	}
 }
 
 // InNamespace reports whether the current element's namespace matches any of
@@ -253,10 +255,11 @@ func (c *Cursor) Attr(name string) (string, bool) {
 	return fallback, found
 }
 
-// AttrValue returns the value of the named attribute, or "" if absent.
+// AttrValue returns the trimmed value of the named attribute, or "" if absent.
+// Use Attr when raw untrimmed whitespace or presence detection is needed.
 func (c *Cursor) AttrValue(name string) string {
 	v, _ := c.Attr(name)
-	return v
+	return strings.TrimSpace(v)
 }
 
 // AttrNS returns the value of the first attribute matching namespace URI (or
@@ -303,23 +306,23 @@ func (c *Cursor) AttrURI(name string) string {
 	return feed.ResolveRef(c.BaseURL(), v)
 }
 
-// ForEachChild iterates over direct child StartTags of the current element,
+// ForEachChild iterates over direct child start tags of the current element,
 // calling fn with the lowercased local name. If fn returns nil without
 // consuming the child element, ForEachChild skips it automatically so sibling
 // iteration never desynchronizes. It returns after consuming the container's
-// matching EndTag.
+// matching end tag.
 func (c *Cursor) ForEachChild(fn func(name string) error) error {
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			return nil
-		case EndDocument:
+		case evEndDocument:
 			return io.ErrUnexpectedEOF
-		case StartTag:
+		case evStartTag:
 			childDepth := c.depth
 			if err := fn(strings.ToLower(c.Name())); err != nil {
 				return err
@@ -333,19 +336,19 @@ func (c *Cursor) ForEachChild(fn func(name string) error) error {
 	}
 }
 
-// Skip consumes the current StartTag element and all of its descendants,
-// stopping after its matching EndTag.
+// Skip consumes the current start tag element and all of its descendants,
+// stopping after its matching end tag.
 func (c *Cursor) Skip() error {
 	if c.depth == 0 {
 		return nil
 	}
 	targetDepth := c.depth - 1
 	for c.depth > targetDepth {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return err
 		}
-		if ev == EndDocument {
+		if ev == evEndDocument {
 			return io.ErrUnexpectedEOF
 		}
 	}
@@ -361,14 +364,14 @@ func (c *Cursor) ReadText() (string, error) {
 	var buf strings.Builder
 	targetDepth := c.depth - 1
 	for c.depth > targetDepth {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return "", err
 		}
 		switch ev {
-		case Text:
-			buf.WriteString(c.Text())
-		case EndDocument:
+		case evText:
+			buf.WriteString(c.text)
+		case evEndDocument:
 			return "", io.ErrUnexpectedEOF
 		}
 	}
@@ -386,7 +389,7 @@ func (c *Cursor) ReadTextURL() (string, error) {
 	return feed.ResolveURL(base, s), nil
 }
 
-// ReadExtension consumes the current StartTag and returns an ordered
+// ReadExtension consumes the current element and returns an ordered
 // ext.Element preserving namespace URI, declared prefix, attributes, trimmed
 // value, and child elements.
 func (c *Cursor) ReadExtension() (ext.Element, error) {
@@ -415,19 +418,19 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 
 	var value strings.Builder
 	for {
-		ev, err := c.Next()
+		ev, err := c.next()
 		if err != nil {
 			return ext.Element{}, err
 		}
 		switch ev {
-		case EndTag:
+		case evEndTag:
 			el.Value = strings.TrimSpace(value.String())
 			return el, nil
-		case EndDocument:
+		case evEndDocument:
 			return ext.Element{}, io.ErrUnexpectedEOF
-		case Text:
-			value.WriteString(c.Text())
-		case StartTag:
+		case evText:
+			value.WriteString(c.text)
+		case evStartTag:
 			child, err := c.ReadExtension()
 			if err != nil {
 				return ext.Element{}, err
