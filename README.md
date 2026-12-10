@@ -1,12 +1,12 @@
 # gofeed
 
-[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg?branch=v2)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml)
+[![CI](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/mmcdole/gofeed/actions/workflows/ci.yml)
 [![Go Reference](https://pkg.go.dev/badge/github.com/mmcdole/gofeed/v2.svg)](https://pkg.go.dev/github.com/mmcdole/gofeed/v2)
 [![License](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 `gofeed` is a robust RSS, Atom, and JSON Feed parser for Go. It detects the feed format automatically, handles the quirks of real-world feeds, and returns a single universal `Feed` struct.
 
-> **Note:** This is the `v2` development branch (`github.com/mmcdole/gofeed/v2`). For the stable `v1` release, see `master`.
+> **Upgrading from v1?** See [MIGRATING.md](MIGRATING.md). The v1 release line is preserved on the [`v1`](https://github.com/mmcdole/gofeed/tree/v1) branch.
 
 ## Supported Formats
 
