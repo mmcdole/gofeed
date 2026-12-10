@@ -1,590 +1,719 @@
 package atom
 
 import (
-	"bytes"
 	"encoding/base64"
-	"encoding/xml"
+	"errors"
+	"fmt"
 	"io"
 	"mime"
+	"net/url"
+	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
-	ext "github.com/mmcdole/gofeed/extensions"
-	"github.com/mmcdole/gofeed/internal/shared"
-	xpp "github.com/mmcdole/goxpp/v2"
-	"golang.org/x/net/html"
+	"github.com/mmcdole/gofeed/v2/internal/feed"
+	"github.com/mmcdole/gofeed/v2/internal/ns"
+	"github.com/mmcdole/gofeed/v2/internal/xmlfeed"
 )
 
 var (
-	// nativeNamespaces identifies the official Atom vocabularies. The empty
-	// namespace admits elements from feeds that omit xmlns entirely.
-	nativeNamespaces = []string{
-		"",
-		shared.Atom10Namespace,
-		shared.Atom03Namespace,
-	}
+	// ErrDocumentTooLarge is returned when input exceeds the configured maximum
+	// document size.
+	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
 
-	// Atom elements which contain URIs
-	// https://tools.ietf.org/html/rfc4287
-	atomUriElements = map[string]bool{
-		"icon": true,
-		"id":   true,
-		"logo": true,
-		"uri":  true,
-		"url":  true, // atom 0.3
-	}
+	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
+	// maximum element depth.
+	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 
-// Parser is an Atom Parser
-type Parser struct{}
+const (
+	atom10Namespace = "http://www.w3.org/2005/Atom"
+	atom03Namespace = "http://purl.org/atom/ns#"
+)
 
-// Parse parses an xml feed into an atom.Feed
-func (ap *Parser) Parse(feed io.Reader) (*Feed, error) {
-	p := shared.NewXMLParser(feed)
+var nativeNamespaces = []string{
+	"",
+	"atom",
+	atom10Namespace,
+	atom03Namespace,
+}
 
-	_, err := shared.FindRoot(p)
+// Parser parses Atom 0.3 and 1.0 feeds. A Parser is immutable after
+// construction and safe for concurrent use across goroutines. The zero value
+// is ready to use with default limits.
+type Parser struct {
+	cfg feed.ParserConfig
+}
+
+var defaultParser = &Parser{}
+
+// NewParser returns a configured immutable Atom parser.
+func NewParser(opts ...Option) *Parser {
+	p := &Parser{}
+	for _, opt := range opts {
+		if opt != nil {
+			opt(p)
+		}
+	}
+	return p
+}
+
+// Parse parses an Atom XML stream into a *Feed using the default Parser.
+func Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	return defaultParser.Parse(r, opts...)
+}
+
+// ParseString parses an Atom XML string into a *Feed using the default Parser.
+func ParseString(s string, opts ...ParseOption) (*Feed, error) {
+	return defaultParser.ParseString(s, opts...)
+}
+
+// Parse parses an Atom XML stream into a *Feed.
+func (p *Parser) Parse(r io.Reader, opts ...ParseOption) (*Feed, error) {
+	if r == nil {
+		return nil, errors.New("atom: nil reader")
+	}
+	var cfg parseConfig
+	for _, opt := range opts {
+		if opt != nil {
+			opt(&cfg)
+		}
+	}
+
+	r, lr := p.cfg.WrapReader(r)
+
+	c := xmlfeed.NewCursor(r, xmlfeed.CursorConfig{
+		ContentType: cfg.contentType,
+		BaseURL:     cfg.baseURL,
+		MaxDepth:    p.cfg.DepthLimit(),
+	})
+
+	var f *Feed
+	err := c.FindRoot()
+	if err == nil {
+		f, err = p.parseRoot(c)
+	}
+	if lr != nil && lr.Err() == ErrDocumentTooLarge {
+		return nil, ErrDocumentTooLarge
+	}
 	if err != nil {
 		return nil, err
 	}
-
-	return ap.parseRoot(p)
+	return f, nil
 }
 
-func (ap *Parser) parseRoot(p *xpp.Parser) (*Feed, error) {
-	if err := p.Expect(xpp.StartTag, "feed"); err != nil {
-		return nil, err
+// ParseString parses an Atom XML string into a *Feed.
+func (p *Parser) ParseString(s string, opts ...ParseOption) (*Feed, error) {
+	return p.Parse(strings.NewReader(s), opts...)
+}
+
+// Option configures an atom.Parser constructed via NewParser.
+type Option func(*Parser)
+
+// WithMaxDocumentSize sets the maximum input size in bytes. 0 uses the
+// default (32 MiB); negative values disable the limit.
+func WithMaxDocumentSize(n int64) Option {
+	return func(p *Parser) {
+		p.cfg.MaxBytes = n
+	}
+}
+
+// WithMaxDepth sets the maximum XML element nesting depth. 0 uses the default
+// (128); negative values disable the limit.
+func WithMaxDepth(n int) Option {
+	return func(p *Parser) {
+		p.cfg.MaxDepth = n
+	}
+}
+
+// WithDateParser overrides the function used to parse Atom dates. A non-nil
+// error leaves the parsed time.Time zero while preserving the *Raw field.
+func WithDateParser(fn func(string) (time.Time, error)) Option {
+	return func(p *Parser) {
+		p.cfg.DateParser = fn
+	}
+}
+
+// ParseOption provides per-document metadata to Parser.Parse.
+type ParseOption func(*parseConfig)
+
+type parseConfig struct {
+	baseURL     *url.URL
+	contentType string
+}
+
+// WithBaseURL sets a fallback base URL used to resolve relative URLs.
+func WithBaseURL(rawURL string) ParseOption {
+	return func(c *parseConfig) {
+		c.baseURL = feed.ParseBaseURL(rawURL)
+	}
+}
+
+// WithContentType supplies an HTTP Content-Type charset hint.
+func WithContentType(ct string) ParseOption {
+	return func(c *parseConfig) {
+		c.contentType = ct
+	}
+}
+
+func (p *Parser) parseDate(raw string) time.Time {
+	return p.cfg.ParseDate(raw)
+}
+
+func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
+	if !strings.EqualFold(c.Name(), "feed") {
+		return nil, fmt.Errorf("atom: expected <feed> root element, got <%s>", c.Name())
 	}
 
-	atom := &Feed{}
-	atom.Entries = []*Entry{}
-	atom.Version = ap.parseVersion(p)
-	atom.Language = ap.parseLanguage(p)
+	// Tolerate a bogus default namespace stamped on <feed> unless it is a
+	// recognized extension namespace.
+	native := nativeNamespaces
+	if space := c.RawSpace(); space != "" && !c.InNamespace(nativeNamespaces...) && !ns.IsCanonicalNamespace(space) {
+		native = append([]string{space}, nativeNamespaces...)
+	}
 
-	contributors := []*Person{}
-	authors := []*Person{}
-	categories := []*Category{}
-	links := []*Link{}
-	extensions := ext.Extensions{}
+	var meta Source
+	var ranks metaRanks
+	entries := []Entry{}
+	ver := parseVersion(c)
+	lang := c.Lang()
 
-	err := shared.ForEachChild(p, func(name string) error {
-		if shared.IsExtension(p, nativeNamespaces...) {
-			var err error
-			extensions, err = shared.ParseExtension(extensions, p)
-			return err
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			meta.Extensions = append(meta.Extensions, el)
+			return nil
 		}
-		var err error
-		switch name {
-		case "title":
-			atom.Title, err = ap.parseAtomText(p)
-		case "id":
-			atom.ID, err = ap.parseAtomText(p)
-		case "updated", "modified":
-			if atom.Updated, err = ap.parseAtomText(p); err == nil {
-				atom.UpdatedParsed = parseDateUTC(atom.Updated)
+		if name == "entry" {
+			e, err := p.parseEntry(c, native)
+			if err != nil {
+				return err
 			}
-		case "subtitle", "tagline":
-			atom.Subtitle, err = ap.parseAtomText(p)
-		case "link":
-			var link *Link
-			if link, err = ap.parseLink(p); err == nil {
-				links = append(links, link)
-			}
-		case "generator":
-			atom.Generator, err = ap.parseGenerator(p)
-		case "icon":
-			atom.Icon, err = ap.parseAtomText(p)
-		case "logo":
-			atom.Logo, err = ap.parseAtomText(p)
-		case "rights", "copyright":
-			atom.Rights, err = ap.parseAtomText(p)
-		case "contributor":
-			var person *Person
-			if person, err = ap.parsePerson("contributor", p); err == nil {
-				contributors = append(contributors, person)
-			}
-		case "author":
-			var person *Person
-			if person, err = ap.parsePerson("author", p); err == nil {
-				authors = append(authors, person)
-			}
-		case "category":
-			var cat *Category
-			if cat, err = ap.parseCategory(p); err == nil {
-				categories = append(categories, cat)
-			}
-		case "entry":
-			var entry *Entry
-			if entry, err = ap.parseEntry(p); err == nil {
-				atom.Entries = append(atom.Entries, entry)
-			}
-		default:
-			err = p.Skip()
+			entries = append(entries, e)
+			return nil
 		}
-		return err
+		return p.parseMetaChild(c, native, name, &meta, &ranks)
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	if len(categories) > 0 {
-		atom.Categories = categories
-	}
-
-	if len(authors) > 0 {
-		atom.Authors = authors
-	}
-
-	if len(contributors) > 0 {
-		atom.Contributors = contributors
-	}
-
-	if len(links) > 0 {
-		atom.Links = links
-	}
-
-	if len(extensions) > 0 {
-		atom.Extensions = extensions
-	}
-
-	if err := p.Expect(xpp.EndTag, "feed"); err != nil {
-		return nil, err
-	}
-
-	return atom, nil
+	return &Feed{
+		Title:        meta.Title,
+		ID:           meta.ID,
+		Updated:      meta.Updated,
+		UpdatedRaw:   meta.UpdatedRaw,
+		Subtitle:     meta.Subtitle,
+		Links:        meta.Links,
+		Language:     lang,
+		Generator:    meta.Generator,
+		Icon:         meta.Icon,
+		Logo:         meta.Logo,
+		Rights:       meta.Rights,
+		Contributors: meta.Contributors,
+		Authors:      meta.Authors,
+		Categories:   meta.Categories,
+		Entries:      entries,
+		Version:      ver,
+		Extensions:   meta.Extensions,
+	}, nil
 }
 
-// parseDateUTC parses a date the historical way: the raw text is kept by the
-// caller even when unparseable, and the parsed form is normalized to UTC.
-func parseDateUTC(text string) *time.Time {
-	if date, err := shared.ParseDate(text); err == nil {
-		utc := date.UTC()
-		return &utc
-	}
-	return nil
-}
+func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
+	e := Entry{Language: c.Lang()}
+	var updatedRank, publishedRank, rightsRank int
 
-func (ap *Parser) parseEntry(p *xpp.Parser) (*Entry, error) {
-	if err := p.Expect(xpp.StartTag, "entry"); err != nil {
-		return nil, err
-	}
-	entry := &Entry{}
-
-	contributors := []*Person{}
-	authors := []*Person{}
-	categories := []*Category{}
-	links := []*Link{}
-	extensions := ext.Extensions{}
-
-	err := shared.ForEachChild(p, func(name string) error {
-		if shared.IsExtension(p, nativeNamespaces...) {
-			var err error
-			extensions, err = shared.ParseExtension(extensions, p)
-			return err
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			e.Extensions = append(e.Extensions, el)
+			return nil
 		}
 		var err error
 		switch name {
 		case "title":
-			entry.Title, err = ap.parseAtomText(p)
+			var v string
+			v, err = p.parseTextConstruct(c, false)
+			if err == nil && v != "" {
+				e.Title = v
+			}
 		case "id":
-			entry.ID, err = ap.parseAtomText(p)
-		case "rights", "copyright":
-			entry.Rights, err = ap.parseAtomText(p)
+			var v string
+			v, err = c.ReadText()
+			if err == nil && v != "" {
+				e.ID = v
+			}
+		case "updated", "modified":
+			rank := elementRank(name, "updated")
+			var v string
+			v, err = c.ReadText()
+			if err == nil && shouldAssignRanked(e.UpdatedRaw, updatedRank, v, rank) {
+				e.UpdatedRaw = v
+				e.Updated = p.parseDate(v)
+				updatedRank = rank
+			}
+		case "published", "issued", "created":
+			rank := publishedElementRank(name)
+			var v string
+			v, err = c.ReadText()
+			if err == nil && shouldAssignRanked(e.PublishedRaw, publishedRank, v, rank) {
+				e.PublishedRaw = v
+				e.Published = p.parseDate(v)
+				publishedRank = rank
+			}
 		case "summary":
-			entry.Summary, err = ap.parseAtomText(p)
-		case "source":
-			entry.Source, err = ap.parseSource(p)
-		case "updated", "modified":
-			if entry.Updated, err = ap.parseAtomText(p); err == nil {
-				entry.UpdatedParsed = parseDateUTC(entry.Updated)
+			var v string
+			v, err = p.parseTextConstruct(c, false)
+			if err == nil && v != "" {
+				e.Summary = v
 			}
-		case "contributor":
-			var person *Person
-			if person, err = ap.parsePerson("contributor", p); err == nil {
-				contributors = append(contributors, person)
-			}
-		case "author":
-			var person *Person
-			if person, err = ap.parsePerson("author", p); err == nil {
-				authors = append(authors, person)
-			}
-		case "category":
-			var cat *Category
-			if cat, err = ap.parseCategory(p); err == nil {
-				categories = append(categories, cat)
-			}
-		case "link":
-			var link *Link
-			if link, err = ap.parseLink(p); err == nil {
-				links = append(links, link)
-			}
-		case "published", "issued":
-			if entry.Published, err = ap.parseAtomText(p); err == nil {
-				entry.PublishedParsed = parseDateUTC(entry.Published)
-			}
-		case "content":
-			entry.Content, err = ap.parseContent(p)
-		default:
-			err = p.Skip()
-		}
-		return err
-	})
-	if err != nil {
-		return nil, err
-	}
-
-	if len(categories) > 0 {
-		entry.Categories = categories
-	}
-
-	if len(authors) > 0 {
-		entry.Authors = authors
-	}
-
-	if len(links) > 0 {
-		entry.Links = links
-	}
-
-	if len(contributors) > 0 {
-		entry.Contributors = contributors
-	}
-
-	if len(extensions) > 0 {
-		entry.Extensions = extensions
-	}
-
-	if err := p.Expect(xpp.EndTag, "entry"); err != nil {
-		return nil, err
-	}
-
-	return entry, nil
-}
-
-func (ap *Parser) parseSource(p *xpp.Parser) (*Source, error) {
-	if err := p.Expect(xpp.StartTag, "source"); err != nil {
-		return nil, err
-	}
-
-	source := &Source{}
-
-	contributors := []*Person{}
-	authors := []*Person{}
-	categories := []*Category{}
-	links := []*Link{}
-	extensions := ext.Extensions{}
-
-	err := shared.ForEachChild(p, func(name string) error {
-		if shared.IsExtension(p, nativeNamespaces...) {
-			var err error
-			extensions, err = shared.ParseExtension(extensions, p)
-			return err
-		}
-		var err error
-		switch name {
-		case "title":
-			source.Title, err = ap.parseAtomText(p)
-		case "id":
-			source.ID, err = ap.parseAtomText(p)
-		case "updated", "modified":
-			if source.Updated, err = ap.parseAtomText(p); err == nil {
-				source.UpdatedParsed = parseDateUTC(source.Updated)
-			}
-		case "subtitle", "tagline":
-			source.Subtitle, err = ap.parseAtomText(p)
-		case "link":
-			var link *Link
-			if link, err = ap.parseLink(p); err == nil {
-				links = append(links, link)
-			}
-		case "generator":
-			source.Generator, err = ap.parseGenerator(p)
-		case "icon":
-			source.Icon, err = ap.parseAtomText(p)
-		case "logo":
-			source.Logo, err = ap.parseAtomText(p)
 		case "rights", "copyright":
-			source.Rights, err = ap.parseAtomText(p)
-		case "contributor":
-			var person *Person
-			if person, err = ap.parsePerson("contributor", p); err == nil {
-				contributors = append(contributors, person)
+			rank := elementRank(name, "rights")
+			var v string
+			v, err = p.parseTextConstruct(c, false)
+			if err == nil && shouldAssignRanked(e.Rights, rightsRank, v, rank) {
+				e.Rights = v
+				rightsRank = rank
 			}
+		case "link":
+			l, lerr := parseLink(c)
+			if lerr != nil {
+				return lerr
+			}
+			e.Links = append(e.Links, l)
 		case "author":
-			var person *Person
-			if person, err = ap.parsePerson("author", p); err == nil {
-				authors = append(authors, person)
+			person, perr := parsePerson(c, native)
+			if perr != nil {
+				return perr
 			}
+			e.Authors = append(e.Authors, person)
+		case "contributor":
+			person, perr := parsePerson(c, native)
+			if perr != nil {
+				return perr
+			}
+			e.Contributors = append(e.Contributors, person)
 		case "category":
-			var cat *Category
-			if cat, err = ap.parseCategory(p); err == nil {
-				categories = append(categories, cat)
+			cat, cerr := parseCategory(c)
+			if cerr != nil {
+				return cerr
+			}
+			e.Categories = append(e.Categories, cat)
+		case "content":
+			var content Content
+			content, err = p.parseContent(c)
+			if err == nil && content != (Content{}) {
+				e.Content = content
+			}
+		case "source":
+			src, serr := p.parseSource(c, native)
+			if serr != nil {
+				return serr
+			}
+			if src != nil {
+				e.Source = src
 			}
 		default:
-			err = p.Skip()
+			el, eerr := c.ReadExtension()
+			if eerr != nil {
+				return eerr
+			}
+			e.Extensions = append(e.Extensions, el)
 		}
 		return err
+	})
+	return e, err
+}
+
+func (p *Parser) parseSource(c *xmlfeed.Cursor, native []string) (*Source, error) {
+	inheritedLang := c.Lang()
+	_, hasOwnLang := c.AttrNS(ns.XMLNamespace, "lang")
+	s := &Source{}
+	var ranks metaRanks
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			el, err := c.ReadExtension()
+			if err != nil {
+				return err
+			}
+			s.Extensions = append(s.Extensions, el)
+			return nil
+		}
+		return p.parseMetaChild(c, native, name, s, &ranks)
 	})
 	if err != nil {
 		return nil, err
 	}
-
-	if len(categories) > 0 {
-		source.Categories = categories
+	if s.isEmpty() && !hasOwnLang {
+		return nil, nil
 	}
-
-	if len(authors) > 0 {
-		source.Authors = authors
-	}
-
-	if len(contributors) > 0 {
-		source.Contributors = contributors
-	}
-
-	if len(links) > 0 {
-		source.Links = links
-	}
-
-	if len(extensions) > 0 {
-		source.Extensions = extensions
-	}
-
-	if err := p.Expect(xpp.EndTag, "source"); err != nil {
-		return nil, err
-	}
-
-	return source, nil
+	s.Language = inheritedLang
+	return s, nil
 }
 
-func (ap *Parser) parseContent(p *xpp.Parser) (*Content, error) {
-	c := &Content{}
-	c.Type = p.Attribute("type")
-	c.Src = p.Attribute("src")
-
-	text, err := ap.parseAtomText(p)
-	if err != nil {
-		return nil, err
-	}
-	c.Value = text
-
-	return c, nil
+type metaRanks struct {
+	updated  int
+	subtitle int
+	rights   int
 }
 
-func (ap *Parser) parsePerson(name string, p *xpp.Parser) (*Person, error) {
-	if err := p.Expect(xpp.StartTag, name); err != nil {
-		return nil, err
-	}
-
-	person := &Person{}
-
-	err := shared.ForEachChild(p, func(child string) error {
-		var err error
-		switch child {
-		case "name":
-			person.Name, err = ap.parseAtomText(p)
-		case "email":
-			person.Email, err = ap.parseAtomText(p)
-		case "uri", "url", "homepage":
-			person.URI, err = ap.parseAtomText(p)
-		default:
-			err = p.Skip()
+func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string, dst *Source, ranks *metaRanks) error {
+	var err error
+	switch name {
+	case "title":
+		var v string
+		v, err = p.parseTextConstruct(c, false)
+		if err == nil && v != "" {
+			dst.Title = v
 		}
-		return err
-	})
-	if err != nil {
-		return nil, err
+	case "id":
+		var v string
+		v, err = c.ReadText()
+		if err == nil && v != "" {
+			dst.ID = v
+		}
+	case "updated", "modified":
+		rank := elementRank(name, "updated")
+		var v string
+		v, err = c.ReadText()
+		if err == nil && shouldAssignRanked(dst.UpdatedRaw, ranks.updated, v, rank) {
+			dst.UpdatedRaw = v
+			dst.Updated = p.parseDate(v)
+			ranks.updated = rank
+		}
+	case "subtitle", "tagline":
+		rank := elementRank(name, "subtitle")
+		var v string
+		v, err = p.parseTextConstruct(c, false)
+		if err == nil && shouldAssignRanked(dst.Subtitle, ranks.subtitle, v, rank) {
+			dst.Subtitle = v
+			ranks.subtitle = rank
+		}
+	case "rights", "copyright":
+		rank := elementRank(name, "rights")
+		var v string
+		v, err = p.parseTextConstruct(c, false)
+		if err == nil && shouldAssignRanked(dst.Rights, ranks.rights, v, rank) {
+			dst.Rights = v
+			ranks.rights = rank
+		}
+	case "icon":
+		var v string
+		v, err = c.ReadTextURL()
+		if err == nil && v != "" {
+			dst.Icon = v
+		}
+	case "logo":
+		var v string
+		v, err = c.ReadTextURL()
+		if err == nil && v != "" {
+			dst.Logo = v
+		}
+	case "generator":
+		var g Generator
+		g, err = parseGenerator(c)
+		if err == nil && g != (Generator{}) {
+			dst.Generator = g
+		}
+	case "link":
+		l, lerr := parseLink(c)
+		if lerr != nil {
+			return lerr
+		}
+		dst.Links = append(dst.Links, l)
+	case "author":
+		person, perr := parsePerson(c, native)
+		if perr != nil {
+			return perr
+		}
+		dst.Authors = append(dst.Authors, person)
+	case "contributor":
+		person, perr := parsePerson(c, native)
+		if perr != nil {
+			return perr
+		}
+		dst.Contributors = append(dst.Contributors, person)
+	case "category":
+		cat, cerr := parseCategory(c)
+		if cerr != nil {
+			return cerr
+		}
+		dst.Categories = append(dst.Categories, cat)
+	default:
+		el, eerr := c.ReadExtension()
+		if eerr != nil {
+			return eerr
+		}
+		dst.Extensions = append(dst.Extensions, el)
 	}
-
-	if err := p.Expect(xpp.EndTag, name); err != nil {
-		return nil, err
-	}
-
-	return person, nil
+	return err
 }
 
-func (ap *Parser) parseLink(p *xpp.Parser) (*Link, error) {
-	if err := p.Expect(xpp.StartTag, "link"); err != nil {
-		return nil, err
-	}
+func (s *Source) isEmpty() bool {
+	return s.Title == "" &&
+		s.ID == "" &&
+		s.Updated.IsZero() &&
+		s.UpdatedRaw == "" &&
+		s.Subtitle == "" &&
+		len(s.Links) == 0 &&
+		s.Language == "" &&
+		s.Generator == (Generator{}) &&
+		s.Icon == "" &&
+		s.Logo == "" &&
+		s.Rights == "" &&
+		len(s.Contributors) == 0 &&
+		len(s.Authors) == 0 &&
+		len(s.Categories) == 0 &&
+		len(s.Extensions) == 0
+}
 
-	l := &Link{}
-	l.Href = p.Attribute("href")
-	l.Hreflang = p.Attribute("hreflang")
-	l.Type = p.Attribute("type")
-	l.Length = p.Attribute("length")
-	l.Title = p.Attribute("title")
-	l.Rel = p.Attribute("rel")
-	if l.Rel == "" {
-		l.Rel = "alternate"
+func elementRank(name, primary string) int {
+	if name == primary {
+		return 2
 	}
+	return 1
+}
 
-	if err := p.Skip(); err != nil {
-		return nil, err
+func publishedElementRank(name string) int {
+	switch name {
+	case "published":
+		return 3
+	case "issued":
+		return 2
+	default:
+		return 1
 	}
+}
 
-	if err := p.Expect(xpp.EndTag, "link"); err != nil {
-		return nil, err
+// shouldAssignRanked reports whether incoming value val with precedence rank
+// should replace cur (with curRank). Empty incoming values never clobber a
+// non-empty current value, and lower-precedence Atom 0.3 aliases never
+// overwrite a higher-precedence Atom 1.0 element.
+func shouldAssignRanked(cur string, curRank int, val string, rank int) bool {
+	if val == "" {
+		return false
+	}
+	return cur == "" || rank >= curRank
+}
+
+func parseVersion(c *xmlfeed.Cursor) string {
+	if v, ok := c.AttrNS("", "version"); ok {
+		if v = strings.TrimSpace(v); v != "" {
+			return v
+		}
+	}
+	if ns.NormalizeURI(c.RawSpace()) == ns.NormalizeURI(atom03Namespace) {
+		return "0.3"
+	}
+	return "1.0"
+}
+
+func parseLink(c *xmlfeed.Cursor) (Link, error) {
+	length, err := strconv.ParseInt(c.AttrValue("length"), 10, 64)
+	if err != nil || length < 0 {
+		length = 0
+	}
+	rel := c.AttrValue("rel")
+	if rel == "" {
+		rel = "alternate"
+	}
+	l := Link{
+		Href:     c.AttrURI("href"),
+		Hreflang: c.AttrValue("hreflang"),
+		Rel:      rel,
+		Type:     c.AttrValue("type"),
+		Title:    c.AttrValue("title"),
+		Length:   length,
+	}
+	if err := c.Skip(); err != nil {
+		return Link{}, err
 	}
 	return l, nil
 }
 
-func (ap *Parser) parseCategory(p *xpp.Parser) (*Category, error) {
-	if err := p.Expect(xpp.StartTag, "category"); err != nil {
-		return nil, err
-	}
-
-	c := &Category{}
-	c.Term = p.Attribute("term")
-	c.Scheme = p.Attribute("scheme")
-	c.Label = p.Attribute("label")
-
-	if err := p.Skip(); err != nil {
-		return nil, err
-	}
-
-	if err := p.Expect(xpp.EndTag, "category"); err != nil {
-		return nil, err
-	}
-	return c, nil
+func parsePerson(c *xmlfeed.Cursor, native []string) (Person, error) {
+	var person Person
+	err := c.ForEachChild(func(name string) error {
+		if !c.InNamespace(native...) {
+			return c.Skip()
+		}
+		var err error
+		switch name {
+		case "name":
+			var v string
+			v, err = c.ReadText()
+			if err == nil && v != "" {
+				person.Name = v
+			}
+		case "email":
+			var v string
+			v, err = c.ReadText()
+			if err == nil && v != "" {
+				person.Email = v
+			}
+		case "uri", "url", "homepage":
+			var v string
+			v, err = c.ReadTextURL()
+			if err == nil && v != "" {
+				person.URI = v
+			}
+		default:
+			err = c.Skip()
+		}
+		return err
+	})
+	return person, err
 }
 
-func (ap *Parser) parseGenerator(p *xpp.Parser) (*Generator, error) {
-
-	if err := p.Expect(xpp.StartTag, "generator"); err != nil {
-		return nil, err
+func parseCategory(c *xmlfeed.Cursor) (Category, error) {
+	cat := Category{
+		Term:   c.AttrValue("term"),
+		Scheme: c.AttrValue("scheme"),
+		Label:  c.AttrValue("label"),
 	}
-
-	g := &Generator{}
-
-	uri := p.Attribute("uri") // Atom 1.0
-	url := p.Attribute("url") // Atom 0.3
-
-	if uri != "" {
-		g.URI = uri
-	} else if url != "" {
-		g.URI = url
+	if err := c.Skip(); err != nil {
+		return Category{}, err
 	}
+	return cat, nil
+}
 
-	g.Version = p.Attribute("version")
-
-	result, err := ap.parseAtomText(p)
+func parseGenerator(c *xmlfeed.Cursor) (Generator, error) {
+	uri := c.AttrURL("uri")
+	if uri == "" {
+		uri = c.AttrURL("url") // Atom 0.3
+	}
+	version := c.AttrValue("version")
+	val, err := c.ReadText()
 	if err != nil {
-		return nil, err
+		return Generator{}, err
 	}
-
-	g.Value = result
-
-	if err := p.Expect(xpp.EndTag, "generator"); err != nil {
-		return nil, err
-	}
-
-	return g, nil
+	return Generator{Value: val, URI: uri, Version: version}, nil
 }
 
-func (ap *Parser) parseAtomText(p *xpp.Parser) (string, error) {
-	lowerType := normalizeContentType(p.Attribute("type"))
-	lowerMode := strings.ToLower(p.Attribute("mode"))
-	name := strings.ToLower(p.Name())
-
-	// RFC 4287 §3.1.1.3 / §4.1.3.3: inline XHTML is XML, not HTML5. Walk its
-	// XML tokens directly on the pull parser so prefixed <xh:div>, nested
-	// xml:base, CDATA, and XML empty elements are handled per XML/XHTML rules.
-	if strings.Contains(lowerType, "xhtml") && lowerMode != "escaped" {
-		return ap.parseXHTML(p)
-	}
-
-	var text struct {
-		Type     string `xml:"type,attr"`
-		Mode     string `xml:"mode,attr"`
-		InnerXML string `xml:",innerxml"`
-	}
-
-	// get current base URL before it is clobbered by DecodeElement
-	base := p.BaseURL()
-	err := p.DecodeElement(&text)
+func (p *Parser) parseContent(c *xmlfeed.Cursor) (Content, error) {
+	src := c.AttrURL("src")
+	typ := c.AttrValue("type")
+	val, err := p.parseTextConstruct(c, true)
 	if err != nil {
-		return "", err
+		return Content{}, err
 	}
-
-	result := shared.StripXMLComments(text.InnerXML)
-	result = strings.TrimSpace(result)
-
-	if strings.Contains(result, "<![CDATA[") {
-		result = shared.StripCDATA(result)
-		if lowerType == "html" || lowerType == "text/html" || strings.Contains(lowerType, "xhtml") {
-			result, _ = shared.ResolveHTML(base, result)
-		}
-	} else if lowerMode == "base64" {
-		// Atom 0.3 mode="base64" wraps any media type.
-		if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
-			result = string(decoded)
-		}
-	} else {
-		// Decode non-CDATA contents depending on type and Atom 0.3 mode
-		// (RFC 4287 §3.1 for text constructs, §4.1.3.3 for atom:content).
-		// Omitted type defaults to text/plain (Atom 0.3) or text (Atom 1.0).
-		switch {
-		case strings.Contains(lowerType, "xhtml"):
-			// Atom 0.3 mode="escaped" XHTML.
-			result = shared.DecodeEntities(result)
-			result = ap.stripWrappingDiv(result)
-			result, _ = shared.ResolveHTML(base, result)
-		case isXMLMediaType(lowerType):
-			// XML media types (including text/xml) carry inline XML unless
-			// Atom 0.3 mode="escaped" explicitly escaped them.
-			if lowerMode == "escaped" {
-				result = shared.DecodeEntities(result)
-			}
-		case lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/"):
-			result = shared.DecodeEntities(result)
-			if lowerType == "text/html" {
-				result, _ = shared.ResolveHTML(base, result)
-			}
-		case lowerType == "html":
-			result = ap.stripWrappingDiv(result)
-			result = shared.DecodeEntities(result)
-			result, _ = shared.ResolveHTML(base, result)
-		case lowerMode == "escaped":
-			result = shared.DecodeEntities(result)
-		case (name == "content" && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType):
-			// RFC 4287 §4.1.3.3 rule 6: any non-text, non-XML MIME type on
-			// atom:content is Base64-encoded. On other text constructs, only
-			// explicit binary media types decode Base64 so unknown custom types
-			// (e.g. type="application/x-custom") don't corrupt plain text.
-			if decoded, derr := base64.StdEncoding.DecodeString(result); derr == nil {
-				result = string(decoded)
-			}
-		}
-		// default: text with an unknown non-MIME type, leave it as parsed.
-	}
-
-	// resolve relative URIs in URI-containing elements according to xml:base
-	if name == "id" {
-		result = shared.ResolveIRIIfBase(base, result)
-	} else if atomUriElements[name] {
-		result = shared.ResolveURLIfBase(base, result)
-	}
-
-	return result, err
+	return Content{Src: src, Type: typ, Value: val}, nil
 }
 
-// normalizeContentType extracts the lower-cased media type from an Atom type
-// attribute, stripping RFC 2045 parameters (e.g. "text/html; charset=utf-8" ->
-// "text/html"). Shorthand Atom values ("text", "html", "xhtml") and
-// unrecognized strings are returned trimmed and lower-cased.
-func normalizeContentType(raw string) string {
-	s := strings.TrimSpace(raw)
-	if s == "" {
-		return ""
-	}
-	if strings.Contains(s, "/") {
-		if mt, _, err := mime.ParseMediaType(s); err == nil {
-			return mt
+func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, error) {
+	lowerType := normalizeMediaType(c.AttrValue("type"))
+	lowerMode := strings.ToLower(c.AttrValue("mode"))
+	xmlBase := c.XMLBase()
+
+	// Atom 0.3 mode="base64" takes precedence over type.
+	if lowerMode == "base64" {
+		raw, err := c.ReadText()
+		if err != nil {
+			return "", err
 		}
+		decoded, ok := decodeBase64UTF8(raw)
+		if !ok {
+			return raw, nil
+		}
+		if xmlBase != nil && (isXHTMLMediaType(lowerType) || lowerType == "html" || lowerType == "text/html") {
+			return xmlfeed.ResolveHTML(xmlBase, decoded), nil
+		}
+		return decoded, nil
 	}
-	return strings.ToLower(s)
+
+	// RFC 4287 §3.1.1.3: inline XHTML (unless Atom 0.3 mode="escaped").
+	if isXHTMLMediaType(lowerType) && lowerMode != "escaped" {
+		return c.ReadXHTML()
+	}
+
+	// Escaped XHTML (Atom 0.3 mode="escaped"): decode text and resolve relative
+	// HTML URI attributes against xmlBase when active.
+	if isXHTMLMediaType(lowerType) {
+		raw, err := c.ReadText()
+		if err != nil {
+			return "", err
+		}
+		if xmlBase != nil {
+			raw = xmlfeed.ResolveHTML(xmlBase, raw)
+		}
+		return raw, nil
+	}
+
+	// XML media types (RFC 4287 §4.1.3.3 rule 4, including text/xml).
+	if isXMLMediaType(lowerType) {
+		if lowerMode == "escaped" {
+			return c.ReadText()
+		}
+		return c.ReadXMLMarkup()
+	}
+
+	// HTML (Atom 1.0 type="html" or Atom 0.3 type="text/html").
+	if lowerType == "html" || lowerType == "text/html" {
+		return c.ReadHTML()
+	}
+
+	// Plain text or text/* media types (preserves naked child markup if present,
+	// e.g. Atom 0.3 default mode="xml").
+	if lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/") || lowerMode == "escaped" {
+		if lowerMode == "escaped" {
+			return c.ReadText()
+		}
+		return c.ReadMarkup()
+	}
+
+	// RFC 4287 §4.1.3.3 rule 6: non-text, non-XML MIME types on atom:content are
+	// Base64. Only decode into a Go string when the payload is valid UTF-8 so
+	// binary payloads (e.g. PNG/PDF) stay intact and JSON-safe.
+	if (isContent && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType) {
+		raw, err := c.ReadText()
+		if err != nil {
+			return "", err
+		}
+		if decoded, ok := decodeBase64UTF8(raw); ok {
+			return decoded, nil
+		}
+		return raw, nil
+	}
+
+	return c.ReadMarkup()
 }
 
-// isXMLMediaType reports whether t is an XML media type per RFC 4287 §4.1.3.3
-// rule 4.
+func isXHTMLMediaType(t string) bool {
+	return t == "xhtml" || t == "application/xhtml+xml"
+}
+
+func decodeBase64UTF8(raw string) (string, bool) {
+	cleaned := strings.Map(func(r rune) rune {
+		if r == ' ' || r == '\t' || r == '\r' || r == '\n' {
+			return -1
+		}
+		return r
+	}, raw)
+	decoded, err := base64.StdEncoding.DecodeString(cleaned)
+	if err != nil || !utf8.Valid(decoded) {
+		return "", false
+	}
+	return string(decoded), true
+}
+
+func normalizeMediaType(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	if s == "" || !strings.Contains(s, ";") {
+		return s
+	}
+	if mediaType, _, err := mime.ParseMediaType(s); err == nil {
+		return mediaType
+	}
+	semi := strings.IndexByte(s, ';')
+	return strings.TrimSpace(s[:semi])
+}
+
 func isXMLMediaType(t string) bool {
 	if strings.HasSuffix(t, "+xml") || strings.HasSuffix(t, "/xml") {
 		return true
@@ -598,13 +727,14 @@ func isXMLMediaType(t string) bool {
 	return false
 }
 
-// isBase64MediaType reports whether t is a non-text, non-XML MIME media type
-// that RFC 4287 §4.1.3.3 rule 6 requires to be Base64-decoded on atom:content.
 func isBase64MediaType(t string) bool {
-	return strings.Contains(t, "/") && !strings.HasPrefix(t, "text/") && !isXMLMediaType(t)
+	slash := strings.IndexByte(t, '/')
+	if slash <= 0 || slash == len(t)-1 {
+		return false
+	}
+	return !strings.HasPrefix(t, "text/") && !isXMLMediaType(t)
 }
 
-// isBinaryMediaType reports whether t is an explicit binary media type.
 func isBinaryMediaType(t string) bool {
 	if strings.HasPrefix(t, "image/") ||
 		strings.HasPrefix(t, "audio/") ||
@@ -612,244 +742,13 @@ func isBinaryMediaType(t string) bool {
 		return true
 	}
 	switch t {
-	case "application/octet-stream", "application/pdf", "application/zip",
-		"application/gzip", "application/x-gzip", "application/ogg":
+	case "application/octet-stream",
+		"application/pdf",
+		"application/zip",
+		"application/gzip",
+		"application/x-gzip",
+		"application/ogg":
 		return true
 	}
 	return false
-}
-
-func (ap *Parser) parseLanguage(p *xpp.Parser) string {
-	return p.Attribute("lang")
-}
-
-func (ap *Parser) parseVersion(p *xpp.Parser) string {
-	ver := p.Attribute("version")
-	if ver != "" {
-		return ver
-	}
-
-	ns := strings.TrimSpace(p.Space())
-	if ns == shared.Atom03Namespace {
-		return "0.3"
-	}
-
-	if ns == shared.Atom10Namespace {
-		return "1.0"
-	}
-
-	return ""
-}
-
-const (
-	xhtmlNamespace = "http://www.w3.org/1999/xhtml"
-	xmlNamespace   = "http://www.w3.org/XML/1998/namespace"
-)
-
-var htmlVoidElements = map[string]bool{
-	"area": true, "base": true, "br": true, "col": true, "embed": true,
-	"hr": true, "img": true, "input": true, "link": true, "meta": true,
-	"param": true, "source": true, "track": true, "wbr": true,
-}
-
-type xhtmlNode struct {
-	name     string
-	space    string
-	attrs    []xml.Attr
-	children []*xhtmlNode
-	text     string
-}
-
-// parseXHTML reads the XML child nodes of an Atom XHTML text/content construct
-// directly from p, unwrapping a single wrapping XHTML <div> (regardless of
-// prefix), resolving xml:base on <div> and descendants, preserving CDATA/XML
-// character escaping, and honoring XML self-closing elements.
-func (ap *Parser) parseXHTML(p *xpp.Parser) (string, error) {
-	nodes, err := readXHTMLChildren(p, 1)
-	if err != nil {
-		return "", err
-	}
-
-	// Unwrap a single wrapping XHTML <div> child per RFC 4287 §3.1.1.3.
-	var div *xhtmlNode
-	onlyDiv := true
-	for _, n := range nodes {
-		if n.name == "" {
-			if strings.TrimSpace(n.text) != "" {
-				onlyDiv = false
-				break
-			}
-			continue
-		}
-		if div != nil || n.name != "div" || (n.space != "" && n.space != xhtmlNamespace) {
-			onlyDiv = false
-			break
-		}
-		div = n
-	}
-	if onlyDiv && div != nil {
-		nodes = div.children
-	}
-
-	var buf strings.Builder
-	for _, n := range nodes {
-		renderXHTMLNode(&buf, n)
-	}
-	return strings.TrimSpace(buf.String()), nil
-}
-
-func readXHTMLChildren(p *xpp.Parser, depth int) ([]*xhtmlNode, error) {
-	if depth > shared.MaxXMLDepth {
-		return nil, shared.ErrMaxXMLDepth
-	}
-	var nodes []*xhtmlNode
-	for {
-		tok, err := p.Next()
-		if err != nil {
-			return nil, err
-		}
-		switch tok {
-		case xpp.EndTag, xpp.EndDocument:
-			return nodes, nil
-		case xpp.Text:
-			nodes = append(nodes, &xhtmlNode{text: p.Text()})
-		case xpp.StartTag:
-			base := p.BaseURL()
-			elem := &xhtmlNode{
-				name:  p.Name(),
-				space: strings.TrimSpace(p.Space()),
-			}
-			for _, attr := range p.Attrs() {
-				if attr.Name.Space == "xmlns" || (attr.Name.Space == "" && attr.Name.Local == "xmlns") {
-					continue
-				}
-				if attr.Name.Space == xmlNamespace && attr.Name.Local == "base" {
-					continue
-				}
-				if attr.Name.Space == "" {
-					attr.Value = shared.ResolveHTMLAttr(base, attr.Name.Local, attr.Value)
-				}
-				elem.attrs = append(elem.attrs, attr)
-			}
-			children, err := readXHTMLChildren(p, depth+1)
-			if err != nil {
-				return nil, err
-			}
-			elem.children = children
-			nodes = append(nodes, elem)
-		}
-	}
-}
-
-func renderXHTMLNode(buf *strings.Builder, n *xhtmlNode) {
-	if n.name == "" {
-		writeEscapedHTMLText(buf, n.text)
-		return
-	}
-	buf.WriteByte('<')
-	buf.WriteString(n.name)
-	for _, attr := range n.attrs {
-		buf.WriteByte(' ')
-		if attr.Name.Space == xmlNamespace {
-			buf.WriteString("xml:")
-		}
-		buf.WriteString(attr.Name.Local)
-		buf.WriteString(`="`)
-		writeEscapedHTMLAttr(buf, attr.Value)
-		buf.WriteByte('"')
-	}
-	if len(n.children) == 0 && htmlVoidElements[strings.ToLower(n.name)] {
-		buf.WriteString("/>")
-		return
-	}
-	buf.WriteByte('>')
-	for _, c := range n.children {
-		renderXHTMLNode(buf, c)
-	}
-	buf.WriteString("</")
-	buf.WriteString(n.name)
-	buf.WriteByte('>')
-}
-
-func writeEscapedHTMLText(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		default:
-			buf.WriteByte(s[i])
-		}
-	}
-}
-
-func writeEscapedHTMLAttr(buf *strings.Builder, s string) {
-	for i := 0; i < len(s); i++ {
-		switch s[i] {
-		case '&':
-			buf.WriteString("&amp;")
-		case '<':
-			buf.WriteString("&lt;")
-		case '>':
-			buf.WriteString("&gt;")
-		case '"':
-			buf.WriteString("&quot;")
-		default:
-			buf.WriteByte(s[i])
-		}
-	}
-}
-
-// stripWrappingDiv removes the wrapping <div> an xhtml text construct
-// carries per RFC 4287 section 3.1.1.3: when the parsed body holds exactly
-// one element child and it is a div, the div's inner HTML is returned.
-// Anything else comes back unchanged.
-func (ap *Parser) stripWrappingDiv(content string) string {
-	doc, err := html.Parse(strings.NewReader(content))
-	if err != nil {
-		return content
-	}
-	body := findElement(doc, "body")
-	if body == nil {
-		return content
-	}
-
-	var div *html.Node
-	for c := body.FirstChild; c != nil; c = c.NextSibling {
-		if c.Type != html.ElementNode {
-			continue
-		}
-		if div != nil || c.Data != "div" {
-			return content
-		}
-		div = c
-	}
-	if div == nil {
-		return content
-	}
-
-	var buf bytes.Buffer
-	for c := div.FirstChild; c != nil; c = c.NextSibling {
-		if err := html.Render(&buf, c); err != nil {
-			return content
-		}
-	}
-	return buf.String()
-}
-
-// findElement returns the first element with the given name in a depth-first
-// walk of the parsed document.
-func findElement(n *html.Node, name string) *html.Node {
-	if n.Type == html.ElementNode && n.Data == name {
-		return n
-	}
-	for c := n.FirstChild; c != nil; c = c.NextSibling {
-		if found := findElement(c, name); found != nil {
-			return found
-		}
-	}
-	return nil
 }

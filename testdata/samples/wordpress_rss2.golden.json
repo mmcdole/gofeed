@@ -1,0 +1,168 @@
+{
+  "title": "WordPress News",
+  "description": "The latest news about WordPress and the WordPress community",
+  "link": "https://wordpress.org/news",
+  "feedLink": "https://wordpress.org/news/feed/",
+  "links": [
+    {
+      "href": "https://wordpress.org/news",
+      "rel": "alternate"
+    },
+    {
+      "href": "https://wordpress.org/news/feed/",
+      "rel": "self",
+      "type": "application/rss+xml"
+    }
+  ],
+  "updated": "2026-12-01T15:32:06Z",
+  "updatedRaw": "Tue, 01 Dec 2026 15:32:06 +0000",
+  "language": "en-US",
+  "image": {
+    "url": "https://s.w.org/favicon.ico?2",
+    "title": "WordPress News",
+    "width": 32,
+    "height": 32
+  },
+  "generator": "https://wordpress.org/?v=7.3-alpha-65936",
+  "extensions": [
+    {
+      "space": "http://www.w3.org/2005/Atom",
+      "prefix": "atom",
+      "name": "link",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://wordpress.org/news/feed/"
+        },
+        {
+          "name": "rel",
+          "value": "self"
+        },
+        {
+          "name": "type",
+          "value": "application/rss+xml"
+        }
+      ]
+    },
+    {
+      "space": "http://purl.org/rss/1.0/modules/syndication/",
+      "prefix": "sy",
+      "name": "updatePeriod",
+      "value": "hourly"
+    },
+    {
+      "space": "http://purl.org/rss/1.0/modules/syndication/",
+      "prefix": "sy",
+      "name": "updateFrequency",
+      "value": "1"
+    },
+    {
+      "space": "com-wordpress:feed-additions:1",
+      "name": "site",
+      "value": "14607090"
+    }
+  ],
+  "items": [
+    {
+      "id": "https://wordpress.org/news/?p=22122",
+      "title": "WordPress 7.2 Release Candidate 4",
+      "description": "This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended to evaluate RC4 on a test server and site. WordPress testing methods Plugin Install and activate the WordPress Beta Tester plugin on a WordPress install. (Select [\u0026#8230;]",
+      "content": "\u003cp class=\"wp-block-paragraph\"\u003e\u003cstrong\u003eThis version of the WordPress software is still under development\u003c/strong\u003e. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended to evaluate RC4 on a test server and site.\u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eWordPress testing methods\u003c/h2\u003e\n\n\n\n\u003cfigure class=\"wp-block-table\"\u003e\u003ctable class=\"has-fixed-layout\"\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003ePlugin\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eInstall and activate the \u003ca href=\"https://wordpress.org/plugins/wordpress-beta-tester/\" rel=\"noopener\" target=\"_blank\"\u003eWordPress Beta Tester\u003c/a\u003e plugin on a WordPress install. (Select the “Bleeding edge” channel and “Beta/RC Only” stream.)\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eDirect Download\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eDownload the \u003ca href=\"https://wordpress.org/wordpress-7.2-RC4.zip\"\u003eRC4 version (zip)\u003c/a\u003e and install it on a WordPress website.\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eCommand Line\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eUse this \u003ca href=\"https://make.wordpress.org/cli/\"\u003eWP-CLI\u003c/a\u003e command: \u003cbr\u003e\u003ccode\u003ewp core update --version=7.2-RC4\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eWordPress Playground\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eUse the \u003ca href=\"http://playground.wordpress.net/release\" rel=\"noopener\" target=\"_blank\"\u003eWordPress Playground instance\u003c/a\u003e to test the software directly in your browser.  No setup required – just click and go!\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\u003c/figure\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eThe scheduled release date for WordPress 7.2 is \u003cstrong\u003eDecember 8, 2026\u003c/strong\u003e. The full \u003ca href=\"https://make.wordpress.org/core/2026/10/06/wordpress-7-2-release-party-schedule/\" rel=\"noopener\" target=\"_blank\"\u003erelease schedule can be found here\u003c/a\u003e. Your help testing Beta and RC versions is vital to making this release as stable and powerful as possible. Thank you to everyone who contributes by testing.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003ePlease continue checking the \u003ca href=\"https://make.wordpress.org/core/\" rel=\"noopener\" target=\"_blank\"\u003eMake WordPress Core blog\u003c/a\u003e for \u003ca href=\"https://make.wordpress.org/core/tag/7-2\" rel=\"noopener\" target=\"_blank\"\u003e7.2-related posts\u003c/a\u003e in the coming weeks for more information.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eChanges Since RC3\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eCheck out the \u003ca href=\"https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/\"\u003eRC3 announcement\u003c/a\u003e for details on WordPress 7.2. \u003cins\u003eYou can browse the technical details for all issues addressed since RC3 using these links:\u003c/ins\u003e\u003c/p\u003e\n\n\n\n\u003cul class=\"wp-block-list\"\u003e\n\u003cli\u003e\u003ca href=\"https://core.trac.wordpress.org/query?changetime=11%2F24%2F2026..12%2F01%2F2026\u0026amp;milestone=7.2\u0026amp;status=closed\u0026amp;group=component\u0026amp;order=id\u0026amp;col=id\u0026amp;col=summary\u0026amp;col=milestone\u0026amp;col=owner\u0026amp;col=type\u0026amp;col=priority\"\u003eClosed 7.2 WordPress Core Trac tickets\u003c/a\u003e since November 24, 2026\u003c/li\u003e\n\n\n\n\u003cli\u003e\u003ca href=\"https://github.com/WordPress/gutenberg/commits/wp/7.2?since=2026-11-24\u0026amp;until=2026-12-01\"\u003e7.2 Gutenberg commits\u003c/a\u003e since November 24, 2026\u003c/li\u003e\n\u003c/ul\u003e\n\n\n\n\u003ch4 class=\"wp-block-heading\"\u003eImprovements Since RC3\u003c/h4\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWordPress 7.2 RC4 includes further refinements to the editing experience, with fixes for Rich Text undo behavior, cursor positioning on iOS, block highlighting, media previews, and translations update management. Additional improvements restore default editor styles for classic themes, strengthen permissions for Notes and reactions, and address issues with the DataForm-powered block inspector, Abilities API, and Entity Fields API.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cstrong\u003eLearn more:\u003c/strong\u003e \u003ca href=\"https://core.trac.wordpress.org/ticket/66762\"\u003eTrac #66762\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66635\"\u003eTrac #66635\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66339\"\u003eTrac #66339\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66812\"\u003eTrac #66812\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87569\"\u003eGitHub #87569\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87386\"\u003eGitHub #87386\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87475\"\u003eGitHub #87475\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87328\"\u003eGitHub #87328\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87326\"\u003eGitHub #87326\u003c/a\u003e\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eHow you can contribute\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWordPress is open source software made possible by a passionate community of people collaborating on and contributing to its development. The resources below outline various ways you can help the world’s most popular open source web platform, regardless of your technical expertise.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eCurious about testing releases in general? Follow along with the \u003ca href=\"https://make.wordpress.org/test/\" rel=\"noopener\" target=\"_blank\"\u003etesting initiatives in Make Core\u003c/a\u003e and join the \u003ca href=\"https://wordpress.slack.com/messages/core-test/\" rel=\"noopener\" target=\"_blank\"\u003e#core-test channel\u003c/a\u003e on \u003ca href=\"https://wordpress.slack.com/\" rel=\"noopener\" target=\"_blank\"\u003eMaking WordPress Slack\u003c/a\u003e.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eUpdate your theme or plugin\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eFor plugin and theme authors, your products play an integral role in extending the functionality and value of WordPress for all users. With RC4, you’ll want to conclude your testing and update the \u003cem\u003e“Tested up to”\u003c/em\u003e version in your \u003ca href=\"https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/\" rel=\"noopener\" target=\"_blank\"\u003eplugin’s readme file\u003c/a\u003e to 7.2.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eIf you find compatibility issues, please post detailed information to the \u003ca href=\"https://wordpress.org/support/forum/alphabeta/\" rel=\"noopener\" target=\"_blank\"\u003esupport forum\u003c/a\u003e.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eTest on your hosting platforms\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eThank you to all \u003ca href=\"https://make.wordpress.org/hosting/test-results/\" rel=\"noopener\" target=\"_blank\"\u003eweb hosts who help test WordPress\u003c/a\u003e. Web hosts provide vital infrastructure for supporting WordPress and its users. Testing on hosting systems helps inform the development process while ensuring that WordPress and hosting platforms are fully compatible, free of errors, optimized for the best possible user experience, and that updates roll out to customer sites without issue.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWant to test WordPress on your hosting system? \u003ca href=\"https://make.wordpress.org/hosting/test-results-getting-started/\" rel=\"noopener\" target=\"_blank\"\u003eGet started with configuring distributed hosting tests here\u003c/a\u003e.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eAn RC4 haiku\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cem\u003eOne last candidate\u003c/em\u003e\u003cbr\u003e\u003cem\u003eThe finish line is in sight\u003c/em\u003e\u003cbr\u003e\u003cem\u003eRelease day awaits\u003c/em\u003e\u003c/p\u003e\n\n\n\n\u003cp class=\"has-text-align-right wp-block-paragraph\"\u003e\u003cem\u003eProps to \u003c/em\u003e\u003ca href='https://profiles.wordpress.org/audrasjb/' class='mention'\u003e\u003cspan class='mentions-prefix'\u003e@\u003c/span\u003eaudrasjb\u003c/a\u003e\u003cem\u003e for collaboration and review.\u003c/em\u003e\u003c/p\u003e",
+      "contentType": "text/html",
+      "link": "https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/",
+      "links": [
+        {
+          "href": "https://wordpress.org/news/2026/12/wordpress-7-2-release-candidate-4/",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-12-01T15:32:06Z",
+      "publishedRaw": "Tue, 01 Dec 2026 15:32:06 +0000",
+      "authors": [
+        {
+          "name": "David Baumwald"
+        }
+      ],
+      "categories": [
+        {
+          "term": "General"
+        },
+        {
+          "term": "Releases"
+        },
+        {
+          "term": "7.2"
+        },
+        {
+          "term": "development"
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "creator",
+          "value": "David Baumwald"
+        },
+        {
+          "space": "com-wordpress:feed-additions:1",
+          "name": "post-id",
+          "value": "22122"
+        }
+      ]
+    },
+    {
+      "id": "https://wordpress.org/news/?p=22114",
+      "title": "WordPress 7.2 Release Candidate 3",
+      "description": "Release Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing! This version of the WordPress software is still under development. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended to evaluate RC3 on a test server and site. Wait, what happened to [\u0026#8230;]",
+      "content": "\u003cp class=\"wp-block-paragraph\"\u003eRelease Candidate 3 (“RC3”) for WordPress 7.2 is ready for download and testing!\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cstrong\u003eThis version of the WordPress software is still under development\u003c/strong\u003e. Please do not install, run, or test this version of WordPress on production or mission-critical websites. Instead, it’s recommended to evaluate RC3 on a test server and site.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWait, what happened to 7.2 RC2? Changes in \u003ca href=\"https://wordpress.org/news/2026/11/wordpress-7-1-5-release/\"\u003eWordPress 7.1.5\u003c/a\u003e were simultaneously applied to WordPress 7.2 RC2.\u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eWordPress testing methods\u003c/h2\u003e\n\n\n\n\u003cfigure class=\"wp-block-table\"\u003e\u003ctable class=\"has-fixed-layout\"\u003e\u003ctbody\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003ePlugin\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eInstall and activate the \u003ca href=\"https://wordpress.org/plugins/wordpress-beta-tester/\" rel=\"noopener\" target=\"_blank\"\u003eWordPress Beta Tester\u003c/a\u003e plugin on a WordPress install. Select the “Bleeding edge” channel and “Beta/RC Only” stream.\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eDirect Download\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eDownload the \u003ca href=\"https://wordpress.org/wordpress-7.2-RC3.zip\"\u003eRC3 version (zip)\u003c/a\u003e and install it on a WordPress website.\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eCommand Line\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eUse this \u003ca href=\"https://make.wordpress.org/cli/\"\u003eWP-CLI\u003c/a\u003e command: \u003cbr\u003e\u003ccode\u003ewp core update --version=7.2-RC3\u003c/code\u003e\u003c/td\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003e\u003cstrong\u003eWordPress Playground\u003c/strong\u003e\u003c/td\u003e\u003ctd\u003eUse the \u003ca href=\"http://playground.wordpress.net/release\" rel=\"noopener\" target=\"_blank\"\u003eWordPress Playground instance\u003c/a\u003e to test the software directly in your browser. No setup required – just click and go!\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\u003c/figure\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eThe scheduled release date for WordPress 7.2 is \u003cstrong\u003eDecember 8, 2026\u003c/strong\u003e. The full \u003ca href=\"https://make.wordpress.org/core/2026/10/06/wordpress-7-2-release-party-schedule/\" rel=\"noopener\" target=\"_blank\"\u003erelease schedule can be found here\u003c/a\u003e. Your help testing Beta and RC versions is vital to making this release as stable and powerful as possible. Thank you to everyone who contributes by testing.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003ePlease continue checking the \u003ca href=\"https://make.wordpress.org/core/\" rel=\"noopener\" target=\"_blank\"\u003eMake WordPress Core blog\u003c/a\u003e for \u003ca href=\"https://make.wordpress.org/core/tag/7-2\" rel=\"noopener\" target=\"_blank\"\u003e7.2-related posts\u003c/a\u003e in the coming weeks for more information.\u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eCore changes since RC1\u003c/h2\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eCheck out the \u003ca href=\"https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-1/\"\u003eRC1 announcement\u003c/a\u003e for details on WordPress 7.2. You can browse the technical details for all issues addressed since RC1 using these links:\u003c/p\u003e\n\n\n\n\u003cul class=\"wp-block-list\"\u003e\n\u003cli\u003e\u003ca href=\"https://core.trac.wordpress.org/query?changetime=11%2F17%2F2026..11%2F24%2F2026\u0026amp;milestone=7.2\u0026amp;status=closed\u0026amp;group=component\u0026amp;order=id\u0026amp;col=id\u0026amp;col=summary\u0026amp;col=milestone\u0026amp;col=owner\u0026amp;col=type\u0026amp;col=priority\"\u003eClosed 7.2 WordPress Core Trac tickets\u003c/a\u003e since November 17, 2026\u003c/li\u003e\n\n\n\n\u003cli\u003e\u003ca href=\"https://github.com/WordPress/gutenberg/commits/wp/7.2?since=2026-11-17\u0026amp;until=2026-11-24\"\u003e7.2 Gutenberg commits\u003c/a\u003e since November 17, 2026\u003c/li\u003e\n\u003c/ul\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eThis release brings additional bug fixes, accessibility improvements, and compatibility updates: improved client-side media processing, fixes for navigation menus with outdated item counts, and more reliable handling of HTML and revision metadata. Additional changes strengthen email header handling, address font upload compatibility, and refine the performance of random-content redirects on larger sites.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cstrong\u003eLearn more:\u003c/strong\u003e \u003ca href=\"https://core.trac.wordpress.org/ticket/66769\"\u003eTrac #66769\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66668\"\u003eTrac #66668\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66102\"\u003eTrac #66102\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66490\"\u003eTrac #66490\u003c/a\u003e, \u003ca href=\"https://core.trac.wordpress.org/ticket/66654\"\u003eTrac #66654\u003c/a\u003e\u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eAdditional Block Editor improvements\u003c/h2\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWordPress 7.2 RC3 includes further refinements to the Block Editor, with improvements to security, accessibility, and media handling. Recent fixes strengthen the handling of external image metadata and entity records, preserve filenames during media transformations, and improve consistency between client-side and server-side Interactivity API behavior. Additional updates simplify editor controls for non-hierarchical post types and improve accessibility labels.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cstrong\u003eLearn more:\u003c/strong\u003e \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87015\"\u003eGitHub #87015\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87150\"\u003eGitHub #87150\u003c/a\u003e, \u003ca href=\"https://github.com/WordPress/gutenberg/pull/87275\"\u003eGitHub #87275\u003c/a\u003e\u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eHow you can contribute\u003c/h2\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWordPress is open source software made possible by a passionate community of people collaborating on and contributing to its development. The resources below outline various ways you can help the world’s most popular open source web platform, regardless of your technical expertise.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eGet involved in testing\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eYour help testing the WordPress 7.2 RC3 version is key to ensuring that the final release is the best it can be. While testing the upgrade process is essential, trying out new features is equally important. This \u003ca href=\"https://make.wordpress.org/test/2026/10/20/help-test-wordpress-7-2/\" rel=\"noopener\" target=\"_blank\"\u003edetailed guide\u003c/a\u003e will walk you through testing features in WordPress 7.2.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eCurious about testing releases in general? Follow along with the \u003ca href=\"https://make.wordpress.org/test/\" rel=\"noopener\" target=\"_blank\"\u003etesting initiatives in Make Core\u003c/a\u003e and join the \u003ca href=\"https://wordpress.slack.com/messages/core-test/\" rel=\"noopener\" target=\"_blank\"\u003e#core-test channel\u003c/a\u003e on \u003ca href=\"https://wordpress.slack.com/\" rel=\"noopener\" target=\"_blank\"\u003eMaking WordPress Slack\u003c/a\u003e.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eUpdate your theme or plugin\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eFor plugin and theme authors, your products play an integral role in extending the functionality and value of WordPress for all users. With RC3, you’ll want to conclude your testing and update the \u003cem\u003e“Tested up to”\u003c/em\u003e version in your \u003ca href=\"https://developer.wordpress.org/plugins/wordpress-org/how-your-readme-txt-works/\" rel=\"noopener\" target=\"_blank\"\u003eplugin’s readme file\u003c/a\u003e to 7.2.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eIf you find compatibility issues, please post detailed information to the \u003ca href=\"https://wordpress.org/support/forum/alphabeta/\" rel=\"noopener\" target=\"_blank\"\u003esupport forum\u003c/a\u003e.\u003c/p\u003e\n\n\n\n\u003ch3 class=\"wp-block-heading\"\u003eTest on your hosting platforms\u003c/h3\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eThank you to all \u003ca href=\"https://make.wordpress.org/hosting/test-results/\" rel=\"noopener\" target=\"_blank\"\u003eweb hosts who help test WordPress\u003c/a\u003e. Web hosts provide vital infrastructure for supporting WordPress and its users. Testing on hosting systems helps inform the development process while ensuring that WordPress and hosting platforms are fully compatible, free of errors, optimized for the best possible user experience, and that updates roll out to customer sites without issue.\u003c/p\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003eWant to test WordPress on your hosting system? \u003ca href=\"https://make.wordpress.org/hosting/test-results-getting-started/\" rel=\"noopener\" target=\"_blank\"\u003eGet started with configuring distributed hosting tests here\u003c/a\u003e. \u003c/p\u003e\n\n\n\n\u003ch2 class=\"wp-block-heading\"\u003eAn RC3 haiku\u003c/h2\u003e\n\n\n\n\u003cp class=\"wp-block-paragraph\"\u003e\u003cem\u003eRC Three is here\u003c/em\u003e\u003cbr\u003e\u003cem\u003eThe final touches take shape\u003c/em\u003e\u003cbr\u003e\u003cem\u003eRelease day is near\u003c/em\u003e\u003c/p\u003e\n\n\n\n\u003cp class=\"has-text-align-right wp-block-paragraph\"\u003e\u003cem\u003eProps to \u003c/em\u003e\u003ca href='https://profiles.wordpress.org/audrasjb/' class='mention'\u003e\u003cspan class='mentions-prefix'\u003e@\u003c/span\u003eaudrasjb\u003c/a\u003e and @3kori\u003cem\u003e for collaboration and review.\u003c/em\u003e\u003c/p\u003e",
+      "contentType": "text/html",
+      "link": "https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/",
+      "links": [
+        {
+          "href": "https://wordpress.org/news/2026/11/wordpress-7-2-release-candidate-3/",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-11-24T15:53:15Z",
+      "publishedRaw": "Tue, 24 Nov 2026 15:53:15 +0000",
+      "authors": [
+        {
+          "name": "David Baumwald"
+        }
+      ],
+      "categories": [
+        {
+          "term": "Development"
+        },
+        {
+          "term": "Releases"
+        },
+        {
+          "term": "7.2"
+        },
+        {
+          "term": "development"
+        },
+        {
+          "term": "releases"
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "creator",
+          "value": "David Baumwald"
+        },
+        {
+          "space": "com-wordpress:feed-additions:1",
+          "name": "post-id",
+          "value": "22114"
+        }
+      ]
+    }
+  ],
+  "format": "rss",
+  "version": "2.0"
+}

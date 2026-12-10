@@ -1,124 +1,107 @@
+// Package rss parses RSS 0.9, 1.0 (RDF), and 2.0 XML feeds.
 package rss
 
 import (
-	"encoding/json"
 	"time"
 
-	ext "github.com/mmcdole/gofeed/extensions"
+	"github.com/mmcdole/gofeed/v2/ext"
 )
 
-// Feed is an RSS Feed
+// Feed represents a parsed RSS feed.
 type Feed struct {
-	Title               string                   `json:"title,omitempty"`
-	Link                string                   `json:"link,omitempty"`
-	Links               []string                 `json:"links,omitempty"`
-	Description         string                   `json:"description,omitempty"`
-	Language            string                   `json:"language,omitempty"`
-	Copyright           string                   `json:"copyright,omitempty"`
-	ManagingEditor      string                   `json:"managingEditor,omitempty"`
-	WebMaster           string                   `json:"webMaster,omitempty"`
-	PubDate             string                   `json:"pubDate,omitempty"`
-	PubDateParsed       *time.Time               `json:"pubDateParsed,omitempty"`
-	LastBuildDate       string                   `json:"lastBuildDate,omitempty"`
-	LastBuildDateParsed *time.Time               `json:"lastBuildDateParsed,omitempty"`
-	Categories          []*Category              `json:"categories,omitempty"`
-	Generator           string                   `json:"generator,omitempty"`
-	Docs                string                   `json:"docs,omitempty"`
-	TTL                 string                   `json:"ttl,omitempty"`
-	Image               *Image                   `json:"image,omitempty"`
-	Rating              string                   `json:"rating,omitempty"`
-	SkipHours           []string                 `json:"skipHours,omitempty"`
-	SkipDays            []string                 `json:"skipDays,omitempty"`
-	Cloud               *Cloud                   `json:"cloud,omitempty"`
-	TextInput           *TextInput               `json:"textInput,omitempty"`
-	DublinCoreExt       *ext.DublinCoreExtension `json:"dcExt,omitempty"`
-	ITunesExt           *ext.ITunesFeedExtension `json:"itunesExt,omitempty"`
-	Extensions          ext.Extensions           `json:"extensions,omitempty"`
-	Items               []*Item                  `json:"items"`
-	Version             string                   `json:"version"`
+	Title            string         `json:"title,omitzero"`
+	Link             string         `json:"link,omitzero"`
+	Links            []string       `json:"links,omitzero"`
+	Description      string         `json:"description,omitzero"`
+	Language         string         `json:"language,omitzero"`
+	Copyright        string         `json:"copyright,omitzero"`
+	ManagingEditor   string         `json:"managingEditor,omitzero"`
+	WebMaster        string         `json:"webMaster,omitzero"`
+	PubDate          time.Time      `json:"pubDate,omitzero"`
+	PubDateRaw       string         `json:"pubDateRaw,omitzero"`
+	LastBuildDate    time.Time      `json:"lastBuildDate,omitzero"`
+	LastBuildDateRaw string         `json:"lastBuildDateRaw,omitzero"`
+	Categories       []Category     `json:"categories,omitzero"`
+	Generator        string         `json:"generator,omitzero"`
+	Docs             string         `json:"docs,omitzero"`
+	TTL              int            `json:"ttl,omitzero"`
+	Image            Image          `json:"image,omitzero"`
+	Rating           string         `json:"rating,omitzero"`
+	SkipHours        []int          `json:"skipHours,omitzero"`
+	SkipDays         []string       `json:"skipDays,omitzero"`
+	Cloud            Cloud          `json:"cloud,omitzero"`
+	TextInput        TextInput      `json:"textInput,omitzero"`
+	Extensions       ext.Extensions `json:"extensions,omitzero"`
+	Items            []Item         `json:"items"`
+	Version          string         `json:"version,omitzero"`
 }
 
-func (f Feed) String() string {
-	json, _ := json.MarshalIndent(f, "", "    ")
-	return string(json)
-}
-
-// Item is an RSS Item
+// Item represents an RSS item element.
 type Item struct {
-	Title         string                   `json:"title,omitempty"`
-	Link          string                   `json:"link,omitempty"`
-	Links         []string                 `json:"links,omitempty"`
-	Description   string                   `json:"description,omitempty"`
-	Content       string                   `json:"content,omitempty"`
-	Author        string                   `json:"author,omitempty"`
-	Categories    []*Category              `json:"categories,omitempty"`
-	Comments      string                   `json:"comments,omitempty"`
-	Enclosure     *Enclosure               `json:"enclosure,omitempty"`
-	Enclosures    []*Enclosure             `json:"enclosures,omitempty"`
-	GUID          *GUID                    `json:"guid,omitempty"`
-	PubDate       string                   `json:"pubDate,omitempty"`
-	PubDateParsed *time.Time               `json:"pubDateParsed,omitempty"`
-	Source        *Source                  `json:"source,omitempty"`
-	DublinCoreExt *ext.DublinCoreExtension `json:"dcExt,omitempty"`
-	ITunesExt     *ext.ITunesItemExtension `json:"itunesExt,omitempty"`
-	Extensions    ext.Extensions           `json:"extensions,omitempty"`
-	Custom        map[string]string        `json:"custom,omitempty"`
+	Title       string         `json:"title,omitzero"`
+	Link        string         `json:"link,omitzero"`
+	Links       []string       `json:"links,omitzero"`
+	Description string         `json:"description,omitzero"`
+	Content     string         `json:"content,omitzero"`
+	Author      string         `json:"author,omitzero"`
+	Categories  []Category     `json:"categories,omitzero"`
+	Comments    string         `json:"comments,omitzero"`
+	Enclosures  []Enclosure    `json:"enclosures,omitzero"`
+	GUID        GUID           `json:"guid,omitzero"`
+	PubDate     time.Time      `json:"pubDate,omitzero"`
+	PubDateRaw  string         `json:"pubDateRaw,omitzero"`
+	Source      Source         `json:"source,omitzero"`
+	Extensions  ext.Extensions `json:"extensions,omitzero"`
 }
 
-// Image is an image that represents the feed
+// Image represents an RSS channel image element.
 type Image struct {
-	URL         string `json:"url,omitempty"`
-	Link        string `json:"link,omitempty"`
-	Title       string `json:"title,omitempty"`
-	Width       string `json:"width,omitempty"`
-	Height      string `json:"height,omitempty"`
-	Description string `json:"description,omitempty"`
+	URL         string `json:"url,omitzero"`
+	Link        string `json:"link,omitzero"`
+	Title       string `json:"title,omitzero"`
+	Width       int    `json:"width,omitzero"`
+	Height      int    `json:"height,omitzero"`
+	Description string `json:"description,omitzero"`
 }
 
-// Enclosure is a media object that is attached to
-// the item
+// Enclosure represents an RSS enclosure element.
 type Enclosure struct {
-	URL    string `json:"url,omitempty"`
-	Length string `json:"length,omitempty"`
-	Type   string `json:"type,omitempty"`
+	URL    string `json:"url,omitzero"`
+	Length int64  `json:"length,omitzero"`
+	Type   string `json:"type,omitzero"`
 }
 
-// GUID is a unique identifier for an item
+// GUID represents an RSS guid element.
 type GUID struct {
-	Value       string `json:"value,omitempty"`
-	IsPermalink string `json:"isPermalink,omitempty"`
+	Value       string `json:"value,omitzero"`
+	IsPermaLink bool   `json:"isPermaLink,omitzero"`
 }
 
-// Source contains feed information for another
-// feed if a given item came from that feed
+// Source represents an RSS source element.
 type Source struct {
-	Title string `json:"title,omitempty"`
-	URL   string `json:"url,omitempty"`
+	Title string `json:"title,omitzero"`
+	URL   string `json:"url,omitzero"`
 }
 
-// Category is category metadata for Feeds and Entries
+// Category represents an RSS category element.
 type Category struct {
-	Domain string `json:"domain,omitempty"`
-	Value  string `json:"value,omitempty"`
+	Domain string `json:"domain,omitzero"`
+	Value  string `json:"value,omitzero"`
 }
 
-// TextInput specifies a text input box that
-// can be displayed with the channel
+// TextInput represents an RSS textInput element.
 type TextInput struct {
-	Title       string `json:"title,omitempty"`
-	Description string `json:"description,omitempty"`
-	Name        string `json:"name,omitempty"`
-	Link        string `json:"link,omitempty"`
+	Title       string `json:"title,omitzero"`
+	Description string `json:"description,omitzero"`
+	Name        string `json:"name,omitzero"`
+	Link        string `json:"link,omitzero"`
 }
 
-// Cloud allows processes to register with a
-// cloud to be notified of updates to the channel,
-// implementing a lightweight publish-subscribe protocol
-// for RSS feeds
+// Cloud represents an RSS cloud element.
 type Cloud struct {
-	Domain            string `json:"domain,omitempty"`
-	Port              string `json:"port,omitempty"`
-	Path              string `json:"path,omitempty"`
-	RegisterProcedure string `json:"registerProcedure,omitempty"`
-	Protocol          string `json:"protocol,omitempty"`
+	Domain            string `json:"domain,omitzero"`
+	Port              int    `json:"port,omitzero"`
+	Path              string `json:"path,omitzero"`
+	RegisterProcedure string `json:"registerProcedure,omitzero"`
+	Protocol          string `json:"protocol,omitzero"`
 }

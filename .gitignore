@@ -1,39 +1,15 @@
-# Compiled Object files, Static and Dynamic libs (Shared Objects)
-*.o
-*.a
-*.so
-
-#vim stuff
-*.swp
-*.swo
-
-# Folders
-_obj
-_test
-
-# Architecture specific extensions/prefixes
-*.[568vq]
-[568vq].out
-
-*.cgo1.go
-*.cgo2.c
-_cgo_defun.c
-_cgo_gotypes.go
-_cgo_export.*
-
-_testmain.go
-
+# Binaries & build artifacts
 *.exe
 *.test
 *.prof
-
-.DS_STORE
-
 cmd/ftest/ftest
 
-# Goland specific files
-.idea
-
-# Test coverage output
+# Coverage output
 coverage.out
 coverage.txt
+
+# Editor & OS files
+.DS_Store
+.idea/
+*.swp
+*.swo

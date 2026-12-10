@@ -1,0 +1,76 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/" xml:lang="en-US">
+  <id>tag:github.com,2008:https://github.com/mmcdole/gofeed/releases</id>
+  <link type="text/html" rel="alternate" href="https://github.com/mmcdole/gofeed/releases"/>
+  <link type="application/atom+xml" rel="self" href="https://github.com/mmcdole/gofeed/releases.atom"/>
+  <title>Release notes from gofeed</title>
+  <updated>2026-12-05T05:32:46Z</updated>
+  <entry>
+    <id>tag:github.com,2008:Repository/50220146/v1.6.0</id>
+    <updated>2026-12-05T05:32:59Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/mmcdole/gofeed/releases/tag/v1.6.0"/>
+    <title>v1.6.0</title>
+    <content type="html">&lt;h2&gt;&lt;a href=&quot;https://github.com/mmcdole/gofeed/compare/v1.5.0...v1.6.0&quot;&gt;1.6.0&lt;/a&gt; (2026-12-05)&lt;/h2&gt;
+&lt;h3&gt;Features&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;report a clearer error when the response is an HTML page, not a feed (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/a3fde6baf7a3f63c24115dffbd57559031847603&quot;&gt;a3fde6b&lt;/a&gt;)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;h3&gt;Bug Fixes&lt;/h3&gt;
+&lt;ul&gt;
+&lt;li&gt;&lt;strong&gt;atom:&lt;/strong&gt; decode untyped escaped text and handle Atom 0.3 mode/type combinations (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/c5a8f29c83544579846766cb7bee177cd268075b&quot;&gt;c5a8f29&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;atom:&lt;/strong&gt; follow RFC 4287 MIME media-type rules for atom:content (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/894c65f710609de28b4c33d7c72d867557fc3e79&quot;&gt;894c65f&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;atom:&lt;/strong&gt; inherit entry authors from source or feed (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/64937ecca6eddc03d830e2dd3092bb427b7d5b3c&quot;&gt;64937ec&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;atom:&lt;/strong&gt; parse type=xhtml with XML tokenizer for prefixes, xml:base, CDATA, and empty elements (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/894c65f710609de28b4c33d7c72d867557fc3e79&quot;&gt;894c65f&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;date:&lt;/strong&gt; support full RFC 5322 grammar via net/mail and W3CDTF YYYY-MM (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/1cb25648af188bddb42e1cae505374329e7b2730&quot;&gt;1cb2564&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;decode HTML4 entities in namespaced feed extensions (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/4809668a47a0f38beb9075c9e3199c8c25970b7a&quot;&gt;4809668&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;decode XML charsets before sanitizing and parsing (&lt;a href=&quot;https://github.com/mmcdole/gofeed/issues/412&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/412/hovercard&quot;&gt;#412&lt;/a&gt;) (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/dedc4797c0b83af9b86ff93d6b199e83313c89b2&quot;&gt;dedc479&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;deps:&lt;/strong&gt; bump golang.org/x/net to v0.63.0 (fixes GO-2026-6866, GO-2026-6860; Go 1.26) (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/e967954d280549bf9aa45257a02e1938f0f54f06&quot;&gt;e967954&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;extensions:&lt;/strong&gt; recognize lowercase Apple Podcasts iTunes namespace URI (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/e2eda8aac75db4f7656ed70268c57274708f8ea2&quot;&gt;e2eda8a&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;extensions:&lt;/strong&gt; skip xmlns:* declarations so they cannot overwrite attributes (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/e2eda8aac75db4f7656ed70268c57274708f8ea2&quot;&gt;e2eda8a&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;json:&lt;/strong&gt; ignore leading UTF-8 BOM (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/d80be55d71b1e7eeb57708126a40ec22fc3a8774&quot;&gt;d80be55&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;json:&lt;/strong&gt; inherit feed top-level authors when items omit authors (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/6a8c64fa6089cfd45a972da3b65283f3fcdd65ac&quot;&gt;6a8c64f&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;parse hour-24 midnight dates as start of next day (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/c38af02bfb011c1f5c672994a8d2941157011366&quot;&gt;c38af02&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;parse RFC 3339 dates with lower-case t or z (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/6014e99c09f70ccc83bccf7ea4ee772fb1bc7061&quot;&gt;6014e99&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;resolve url attributes against xml:base (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/b2a25d1f04142943e46e86202c7d4495593d758e&quot;&gt;b2a25d1&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;rss:&lt;/strong&gt; infer RSS 1.0/0.9 version when xmlns is declared on channel (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/e2eda8aac75db4f7656ed70268c57274708f8ea2&quot;&gt;e2eda8a&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;rss:&lt;/strong&gt; map RSS 1.0 rdf:about to item GUID (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/fb1ca82a7531eb610840aa4975f14b3169740828&quot;&gt;fb1ca82&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;rss:&lt;/strong&gt; preserve repeatable authors and embedded atom:author URIs (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/64937ecca6eddc03d830e2dd3092bb427b7d5b3c&quot;&gt;64937ec&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;translator:&lt;/strong&gt; recognize full IANA relation IRIs on atom:link (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/64937ecca6eddc03d830e2dd3092bb427b7d5b3c&quot;&gt;64937ec&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;trim itunes:keywords categories and drop empty entries (&lt;a href=&quot;https://github.com/mmcdole/gofeed/issues/381&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/381/hovercard&quot;&gt;#381&lt;/a&gt;) (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/d6d37af6c508e47b91682cf85f3a257c7fa76749&quot;&gt;d6d37af&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;use embedded atom:link for item Link/Links when item has no plain link (&lt;a href=&quot;https://github.com/mmcdole/gofeed/issues/382&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/382/hovercard&quot;&gt;#382&lt;/a&gt;) (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/c1386f61941c8ca6178f3b7781b13477ca2845eb&quot;&gt;c1386f6&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;use RFC 5322 two-digit year pivot (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/c379bc4711e9a047bff7ae4f45c9f0407d0f7d40&quot;&gt;c379bc4&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;xmlbase:&lt;/strong&gt; preserve absolute IRIs in atom:id and atom:category scheme (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/1cb25648af188bddb42e1cae505374329e7b2730&quot;&gt;1cb2564&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;xmlbase:&lt;/strong&gt; resolve nested extension attributes and RSS textInput link (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/e2eda8aac75db4f7656ed70268c57274708f8ea2&quot;&gt;e2eda8a&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;xmlbase:&lt;/strong&gt; use html.ParseFragment in ResolveHTML (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/1cb25648af188bddb42e1cae505374329e7b2730&quot;&gt;1cb2564&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;&lt;strong&gt;xml:&lt;/strong&gt; strip XML comments and processing instructions in text elements (&lt;a href=&quot;https://github.com/mmcdole/gofeed/commit/1cb25648af188bddb42e1cae505374329e7b2730&quot;&gt;1cb2564&lt;/a&gt;)&lt;/li&gt;
+&lt;/ul&gt;</content>
+    <author>
+      <name>github-actions[bot]</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/in/15368?s=60&amp;v=4"/>
+  </entry>
+  <entry>
+    <id>tag:github.com,2008:Repository/50220146/v1.5.0</id>
+    <updated>2026-09-25T03:01:07Z</updated>
+    <link rel="alternate" type="text/html" href="https://github.com/mmcdole/gofeed/releases/tag/v1.5.0"/>
+    <title>v1.5.0</title>
+    <content type="html">&lt;p&gt;This release adds &lt;code&gt;Person.URL&lt;/code&gt; for author URLs and fixes several parser bugs, including author parsing for &lt;code&gt;Name &amp;lt;email&amp;gt;&lt;/code&gt; values and names with parentheses or &lt;code&gt;@&lt;/code&gt;.&lt;/p&gt;
+&lt;h2&gt;Changes&lt;/h2&gt;
+&lt;ul&gt;
+&lt;li&gt;Add &lt;code&gt;Person.URL&lt;/code&gt; for author URLs, including Atom URIs. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5137217403&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/340&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/340/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/340&quot;&gt;#340&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Split &lt;code&gt;Name &amp;lt;email&amp;gt;&lt;/code&gt; authors and keep names like &lt;code&gt;Smith &amp;amp; Sons (Ltd)&lt;/code&gt; and &lt;code&gt;@jack&lt;/code&gt; instead of dropping them. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5577456452&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/365&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/365/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/365&quot;&gt;#365&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Preserve file paths when resolving &lt;code&gt;xml:base&lt;/code&gt; URLs. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5380245364&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/362&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/362/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/362&quot;&gt;#362&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Enforce response size limits through the end of the body. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5380139575&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/361&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/361/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/361&quot;&gt;#361&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Return an error for null JSON feed items and authors instead of panicking. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5380080744&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/360&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/360/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/360&quot;&gt;#360&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Fix quadratic allocations in extension text parsing. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5379956105&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/359&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/359/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/359&quot;&gt;#359&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Reduce allocations when parsing dates with named zones. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5312794268&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/352&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/352/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/352&quot;&gt;#352&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Remove the &lt;code&gt;urfave/cli&lt;/code&gt; dependency. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5379538216&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/354&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/354/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/354&quot;&gt;#354&lt;/a&gt;)&lt;/li&gt;
+&lt;li&gt;Update &lt;code&gt;golang.org/x/net&lt;/code&gt; to v0.58.0 and &lt;code&gt;testify&lt;/code&gt; to v1.12.1. (&lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5171846072&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/341&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/341/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/341&quot;&gt;#341&lt;/a&gt;, &lt;a class=&quot;issue-link js-issue-link&quot; data-error-text=&quot;Failed to load title&quot; data-id=&quot;5234678393&quot; data-permission-text=&quot;Title is private&quot; data-url=&quot;https://github.com/mmcdole/gofeed/issues/350&quot; data-hovercard-type=&quot;pull_request&quot; data-hovercard-url=&quot;/mmcdole/gofeed/pull/350/hovercard&quot; href=&quot;https://github.com/mmcdole/gofeed/pull/350&quot;&gt;#350&lt;/a&gt;)&lt;/li&gt;
+&lt;/ul&gt;
+&lt;p&gt;&lt;strong&gt;Full changelog:&lt;/strong&gt; &lt;a class=&quot;commit-link&quot; href=&quot;https://github.com/mmcdole/gofeed/compare/v1.4.2...v1.5.0&quot;&gt;&lt;tt&gt;v1.4.2...v1.5.0&lt;/tt&gt;&lt;/a&gt;&lt;/p&gt;</content>
+    <author>
+      <name>mmcdole</name>
+    </author>
+    <media:thumbnail height="30" width="30" url="https://avatars.githubusercontent.com/u/3767096?s=60&amp;v=4"/>
+  </entry>
+</feed>

@@ -1,0 +1,165 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom" xmlns:content="http://purl.org/rss/1.0/modules/content/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd" xmlns:podcast="https://podcastindex.org/namespace/1.0" xmlns:psc="http://podlove.org/simple-chapters">
+  <channel>
+    <title>Go Time: Golang, Software Engineering</title>
+    <copyright>All rights reserved</copyright>
+    <link>https://changelog.com/gotime</link>
+    <atom:link type="application/rss+xml" rel="self" href="https://changelog.com/gotime/feed"/>
+    <atom:link type="text/html" rel="alternate" href="https://changelog.com/gotime"/>
+    <language>en-us</language>
+    <description>Your source for wide-ranging discussions from all around the Go community. Panelists include Mat Ryer, Jon Calhoun, Natalie Pistunovich, Johnny Boursiquot, Angelica Hill, Kris Brandow, and Ian Lopshire.
+
+We discuss cloud infrastructure, distributed systems, microservices, Kubernetes, Docker... oh and also Go!
+
+Some people search for GoTime or GoTimeFM and can&apos;t find the show, so now the strings GoTime and GoTimeFM are in our description too.</description>
+    <itunes:summary>Your source for wide-ranging discussions from all around the Go community. Panelists include Mat Ryer, Jon Calhoun, Natalie Pistunovich, Johnny Boursiquot, Angelica Hill, Kris Brandow, and Ian Lopshire.
+
+We discuss cloud infrastructure, distributed systems, microservices, Kubernetes, Docker... oh and also Go!
+
+Some people search for GoTime or GoTimeFM and can&apos;t find the show, so now the strings GoTime and GoTimeFM are in our description too.</itunes:summary>
+    <itunes:explicit>false</itunes:explicit>
+    <itunes:image href="https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"/>
+    <itunes:author>Changelog Media</itunes:author>
+    <itunes:owner>
+      <itunes:name>Changelog Media</itunes:name>
+      <itunes:email>editors@changelog.com</itunes:email>
+    </itunes:owner>
+    <itunes:keywords>go, golang, open source, software, development, devops, architecture, docker, kubernetes</itunes:keywords>
+    <itunes:category text="Technology"/>
+    <podcast:funding url="https://changelog.com/++">Support our work by joining Changelog++</podcast:funding>
+    <podcast:person role="host" href="https://changelog.com/person/nataliepis" img="https://cdn.changelog.com/uploads/avatars/people/M0oR/avatar_large.jpeg?v=63729653215">Natalie Pistunovich</podcast:person>
+    <podcast:person role="host" href="https://changelog.com/person/jboursiquot" img="https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600&amp;d=mm">Johnny Boursiquot</podcast:person>
+    <podcast:person role="host" href="https://changelog.com/person/skriptble" img="https://cdn.changelog.com/uploads/avatars/people/Qyme/avatar_large.jpg?v=63758939850">Kris Brandow</podcast:person>
+    <podcast:person role="host" href="https://changelog.com/person/angelicahill" img="https://cdn.changelog.com/uploads/avatars/people/wwOp4/avatar_large.jpg?v=63876211895">Angelica Hill</podcast:person>
+    <podcast:person role="host" href="https://changelog.com/person/ianlopshire" img="https://cdn.changelog.com/uploads/avatars/people/yWWz5/avatar_large.jpg?v=63779509228">Ian Lopshire</podcast:person>
+    <podcast:person role="host" href="https://changelog.com/person/matryer" img="https://cdn.changelog.com/uploads/avatars/people/lbY/avatar_large.jpg?v=63764553668">Mat Ryer</podcast:person>
+    <item>
+      <title>That&apos;s Go Time!</title>
+      <guid isPermaLink="false">changelog.com/2/2641</guid>
+      <link>https://changelog.com/gotime/340</link>
+      <pubDate>Wed, 18 Dec 2024 16:15:00 +0000</pubDate>
+      <enclosure type="audio/mpeg" length="84805833" url="https://op3.dev/e/https://cdn.changelog.com/uploads/gotime/340/go-time-340.mp3"/>
+      <description>Mat gathers the entire cast (sans Natalie, sadly) alongside our producer, Jerod Santo, for one last Go Time. That&apos;s right, this is Go Time&apos;s finale episode. After eight years and 340 episodes, we are going out on top. Join us one last time, you won&apos;t regret it! 
+
+We share our feelings, reminisce on the good times, list some of our favorite moments &amp; share a few opinions, which may (or may not) be unpopular. 😉</description>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:image href="https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"/>
+      <itunes:duration>1:27:48</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <podcast:person role="host" href="https://changelog.com/person/matryer" img="https://cdn.changelog.com/uploads/avatars/people/lbY/avatar_large.jpg?v=63764553668">Mat Ryer</podcast:person>
+      <podcast:person role="host" href="https://changelog.com/person/jboursiquot" img="https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600&amp;d=mm">Johnny Boursiquot</podcast:person>
+      <podcast:person role="host" href="https://changelog.com/person/skriptble" img="https://cdn.changelog.com/uploads/avatars/people/Qyme/avatar_large.jpg?v=63758939850">Kris Brandow</podcast:person>
+      <podcast:person role="host" href="https://changelog.com/person/angelicahill" img="https://cdn.changelog.com/uploads/avatars/people/wwOp4/avatar_large.jpg?v=63876211895">Angelica Hill</podcast:person>
+      <podcast:person role="host" href="https://changelog.com/person/ianlopshire" img="https://cdn.changelog.com/uploads/avatars/people/yWWz5/avatar_large.jpg?v=63779509228">Ian Lopshire</podcast:person>
+      <podcast:person role="host" href="https://changelog.com/person/jerodsanto" img="https://cdn.changelog.com/uploads/avatars/people/z4/avatar_large.jpeg?v=63760071650">Jerod Santo</podcast:person>
+
+      <podcast:transcript type="text/html" url="https://changelog.com/gotime/340/transcript"/>
+      <podcast:chapters type="application/json+chapters" url="https://changelog.com/gotime/340/chapters"/>
+      <psc:chapters version="1.1" xmlns="http://podlove.org/simple-chapters">
+        <psc:chapter start="0" title="It's Go Time!"/>
+        <psc:chapter start="47" title="Sponsor: Fly" href="https://fly.io/"/>
+        <psc:chapter start="259" title="Beginning of the end"/>
+        <psc:chapter start="512" title="What's happening?"/>
+        <psc:chapter start="706" title="Reminiscing"/>
+        <psc:chapter start="977" title="Live shows"/>
+        <psc:chapter start="1161" title="How to eat Cheetos"/>
+        <psc:chapter start="1215" title="Sponsor: JetBrains" href="https://www.bytesizego.com/goland"/>
+        <psc:chapter start="1405" title="Fallthrough.fm" href="https://fallthrough.fm"/>
+        <psc:chapter start="1609" title="GopherCon EU"/>
+        <psc:chapter start="1749" title="No experience necessary"/>
+        <psc:chapter start="2287" title="Go Time reunion"/>
+        <psc:chapter start="2349" title="New York"/>
+        <psc:chapter start="2431" title="Is your mic backwards?"/>
+        <psc:chapter start="2539" title="We'll edit that in"/>
+        <psc:chapter start="2641" title="Roast Mat"/>
+        <psc:chapter start="2964" title="Mat's GopherCon EU diary"/>
+        <psc:chapter start="3056" title="Shoutout to the editor"/>
+        <psc:chapter start="3178" title="Maintainance mini series"/>
+        <psc:chapter start="3223" title="Hold coders responsible"/>
+        <psc:chapter start="3405" title="2053: A Go Odyssey"/>
+        <psc:chapter start="3563" title="Complaints"/>
+        <psc:chapter start="3671" title="Ian's final words"/>
+        <psc:chapter start="3869" title="Sponsor: Timescale" href="https://www.timescale.com"/>
+        <psc:chapter start="4010" title="Unpopular Opinions!"/>
+        <psc:chapter start="4028" title="Mat's unpop"/>
+        <psc:chapter start="4101" title="Jerod's unpop"/>
+        <psc:chapter start="4149" title="Mat's 2nd unpop"/>
+        <psc:chapter start="4659" title="Kris' unpop"/>
+        <psc:chapter start="4746" title="Angelica's unpop"/>
+        <psc:chapter start="4839" title="Johnny's unpop"/>
+        <psc:chapter start="5105" title="gotime.Exit(0)"/>
+      </psc:chapters>
+      <podcast:socialInteract protocol="activitypub" uri="https://changelog.social/@gotime/113674719459362916"/>
+      <content:encoded><![CDATA[<p>Mat gathers the entire cast (sans Natalie, sadly) alongside our producer, Jerod Santo, for one last Go Time. That’s right, this is Go Time’s finale episode. After eight years and 340 episodes, we are going out on top. Join us one last time, you won’t regret it!</p>
+<p>We share our feelings, reminisce on the good times, list some of our favorite moments &amp; share a few opinions, which may (or may not) be unpopular. 😉</p>
+<p><a href="https://changelog.zulipchat.com/#narrow/stream/455709-gotime">Join the discussion</a></p><p><a href="https://changelog.com/++" rel="payment">Changelog++</a> members save 10 minutes on this episode because they made the ads disappear. Join today!</p><p>Sponsors:</p><p><ul><li><a href="https://fly.io/">Fly.io</a> – <strong>The home of Changelog.com</strong> — Deploy your apps close to your users — global Anycast load-balancing, zero-configuration private networking, hardware isolation, and instant WireGuard VPN connections. Push-button deployments that scale to thousands of instances. <a href="https://fly.io/speedrun/">Check out the speedrun</a> to get started in minutes.
+</li>
+<li><a href="https://www.bytesizego.com/goland">JetBrains</a> – Sign up for the free “Mastering Go with GoLand” course and receive a complimentary 1-year GoLand subscription at <a href="https://www.bytesizego.com/goland">bytesizego.com/goland</a>
+</li>
+<li><a href="https://www.timescale.com">Timescale</a> – <strong>Purpose-built performance for AI</strong> Build RAG, search, and AI agents on the cloud and with PostgreSQL and purpose-built extensions for AI: pgvector, pgvectorscale, and pgai.
+</li>
+</ul></p><p>Featuring:</p><ul><li>Mat Ryer &ndash; <a href="http://matryer.com/" rel="external ugc">Website</a>, <a href="https://github.com/matryer" rel="external ugc">GitHub</a>, <a href="https://www.linkedin.com/in/matryer" rel="external ugc">LinkedIn</a>, <a href="https://x.com/matryer" rel="external ugc">X</a></li><li>Johnny Boursiquot &ndash; <a href="https://www.jboursiquot.com/" rel="external ugc">Website</a>, <a href="https://github.com/jboursiquot" rel="external ugc">GitHub</a>, <a href="https://x.com/jboursiquot" rel="external ugc">X</a></li><li>Kris Brandow &ndash; <a href="https://github.com/skriptble" rel="external ugc">GitHub</a>, <a href="https://x.com/skriptble" rel="external ugc">X</a></li><li>Angelica Hill &ndash; <a href="https://github.com/angelicahill" rel="external ugc">GitHub</a>, <a href="https://www.linkedin.com/in/angelicahill" rel="external ugc">LinkedIn</a>, <a href="https://x.com/Angelica_Hill" rel="external ugc">X</a></li><li>Ian Lopshire &ndash; <a href="https://github.com/ianlopshire" rel="external ugc">GitHub</a>, <a href="https://x.com/ianlopshire" rel="external ugc">X</a></li><li>Jerod Santo &ndash; <a href="https://github.com/jerodsanto" rel="external ugc">GitHub</a>, <a href="https://www.linkedin.com/in/jerodsanto" rel="external ugc">LinkedIn</a>, <a href="https://changelog.social/@jerod" rel="external ugc">Mastodon</a>, <a href="https://x.com/jerodsanto" rel="external ugc">X</a></li></ul></p><p>Show Notes:</p><p><ul>
+<li><a href="https://changelog.com/posts/a-new-era-for-the-changelog-podcast-universe">A new era for the Changelog Podcast Universe</a></li>
+<li><a href="https://fallthrough.fm">Subscribe to Fallthrough!</a></li>
+<li><a href="https://changelog.fm">Subscribe to The Changelog!</a></li>
+</ul>
+<h4>Episodes mentioned</h4>
+<ul>
+<li><a href="https://changelog.com/gotime/281">Neurodiverse gophers (Go Time #281)</a></li>
+<li><a href="https://changelog.com/gotime/200">Gophers Say What!? (Go Time #200)</a></li>
+<li><a href="https://changelog.com/gotime/252">Who owns our code? (Go Time #252)</a></li>
+<li><a href="https://changelog.com/gotime/263">Who owns our code? Part 2 (Go Time #263)</a></li>
+<li><a href="https://changelog.com/gotime/250">Mat’s GopherCon EU diary with (Go Time #250)</a></li>
+<li><a href="https://changelog.com/topic/maintenance">Maintenance podcast episodes</a></li>
+<li><a href="https://changelog.com/gotime/235">2053: A Go Odyssey with Ron Evans (Go Time #235)</a></li>
+<li><a href="https://changelog.com/friends/42">The Wu-Tang way with Ron Evans (Changelog &amp; Friends #42)</a></li>
+<li><a href="https://changelog.com/gotime/294">The se7en deadly sins of Go (Go Time #294)</a></li>
+</ul>
+</p><p>Something missing or broken? <a href="https://github.com/thechangelog/show-notes/blob/master/gotime/go-time-340.md">PRs welcome!</a></p>]]></content:encoded>
+    </item>
+    <item>
+      <title>Pitching Go in 2025</title>
+      <guid isPermaLink="false">changelog.com/2/2613</guid>
+      <link>https://changelog.com/gotime/339</link>
+      <pubDate>Tue, 10 Dec 2024 21:45:00 +0000</pubDate>
+      <enclosure type="audio/mpeg" length="59338251" url="https://op3.dev/e/https://cdn.changelog.com/uploads/gotime/339/go-time-339.mp3"/>
+      <description>With so many great programming languages having emerged in the last decade, many of them purpose-built, when and where does Go still make sense and how do you make the case for it at work?</description>
+      <itunes:episodeType>full</itunes:episodeType>
+      <itunes:image href="https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"/>
+      <itunes:duration>1:01:16</itunes:duration>
+      <itunes:explicit>false</itunes:explicit>
+      <podcast:person role="host" href="https://changelog.com/person/jboursiquot" img="https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600&amp;d=mm">Johnny Boursiquot</podcast:person>
+      <podcast:person role="guest" href="https://changelog.com/person/kentquirk" img="https://cdn.changelog.com/uploads/avatars/people/8aPM5/avatar_large.jpg?v=63876882456">Kent Quirk</podcast:person>
+      <podcast:person role="guest" href="https://changelog.com/person/weironiottan" img="https://cdn.changelog.com/uploads/avatars/people/WoJ5o/avatar_large.jpeg?v=63901086006">Christian Gabrielsson</podcast:person>
+      <podcast:transcript type="text/html" url="https://changelog.com/gotime/339/transcript"/>
+      <podcast:chapters type="application/json+chapters" url="https://changelog.com/gotime/339/chapters"/>
+      <psc:chapters version="1.1" xmlns="http://podlove.org/simple-chapters">
+        <psc:chapter start="0" title="It's Go time!"/>
+        <psc:chapter start="47" title="Sponsor: Timescale" href="https://www.timescale.com"/>
+        <psc:chapter start="188" title="Meet the guests"/>
+        <psc:chapter start="346" title="Proposing Go"/>
+        <psc:chapter start="595" title="The innovator's dilemma"/>
+        <psc:chapter start="973" title="A fresh perspective"/>
+        <psc:chapter start="1403" title="Sponsor: Retool" href="https://retool.com/changelog"/>
+        <psc:chapter start="1505" title="Do languages matter?"/>
+        <psc:chapter start="1805" title="Do you sense the fanaticism"/>
+        <psc:chapter start="2657" title="Go's future"/>
+        <psc:chapter start="2950" title="Sponsor: JetBrains" href="https://www.bytesizego.com/goland"/>
+        <psc:chapter start="3141" title="Unpopular opinions!"/>
+        <psc:chapter start="3171" title="Christian's unpop"/>
+        <psc:chapter start="3234" title="Kent's unpop"/>
+        <psc:chapter start="3306" title="Johnny's unpop"/>
+        <psc:chapter start="3559" title="Outro"/>
+      </psc:chapters>
+      <podcast:socialInteract protocol="activitypub" uri="https://changelog.social/@gotime/113630718560020202"/>
+      <content:encoded><![CDATA[<p>With so many great programming languages having emerged in the last decade, many of them purpose-built, when and where does Go still make sense and how do you make the case for it at work?</p>
+<p><a href="https://changelog.zulipchat.com/#narrow/stream/455709-gotime">Join the discussion</a></p><p><a href="https://changelog.com/++" rel="payment">Changelog++</a> members save 8 minutes on this episode because they made the ads disappear. Join today!</p><p>Sponsors:</p><p><ul><li><a href="https://www.timescale.com">Timescale</a> – <strong>Purpose-built performance for AI</strong> Build RAG, search, and AI agents on the cloud and with PostgreSQL and purpose-built extensions for AI: pgvector, pgvectorscale, and pgai.
+</li>
+<li><a href="https://retool.com/changelog">Retool</a> – <strong>The low-code platform for developers to build internal tools</strong> — Some of the best teams out there trust Retool…Brex, Coinbase, Plaid, Doordash, LegalGenius, Amazon, Allbirds, Peloton, and so many more – the developers at these teams trust Retool as the platform to build their internal tools. Try it free at <a href="https://retool.com/changelog">retool.com/changelog</a>
+</li>
+<li><a href="https://www.bytesizego.com/goland">JetBrains</a> – Sign up for the free “Mastering Go with GoLand” course and receive a complimentary 1-year GoLand subscription at <a href="https://www.bytesizego.com/goland">bytesizego.com/goland</a>
+</li>
+</ul></p><p>Featuring:</p><ul><li>Kent Quirk &ndash; <a href="https://github.com/kentquirk" rel="external ugc">GitHub</a>, <a href="https://hachyderm.io/@kentquirk" rel="external ugc">Mastodon</a>, <a href="https://x.com/kentquirk" rel="external ugc">X</a></li><li>Christian Gabrielsson &ndash; <a href="https://github.com/weironiottan" rel="external ugc">GitHub</a>, <a href="https://www.linkedin.com/in/christiangabrielsson" rel="external ugc">LinkedIn</a></li><li>Johnny Boursiquot &ndash; <a href="https://www.jboursiquot.com/" rel="external ugc">Website</a>, <a href="https://github.com/jboursiquot" rel="external ugc">GitHub</a>, <a href="https://x.com/jboursiquot" rel="external ugc">X</a></li></ul></p><p>Show Notes:</p><p></p><p>Something missing or broken? <a href="https://github.com/thechangelog/show-notes/blob/master/gotime/go-time-339.md">PRs welcome!</a></p>]]></content:encoded>
+    </item>
+  </channel>
+</rss>

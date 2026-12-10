@@ -1,0 +1,92 @@
+{
+  "title": "Debian News",
+  "description": "Debian Latest News",
+  "link": "https://www.debian.org/News/",
+  "links": [
+    {
+      "href": "https://www.debian.org/News/",
+      "rel": "alternate"
+    }
+  ],
+  "updated": "2026-12-04T23:28:47Z",
+  "updatedRaw": "2026-12-04T23:28:47+00:00",
+  "language": "en",
+  "extensions": [
+    {
+      "space": "http://purl.org/dc/elements/1.1/",
+      "prefix": "dc",
+      "name": "date",
+      "value": "2026-12-04T23:28:47+00:00"
+    }
+  ],
+  "items": [
+    {
+      "id": "https://www.debian.org/News/2026/20261121",
+      "title": "Updated Debian 13: 13.8 released",
+      "description": "The Debian project is pleased to announce the eighth update of its\nstable distribution Debian 13 (codename \u003cq\u003etrixie\u003c/q\u003e).\nThis point release mainly adds corrections for security issues,\nalong with a few adjustments for serious problems. Security advisories\nhave already been published separately and are referenced where available.",
+      "link": "https://www.debian.org/News/2026/20261121",
+      "links": [
+        {
+          "href": "https://www.debian.org/News/2026/20261121",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-11-21T00:00:00Z",
+      "publishedRaw": "2026-11-21",
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "date",
+          "value": "2026-11-21"
+        }
+      ]
+    },
+    {
+      "id": "https://www.debian.org/News/2026/20260912",
+      "title": "Updated Debian 13: 13.7 released",
+      "description": "The Debian project is pleased to announce the seventh update of its\nstable distribution Debian 13 (codename \u003cq\u003etrixie\u003c/q\u003e).\nThis point release mainly adds corrections for security issues,\nalong with a few adjustments for serious problems. Security advisories\nhave already been published separately and are referenced where available.",
+      "link": "https://www.debian.org/News/2026/20260912",
+      "links": [
+        {
+          "href": "https://www.debian.org/News/2026/20260912",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-09-12T00:00:00Z",
+      "publishedRaw": "2026-09-12",
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "date",
+          "value": "2026-09-12"
+        }
+      ]
+    },
+    {
+      "id": "https://www.debian.org/News/2026/20260831",
+      "title": "Debian 11 Long Term Support reaches end-of-life",
+      "description": "The Debian Long Term Support (LTS) Team hereby announces that Debian 11\n\u003cq\u003ebullseye\u003c/q\u003e support has reached its end-of-life today, 31 August 2026,\nfive years after its initial release on 14 August 2021.",
+      "link": "https://www.debian.org/News/2026/20260831",
+      "links": [
+        {
+          "href": "https://www.debian.org/News/2026/20260831",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2026-08-31T00:00:00Z",
+      "publishedRaw": "2026-08-31",
+      "extensions": [
+        {
+          "space": "http://purl.org/dc/elements/1.1/",
+          "prefix": "dc",
+          "name": "date",
+          "value": "2026-08-31"
+        }
+      ]
+    }
+  ],
+  "format": "rss",
+  "version": "1.0"
+}

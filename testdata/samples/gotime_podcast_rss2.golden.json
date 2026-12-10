@@ -1,0 +1,1409 @@
+{
+  "title": "Go Time: Golang, Software Engineering",
+  "description": "Your source for wide-ranging discussions from all around the Go community. Panelists include Mat Ryer, Jon Calhoun, Natalie Pistunovich, Johnny Boursiquot, Angelica Hill, Kris Brandow, and Ian Lopshire.\n\nWe discuss cloud infrastructure, distributed systems, microservices, Kubernetes, Docker... oh and also Go!\n\nSome people search for GoTime or GoTimeFM and can't find the show, so now the strings GoTime and GoTimeFM are in our description too.",
+  "link": "https://changelog.com/gotime",
+  "feedLink": "https://changelog.com/gotime/feed",
+  "links": [
+    {
+      "href": "https://changelog.com/gotime",
+      "rel": "alternate",
+      "type": "text/html"
+    },
+    {
+      "href": "https://changelog.com/gotime/feed",
+      "rel": "self",
+      "type": "application/rss+xml"
+    }
+  ],
+  "authors": [
+    {
+      "name": "Changelog Media"
+    }
+  ],
+  "language": "en-us",
+  "image": {
+    "url": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+  },
+  "copyright": "All rights reserved",
+  "categories": [
+    {
+      "term": "Technology"
+    },
+    {
+      "term": "go"
+    },
+    {
+      "term": "golang"
+    },
+    {
+      "term": "open source"
+    },
+    {
+      "term": "software"
+    },
+    {
+      "term": "development"
+    },
+    {
+      "term": "devops"
+    },
+    {
+      "term": "architecture"
+    },
+    {
+      "term": "docker"
+    },
+    {
+      "term": "kubernetes"
+    }
+  ],
+  "extensions": [
+    {
+      "space": "http://www.w3.org/2005/Atom",
+      "prefix": "atom",
+      "name": "link",
+      "attrs": [
+        {
+          "name": "type",
+          "value": "application/rss+xml"
+        },
+        {
+          "name": "rel",
+          "value": "self"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/gotime/feed"
+        }
+      ]
+    },
+    {
+      "space": "http://www.w3.org/2005/Atom",
+      "prefix": "atom",
+      "name": "link",
+      "attrs": [
+        {
+          "name": "type",
+          "value": "text/html"
+        },
+        {
+          "name": "rel",
+          "value": "alternate"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/gotime"
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "summary",
+      "value": "Your source for wide-ranging discussions from all around the Go community. Panelists include Mat Ryer, Jon Calhoun, Natalie Pistunovich, Johnny Boursiquot, Angelica Hill, Kris Brandow, and Ian Lopshire.\n\nWe discuss cloud infrastructure, distributed systems, microservices, Kubernetes, Docker... oh and also Go!\n\nSome people search for GoTime or GoTimeFM and can't find the show, so now the strings GoTime and GoTimeFM are in our description too."
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "explicit",
+      "value": "false"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "author",
+      "value": "Changelog Media"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "owner",
+      "children": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "name",
+          "value": "Changelog Media"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "email",
+          "value": "editors@changelog.com"
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "keywords",
+      "value": "go, golang, open source, software, development, devops, architecture, docker, kubernetes"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "category",
+      "attrs": [
+        {
+          "name": "text",
+          "value": "Technology"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "funding",
+      "attrs": [
+        {
+          "name": "url",
+          "value": "https://changelog.com/++"
+        }
+      ],
+      "value": "Support our work by joining Changelog++"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/nataliepis"
+        },
+        {
+          "name": "img",
+          "value": "https://cdn.changelog.com/uploads/avatars/people/M0oR/avatar_large.jpeg?v=63729653215"
+        }
+      ],
+      "value": "Natalie Pistunovich"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/jboursiquot"
+        },
+        {
+          "name": "img",
+          "value": "https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600\u0026d=mm"
+        }
+      ],
+      "value": "Johnny Boursiquot"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/skriptble"
+        },
+        {
+          "name": "img",
+          "value": "https://cdn.changelog.com/uploads/avatars/people/Qyme/avatar_large.jpg?v=63758939850"
+        }
+      ],
+      "value": "Kris Brandow"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/angelicahill"
+        },
+        {
+          "name": "img",
+          "value": "https://cdn.changelog.com/uploads/avatars/people/wwOp4/avatar_large.jpg?v=63876211895"
+        }
+      ],
+      "value": "Angelica Hill"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/ianlopshire"
+        },
+        {
+          "name": "img",
+          "value": "https://cdn.changelog.com/uploads/avatars/people/yWWz5/avatar_large.jpg?v=63779509228"
+        }
+      ],
+      "value": "Ian Lopshire"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "person",
+      "attrs": [
+        {
+          "name": "role",
+          "value": "host"
+        },
+        {
+          "name": "href",
+          "value": "https://changelog.com/person/matryer"
+        },
+        {
+          "name": "img",
+          "value": "https://cdn.changelog.com/uploads/avatars/people/lbY/avatar_large.jpg?v=63764553668"
+        }
+      ],
+      "value": "Mat Ryer"
+    }
+  ],
+  "items": [
+    {
+      "id": "changelog.com/2/2641",
+      "title": "That's Go Time!",
+      "description": "Mat gathers the entire cast (sans Natalie, sadly) alongside our producer, Jerod Santo, for one last Go Time. That's right, this is Go Time's finale episode. After eight years and 340 episodes, we are going out on top. Join us one last time, you won't regret it! \n\nWe share our feelings, reminisce on the good times, list some of our favorite moments \u0026 share a few opinions, which may (or may not) be unpopular. 😉",
+      "content": "\u003cp\u003eMat gathers the entire cast (sans Natalie, sadly) alongside our producer, Jerod Santo, for one last Go Time. That’s right, this is Go Time’s finale episode. After eight years and 340 episodes, we are going out on top. Join us one last time, you won’t regret it!\u003c/p\u003e\n\u003cp\u003eWe share our feelings, reminisce on the good times, list some of our favorite moments \u0026amp; share a few opinions, which may (or may not) be unpopular. 😉\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"https://changelog.zulipchat.com/#narrow/stream/455709-gotime\"\u003eJoin the discussion\u003c/a\u003e\u003c/p\u003e\u003cp\u003e\u003ca href=\"https://changelog.com/++\" rel=\"payment\"\u003eChangelog++\u003c/a\u003e members save 10 minutes on this episode because they made the ads disappear. Join today!\u003c/p\u003e\u003cp\u003eSponsors:\u003c/p\u003e\u003cp\u003e\u003cul\u003e\u003cli\u003e\u003ca href=\"https://fly.io/\"\u003eFly.io\u003c/a\u003e – \u003cstrong\u003eThe home of Changelog.com\u003c/strong\u003e — Deploy your apps close to your users — global Anycast load-balancing, zero-configuration private networking, hardware isolation, and instant WireGuard VPN connections. Push-button deployments that scale to thousands of instances. \u003ca href=\"https://fly.io/speedrun/\"\u003eCheck out the speedrun\u003c/a\u003e to get started in minutes.\n\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://www.bytesizego.com/goland\"\u003eJetBrains\u003c/a\u003e – Sign up for the free “Mastering Go with GoLand” course and receive a complimentary 1-year GoLand subscription at \u003ca href=\"https://www.bytesizego.com/goland\"\u003ebytesizego.com/goland\u003c/a\u003e\n\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://www.timescale.com\"\u003eTimescale\u003c/a\u003e – \u003cstrong\u003ePurpose-built performance for AI\u003c/strong\u003e Build RAG, search, and AI agents on the cloud and with PostgreSQL and purpose-built extensions for AI: pgvector, pgvectorscale, and pgai.\n\u003c/li\u003e\n\u003c/ul\u003e\u003c/p\u003e\u003cp\u003eFeaturing:\u003c/p\u003e\u003cul\u003e\u003cli\u003eMat Ryer \u0026ndash; \u003ca href=\"http://matryer.com/\" rel=\"external ugc\"\u003eWebsite\u003c/a\u003e, \u003ca href=\"https://github.com/matryer\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://www.linkedin.com/in/matryer\" rel=\"external ugc\"\u003eLinkedIn\u003c/a\u003e, \u003ca href=\"https://x.com/matryer\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eJohnny Boursiquot \u0026ndash; \u003ca href=\"https://www.jboursiquot.com/\" rel=\"external ugc\"\u003eWebsite\u003c/a\u003e, \u003ca href=\"https://github.com/jboursiquot\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://x.com/jboursiquot\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eKris Brandow \u0026ndash; \u003ca href=\"https://github.com/skriptble\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://x.com/skriptble\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eAngelica Hill \u0026ndash; \u003ca href=\"https://github.com/angelicahill\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://www.linkedin.com/in/angelicahill\" rel=\"external ugc\"\u003eLinkedIn\u003c/a\u003e, \u003ca href=\"https://x.com/Angelica_Hill\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eIan Lopshire \u0026ndash; \u003ca href=\"https://github.com/ianlopshire\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://x.com/ianlopshire\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eJerod Santo \u0026ndash; \u003ca href=\"https://github.com/jerodsanto\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://www.linkedin.com/in/jerodsanto\" rel=\"external ugc\"\u003eLinkedIn\u003c/a\u003e, \u003ca href=\"https://changelog.social/@jerod\" rel=\"external ugc\"\u003eMastodon\u003c/a\u003e, \u003ca href=\"https://x.com/jerodsanto\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003c/ul\u003e\u003c/p\u003e\u003cp\u003eShow Notes:\u003c/p\u003e\u003cp\u003e\u003cul\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/posts/a-new-era-for-the-changelog-podcast-universe\"\u003eA new era for the Changelog Podcast Universe\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://fallthrough.fm\"\u003eSubscribe to Fallthrough!\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.fm\"\u003eSubscribe to The Changelog!\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e\n\u003ch4\u003eEpisodes mentioned\u003c/h4\u003e\n\u003cul\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/281\"\u003eNeurodiverse gophers (Go Time #281)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/200\"\u003eGophers Say What!? (Go Time #200)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/252\"\u003eWho owns our code? (Go Time #252)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/263\"\u003eWho owns our code? Part 2 (Go Time #263)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/250\"\u003eMat’s GopherCon EU diary with (Go Time #250)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/topic/maintenance\"\u003eMaintenance podcast episodes\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/235\"\u003e2053: A Go Odyssey with Ron Evans (Go Time #235)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/friends/42\"\u003eThe Wu-Tang way with Ron Evans (Changelog \u0026amp; Friends #42)\u003c/a\u003e\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://changelog.com/gotime/294\"\u003eThe se7en deadly sins of Go (Go Time #294)\u003c/a\u003e\u003c/li\u003e\n\u003c/ul\u003e\n\u003c/p\u003e\u003cp\u003eSomething missing or broken? \u003ca href=\"https://github.com/thechangelog/show-notes/blob/master/gotime/go-time-340.md\"\u003ePRs welcome!\u003c/a\u003e\u003c/p\u003e",
+      "contentType": "text/html",
+      "link": "https://changelog.com/gotime/340",
+      "links": [
+        {
+          "href": "https://changelog.com/gotime/340",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2024-12-18T16:15:00Z",
+      "publishedRaw": "Wed, 18 Dec 2024 16:15:00 +0000",
+      "image": {
+        "url": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+      },
+      "enclosures": [
+        {
+          "url": "https://op3.dev/e/https://cdn.changelog.com/uploads/gotime/340/go-time-340.mp3",
+          "type": "audio/mpeg",
+          "length": 84805833
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "episodeType",
+          "value": "full"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+            }
+          ]
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "duration",
+          "value": "1:27:48"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "explicit",
+          "value": "false"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/matryer"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/lbY/avatar_large.jpg?v=63764553668"
+            }
+          ],
+          "value": "Mat Ryer"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/jboursiquot"
+            },
+            {
+              "name": "img",
+              "value": "https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600\u0026d=mm"
+            }
+          ],
+          "value": "Johnny Boursiquot"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/skriptble"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/Qyme/avatar_large.jpg?v=63758939850"
+            }
+          ],
+          "value": "Kris Brandow"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/angelicahill"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/wwOp4/avatar_large.jpg?v=63876211895"
+            }
+          ],
+          "value": "Angelica Hill"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/ianlopshire"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/yWWz5/avatar_large.jpg?v=63779509228"
+            }
+          ],
+          "value": "Ian Lopshire"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/jerodsanto"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/z4/avatar_large.jpeg?v=63760071650"
+            }
+          ],
+          "value": "Jerod Santo"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "text/html"
+            },
+            {
+              "name": "url",
+              "value": "https://changelog.com/gotime/340/transcript"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "application/json+chapters"
+            },
+            {
+              "name": "url",
+              "value": "https://changelog.com/gotime/340/chapters"
+            }
+          ]
+        },
+        {
+          "space": "http://podlove.org/simple-chapters",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "version",
+              "value": "1.1"
+            }
+          ],
+          "children": [
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "0"
+                },
+                {
+                  "name": "title",
+                  "value": "It's Go Time!"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "47"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: Fly"
+                },
+                {
+                  "name": "href",
+                  "value": "https://fly.io/"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "259"
+                },
+                {
+                  "name": "title",
+                  "value": "Beginning of the end"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "512"
+                },
+                {
+                  "name": "title",
+                  "value": "What's happening?"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "706"
+                },
+                {
+                  "name": "title",
+                  "value": "Reminiscing"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "977"
+                },
+                {
+                  "name": "title",
+                  "value": "Live shows"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1161"
+                },
+                {
+                  "name": "title",
+                  "value": "How to eat Cheetos"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1215"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: JetBrains"
+                },
+                {
+                  "name": "href",
+                  "value": "https://www.bytesizego.com/goland"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1405"
+                },
+                {
+                  "name": "title",
+                  "value": "Fallthrough.fm"
+                },
+                {
+                  "name": "href",
+                  "value": "https://fallthrough.fm"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1609"
+                },
+                {
+                  "name": "title",
+                  "value": "GopherCon EU"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1749"
+                },
+                {
+                  "name": "title",
+                  "value": "No experience necessary"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2287"
+                },
+                {
+                  "name": "title",
+                  "value": "Go Time reunion"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2349"
+                },
+                {
+                  "name": "title",
+                  "value": "New York"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2431"
+                },
+                {
+                  "name": "title",
+                  "value": "Is your mic backwards?"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2539"
+                },
+                {
+                  "name": "title",
+                  "value": "We'll edit that in"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2641"
+                },
+                {
+                  "name": "title",
+                  "value": "Roast Mat"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2964"
+                },
+                {
+                  "name": "title",
+                  "value": "Mat's GopherCon EU diary"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3056"
+                },
+                {
+                  "name": "title",
+                  "value": "Shoutout to the editor"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3178"
+                },
+                {
+                  "name": "title",
+                  "value": "Maintainance mini series"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3223"
+                },
+                {
+                  "name": "title",
+                  "value": "Hold coders responsible"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3405"
+                },
+                {
+                  "name": "title",
+                  "value": "2053: A Go Odyssey"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3563"
+                },
+                {
+                  "name": "title",
+                  "value": "Complaints"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3671"
+                },
+                {
+                  "name": "title",
+                  "value": "Ian's final words"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3869"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: Timescale"
+                },
+                {
+                  "name": "href",
+                  "value": "https://www.timescale.com"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4010"
+                },
+                {
+                  "name": "title",
+                  "value": "Unpopular Opinions!"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4028"
+                },
+                {
+                  "name": "title",
+                  "value": "Mat's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4101"
+                },
+                {
+                  "name": "title",
+                  "value": "Jerod's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4149"
+                },
+                {
+                  "name": "title",
+                  "value": "Mat's 2nd unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4659"
+                },
+                {
+                  "name": "title",
+                  "value": "Kris' unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4746"
+                },
+                {
+                  "name": "title",
+                  "value": "Angelica's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "4839"
+                },
+                {
+                  "name": "title",
+                  "value": "Johnny's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "5105"
+                },
+                {
+                  "name": "title",
+                  "value": "gotime.Exit(0)"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "socialInteract",
+          "attrs": [
+            {
+              "name": "protocol",
+              "value": "activitypub"
+            },
+            {
+              "name": "uri",
+              "value": "https://changelog.social/@gotime/113674719459362916"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "changelog.com/2/2613",
+      "title": "Pitching Go in 2025",
+      "description": "With so many great programming languages having emerged in the last decade, many of them purpose-built, when and where does Go still make sense and how do you make the case for it at work?",
+      "content": "\u003cp\u003eWith so many great programming languages having emerged in the last decade, many of them purpose-built, when and where does Go still make sense and how do you make the case for it at work?\u003c/p\u003e\n\u003cp\u003e\u003ca href=\"https://changelog.zulipchat.com/#narrow/stream/455709-gotime\"\u003eJoin the discussion\u003c/a\u003e\u003c/p\u003e\u003cp\u003e\u003ca href=\"https://changelog.com/++\" rel=\"payment\"\u003eChangelog++\u003c/a\u003e members save 8 minutes on this episode because they made the ads disappear. Join today!\u003c/p\u003e\u003cp\u003eSponsors:\u003c/p\u003e\u003cp\u003e\u003cul\u003e\u003cli\u003e\u003ca href=\"https://www.timescale.com\"\u003eTimescale\u003c/a\u003e – \u003cstrong\u003ePurpose-built performance for AI\u003c/strong\u003e Build RAG, search, and AI agents on the cloud and with PostgreSQL and purpose-built extensions for AI: pgvector, pgvectorscale, and pgai.\n\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://retool.com/changelog\"\u003eRetool\u003c/a\u003e – \u003cstrong\u003eThe low-code platform for developers to build internal tools\u003c/strong\u003e — Some of the best teams out there trust Retool…Brex, Coinbase, Plaid, Doordash, LegalGenius, Amazon, Allbirds, Peloton, and so many more – the developers at these teams trust Retool as the platform to build their internal tools. Try it free at \u003ca href=\"https://retool.com/changelog\"\u003eretool.com/changelog\u003c/a\u003e\n\u003c/li\u003e\n\u003cli\u003e\u003ca href=\"https://www.bytesizego.com/goland\"\u003eJetBrains\u003c/a\u003e – Sign up for the free “Mastering Go with GoLand” course and receive a complimentary 1-year GoLand subscription at \u003ca href=\"https://www.bytesizego.com/goland\"\u003ebytesizego.com/goland\u003c/a\u003e\n\u003c/li\u003e\n\u003c/ul\u003e\u003c/p\u003e\u003cp\u003eFeaturing:\u003c/p\u003e\u003cul\u003e\u003cli\u003eKent Quirk \u0026ndash; \u003ca href=\"https://github.com/kentquirk\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://hachyderm.io/@kentquirk\" rel=\"external ugc\"\u003eMastodon\u003c/a\u003e, \u003ca href=\"https://x.com/kentquirk\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003cli\u003eChristian Gabrielsson \u0026ndash; \u003ca href=\"https://github.com/weironiottan\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://www.linkedin.com/in/christiangabrielsson\" rel=\"external ugc\"\u003eLinkedIn\u003c/a\u003e\u003c/li\u003e\u003cli\u003eJohnny Boursiquot \u0026ndash; \u003ca href=\"https://www.jboursiquot.com/\" rel=\"external ugc\"\u003eWebsite\u003c/a\u003e, \u003ca href=\"https://github.com/jboursiquot\" rel=\"external ugc\"\u003eGitHub\u003c/a\u003e, \u003ca href=\"https://x.com/jboursiquot\" rel=\"external ugc\"\u003eX\u003c/a\u003e\u003c/li\u003e\u003c/ul\u003e\u003c/p\u003e\u003cp\u003eShow Notes:\u003c/p\u003e\u003cp\u003e\u003c/p\u003e\u003cp\u003eSomething missing or broken? \u003ca href=\"https://github.com/thechangelog/show-notes/blob/master/gotime/go-time-339.md\"\u003ePRs welcome!\u003c/a\u003e\u003c/p\u003e",
+      "contentType": "text/html",
+      "link": "https://changelog.com/gotime/339",
+      "links": [
+        {
+          "href": "https://changelog.com/gotime/339",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2024-12-10T21:45:00Z",
+      "publishedRaw": "Tue, 10 Dec 2024 21:45:00 +0000",
+      "image": {
+        "url": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+      },
+      "enclosures": [
+        {
+          "url": "https://op3.dev/e/https://cdn.changelog.com/uploads/gotime/339/go-time-339.mp3",
+          "type": "audio/mpeg",
+          "length": 59338251
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "episodeType",
+          "value": "full"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://cdn.changelog.com/uploads/covers/go-time-original.png?v=63725770357"
+            }
+          ]
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "duration",
+          "value": "1:01:16"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "explicit",
+          "value": "false"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "host"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/jboursiquot"
+            },
+            {
+              "name": "img",
+              "value": "https://secure.gravatar.com/avatar/6d26a33d20b8e96182b8e71c30ffe927.jpg?s=600\u0026d=mm"
+            }
+          ],
+          "value": "Johnny Boursiquot"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "guest"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/kentquirk"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/8aPM5/avatar_large.jpg?v=63876882456"
+            }
+          ],
+          "value": "Kent Quirk"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "guest"
+            },
+            {
+              "name": "href",
+              "value": "https://changelog.com/person/weironiottan"
+            },
+            {
+              "name": "img",
+              "value": "https://cdn.changelog.com/uploads/avatars/people/WoJ5o/avatar_large.jpeg?v=63901086006"
+            }
+          ],
+          "value": "Christian Gabrielsson"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "text/html"
+            },
+            {
+              "name": "url",
+              "value": "https://changelog.com/gotime/339/transcript"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "application/json+chapters"
+            },
+            {
+              "name": "url",
+              "value": "https://changelog.com/gotime/339/chapters"
+            }
+          ]
+        },
+        {
+          "space": "http://podlove.org/simple-chapters",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "version",
+              "value": "1.1"
+            }
+          ],
+          "children": [
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "0"
+                },
+                {
+                  "name": "title",
+                  "value": "It's Go time!"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "47"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: Timescale"
+                },
+                {
+                  "name": "href",
+                  "value": "https://www.timescale.com"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "188"
+                },
+                {
+                  "name": "title",
+                  "value": "Meet the guests"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "346"
+                },
+                {
+                  "name": "title",
+                  "value": "Proposing Go"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "595"
+                },
+                {
+                  "name": "title",
+                  "value": "The innovator's dilemma"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "973"
+                },
+                {
+                  "name": "title",
+                  "value": "A fresh perspective"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1403"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: Retool"
+                },
+                {
+                  "name": "href",
+                  "value": "https://retool.com/changelog"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1505"
+                },
+                {
+                  "name": "title",
+                  "value": "Do languages matter?"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "1805"
+                },
+                {
+                  "name": "title",
+                  "value": "Do you sense the fanaticism"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2657"
+                },
+                {
+                  "name": "title",
+                  "value": "Go's future"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "2950"
+                },
+                {
+                  "name": "title",
+                  "value": "Sponsor: JetBrains"
+                },
+                {
+                  "name": "href",
+                  "value": "https://www.bytesizego.com/goland"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3141"
+                },
+                {
+                  "name": "title",
+                  "value": "Unpopular opinions!"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3171"
+                },
+                {
+                  "name": "title",
+                  "value": "Christian's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3234"
+                },
+                {
+                  "name": "title",
+                  "value": "Kent's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3306"
+                },
+                {
+                  "name": "title",
+                  "value": "Johnny's unpop"
+                }
+              ]
+            },
+            {
+              "space": "http://podlove.org/simple-chapters",
+              "name": "chapter",
+              "attrs": [
+                {
+                  "name": "start",
+                  "value": "3559"
+                },
+                {
+                  "name": "title",
+                  "value": "Outro"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "socialInteract",
+          "attrs": [
+            {
+              "name": "protocol",
+              "value": "activitypub"
+            },
+            {
+              "name": "uri",
+              "value": "https://changelog.social/@gotime/113630718560020202"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "format": "rss",
+  "version": "2.0"
+}

@@ -1,0 +1,2230 @@
+{
+  "title": "Podcasting 2.0 Namespace Example",
+  "description": "This is a fake show that exists only as an example of the \"podcast\" namespace tag usage.",
+  "link": "https://example.com/podcast",
+  "links": [
+    {
+      "href": "https://example.com/podcast",
+      "rel": "alternate"
+    }
+  ],
+  "updated": "2026-01-21T14:38:48+01:00",
+  "updatedRaw": "Wed, 21 Jan 2026 14:38:48 +0100",
+  "published": "2020-10-09T04:30:38Z",
+  "publishedRaw": "Fri, 09 Oct 2020 04:30:38 GMT",
+  "authors": [
+    {
+      "name": "John Doe",
+      "email": "john@example.com"
+    }
+  ],
+  "language": "en-US",
+  "image": {
+    "url": "https://example.com/images/pci_avatar-massive.jpg",
+    "title": "Podcasting 2.0 Namespace Example"
+  },
+  "copyright": "Podcast Index LLC 2026",
+  "generator": "Freedom Controller/2025.12.11 +(https://example.com/generator)",
+  "categories": [
+    {
+      "term": "Technology"
+    },
+    {
+      "term": "News"
+    },
+    {
+      "term": "Tech News"
+    }
+  ],
+  "extensions": [
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "guid",
+      "value": "95ba3425-022d-5359-9326-eb77d8bcb15a"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "license",
+      "attrs": [
+        {
+          "name": "url",
+          "value": "https://example.org/mypodcastlicense/full.pdf"
+        }
+      ],
+      "value": "my-podcast-license-v1"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "locked",
+      "attrs": [
+        {
+          "name": "owner",
+          "value": "podcastowner@example.com"
+        }
+      ],
+      "value": "yes"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "block",
+      "value": "yes"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "block",
+      "attrs": [
+        {
+          "name": "id",
+          "value": "google"
+        }
+      ],
+      "value": "no"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "block",
+      "attrs": [
+        {
+          "name": "id",
+          "value": "amazon"
+        }
+      ],
+      "value": "no"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "funding",
+      "attrs": [
+        {
+          "name": "url",
+          "value": "https://example.com/donate"
+        }
+      ],
+      "value": "Support the show!"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "location",
+      "attrs": [
+        {
+          "name": "rel",
+          "value": "creator"
+        },
+        {
+          "name": "geo",
+          "value": "geo:30.2672,97.7431"
+        },
+        {
+          "name": "osm",
+          "value": "R113314"
+        },
+        {
+          "name": "country",
+          "value": "US"
+        }
+      ],
+      "value": "Austin, TX"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "medium",
+      "value": "podcast"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "author",
+      "value": "john@example.com (John Doe)"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "explicit",
+      "value": "false"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "type",
+      "value": "episodic"
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "category",
+      "attrs": [
+        {
+          "name": "text",
+          "value": "Technology"
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "category",
+      "attrs": [
+        {
+          "name": "text",
+          "value": "News"
+        }
+      ],
+      "children": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "category",
+          "attrs": [
+            {
+              "name": "text",
+              "value": "Tech News"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "owner",
+      "children": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "name",
+          "value": "John Doe"
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "email",
+          "value": "johndoe@example.com"
+        }
+      ]
+    },
+    {
+      "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+      "prefix": "itunes",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://example.com/images/pci_avatar-massive.jpg"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://example.com/images/show/pci_avatar-massive.png"
+        },
+        {
+          "name": "alt",
+          "value": "image description for accesibility and bots"
+        },
+        {
+          "name": "purpose",
+          "value": "artwork"
+        },
+        {
+          "name": "aspect-ratio",
+          "value": "1/1"
+        },
+        {
+          "name": "width",
+          "value": "3000"
+        },
+        {
+          "name": "type",
+          "value": "image/png"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://example.com/images/show/pci_avatar-massive_1200x630.webp"
+        },
+        {
+          "name": "alt",
+          "value": "image description for accesibility and bots"
+        },
+        {
+          "name": "purpose",
+          "value": "social"
+        },
+        {
+          "name": "aspect-ratio",
+          "value": "1.9"
+        },
+        {
+          "name": "width",
+          "value": "1200"
+        },
+        {
+          "name": "height",
+          "value": "630"
+        },
+        {
+          "name": "type",
+          "value": "image/webp"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://example.com/images/show/pci_avatar-massive_512x512.webp"
+        },
+        {
+          "name": "alt",
+          "value": "image description for accesibility and bots"
+        },
+        {
+          "name": "purpose",
+          "value": "icon"
+        },
+        {
+          "name": "aspect-ratio",
+          "value": "1/1"
+        },
+        {
+          "name": "width",
+          "value": "512"
+        },
+        {
+          "name": "type",
+          "value": "image/webp"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "image",
+      "attrs": [
+        {
+          "name": "href",
+          "value": "https://example.com/images/show/pci_avatar-massive_2560x1440.webp"
+        },
+        {
+          "name": "alt",
+          "value": "image description for accesibility and bots"
+        },
+        {
+          "name": "purpose",
+          "value": "banner"
+        },
+        {
+          "name": "aspect-ratio",
+          "value": "16/9"
+        },
+        {
+          "name": "width",
+          "value": "2560"
+        },
+        {
+          "name": "height",
+          "value": "1440"
+        },
+        {
+          "name": "type",
+          "value": "image/webp"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "value",
+      "attrs": [
+        {
+          "name": "type",
+          "value": "lightning"
+        },
+        {
+          "name": "method",
+          "value": "keysend"
+        },
+        {
+          "name": "suggested",
+          "value": "0.00000005000"
+        }
+      ],
+      "children": [
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "valueRecipient",
+          "attrs": [
+            {
+              "name": "name",
+              "value": "podcaster"
+            },
+            {
+              "name": "type",
+              "value": "node"
+            },
+            {
+              "name": "address",
+              "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+            },
+            {
+              "name": "split",
+              "value": "99"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "valueRecipient",
+          "attrs": [
+            {
+              "name": "name",
+              "value": "hosting company"
+            },
+            {
+              "name": "type",
+              "value": "node"
+            },
+            {
+              "name": "address",
+              "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+            },
+            {
+              "name": "split",
+              "value": "1"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "trailer",
+      "attrs": [
+        {
+          "name": "pubdate",
+          "value": "Thu, 01 Apr 2021 08:00:00 EST"
+        },
+        {
+          "name": "url",
+          "value": "https://example.org/trailers/teaser"
+        },
+        {
+          "name": "length",
+          "value": "12345678"
+        },
+        {
+          "name": "type",
+          "value": "audio/mp3"
+        }
+      ],
+      "value": "Coming April 1st, 2021"
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "liveItem",
+      "attrs": [
+        {
+          "name": "status",
+          "value": "live"
+        },
+        {
+          "name": "start",
+          "value": "2021-09-26T07:30:00.000-0600"
+        },
+        {
+          "name": "end",
+          "value": "2021-09-26T09:30:00.000-0600"
+        }
+      ],
+      "children": [
+        {
+          "name": "title",
+          "value": "Podcasting 2.0 Live Show"
+        },
+        {
+          "name": "description",
+          "value": "A look into the future of podcasting and how we get to Podcasting 2.0!"
+        },
+        {
+          "name": "link",
+          "value": "https://example.com/podcast/live"
+        },
+        {
+          "name": "guid",
+          "attrs": [
+            {
+              "name": "isPermaLink",
+              "value": "true"
+            }
+          ],
+          "value": "https://example.com/live"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "length",
+              "value": "312"
+            },
+            {
+              "name": "default",
+              "value": "true"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/pc20/livestream"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "enclosure",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/pc20/livestream?format=.mp3"
+            },
+            {
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "length",
+              "value": "312"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "contentLink",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://www.youtube.com/pc20/livestream"
+            }
+          ],
+          "value": "YouTube!"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "contentLink",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://www.twitch.tv/pc20/livestream"
+            }
+          ],
+          "value": "Twitch!"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chat",
+          "attrs": [
+            {
+              "name": "server",
+              "value": "irc.zeronode.net"
+            },
+            {
+              "name": "protocol",
+              "value": "irc"
+            },
+            {
+              "name": "accountId",
+              "value": "@jsmith"
+            },
+            {
+              "name": "space",
+              "value": "#myawesomepodcast"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "chat",
+      "attrs": [
+        {
+          "name": "server",
+          "value": "example.com"
+        },
+        {
+          "name": "protocol",
+          "value": "matrix"
+        },
+        {
+          "name": "accountId",
+          "value": "@bob:example.com"
+        },
+        {
+          "name": "space",
+          "value": "#general:example.com"
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "publisher",
+      "children": [
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "remoteItem",
+          "attrs": [
+            {
+              "name": "medium",
+              "value": "publisher"
+            },
+            {
+              "name": "feedGuid",
+              "value": "000000a0-aaa5-bbbf-b765-6333d449661a"
+            },
+            {
+              "name": "feedUrl",
+              "value": "https://publisherexample.xml"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "podroll",
+      "children": [
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "remoteItem",
+          "attrs": [
+            {
+              "name": "feedGuid",
+              "value": "917393e3-1b1e-5cef-ace4-edaa54e1f810"
+            },
+            {
+              "name": "feedUrl",
+              "value": "https://feeds.podcastindex.org/pc20.xml"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "remoteItem",
+          "attrs": [
+            {
+              "name": "feedGuid",
+              "value": "396d9ae0-da7e-5557-b894-b606231fa3ea"
+            },
+            {
+              "name": "feedUrl",
+              "value": "https://feedurl.example.rss"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "space": "https://podcastindex.org/namespace/1.0",
+      "prefix": "podcast",
+      "name": "podping",
+      "attrs": [
+        {
+          "name": "usesPodping",
+          "value": "true"
+        }
+      ]
+    }
+  ],
+  "items": [
+    {
+      "id": "https://example.com/ep0003",
+      "title": "Episode 3 - The Future",
+      "description": "\u003cp\u003eA look into the future of podcasting and how we get to Podcasting 2.0!\u003c/p\u003e",
+      "link": "https://example.com/podcast/ep0003",
+      "links": [
+        {
+          "href": "https://example.com/podcast/ep0003",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2020-10-09T04:30:38Z",
+      "publishedRaw": "Fri, 09 Oct 2020 04:30:38 GMT",
+      "authors": [
+        {
+          "name": "John Doe",
+          "email": "john@example.com"
+        }
+      ],
+      "image": {
+        "url": "https://example.com/ep0003/artMd.jpg"
+      },
+      "enclosures": [
+        {
+          "url": "https://example.com/file-03.mp3",
+          "type": "audio/mpeg",
+          "length": 43200000
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://example.com/ep0003/artMd.jpg"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://example.com/images/ep3/pci_avatar-massive.png"
+            },
+            {
+              "name": "alt",
+              "value": "image description for accesibility and bots"
+            },
+            {
+              "name": "purpose",
+              "value": "artwork"
+            },
+            {
+              "name": "aspect-ratio",
+              "value": "1/1"
+            },
+            {
+              "name": "width",
+              "value": "3000"
+            },
+            {
+              "name": "type",
+              "value": "image/png"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://example.com/images/ep3/pci_avatar-massive_1200x630.webp"
+            },
+            {
+              "name": "alt",
+              "value": "image description for accesibility and bots"
+            },
+            {
+              "name": "purpose",
+              "value": "social"
+            },
+            {
+              "name": "aspect-ratio",
+              "value": "1.9"
+            },
+            {
+              "name": "width",
+              "value": "1200"
+            },
+            {
+              "name": "height",
+              "value": "630"
+            },
+            {
+              "name": "type",
+              "value": "image/webp"
+            }
+          ]
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "explicit",
+          "value": "false"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "season",
+          "attrs": [
+            {
+              "name": "name",
+              "value": "Podcasting 2.0"
+            }
+          ],
+          "value": "1"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "episode",
+          "value": "3"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep3_chapters.json"
+            },
+            {
+              "name": "type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "soundbite",
+          "attrs": [
+            {
+              "name": "startTime",
+              "value": "33.833"
+            },
+            {
+              "name": "duration",
+              "value": "60.0"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep3/transcript.txt"
+            },
+            {
+              "name": "type",
+              "value": "text/plain"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/episode1/transcript.vtt"
+            },
+            {
+              "name": "type",
+              "value": "text/vtt"
+            },
+            {
+              "name": "language",
+              "value": "es"
+            },
+            {
+              "name": "rel",
+              "value": "captions"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://www.podchaser.com/creators/adam-curry-107ZzmWE5f"
+            },
+            {
+              "name": "img",
+              "value": "https://example.com/images/adamcurry.jpg"
+            }
+          ],
+          "value": "Adam Curry"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "guest"
+            },
+            {
+              "name": "href",
+              "value": "https://github.com/daveajones/"
+            },
+            {
+              "name": "img",
+              "value": "https://example.com/images/davejones.jpg"
+            }
+          ],
+          "value": "Dave Jones"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "group",
+              "value": "visuals"
+            },
+            {
+              "name": "role",
+              "value": "cover art designer"
+            },
+            {
+              "name": "href",
+              "value": "https://example.com/artist/beckysmith"
+            }
+          ],
+          "value": "Becky Smith"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "location",
+          "attrs": [
+            {
+              "name": "rel",
+              "value": "subject"
+            },
+            {
+              "name": "geo",
+              "value": "geo:33.5159981,-86.8146098"
+            },
+            {
+              "name": "osm",
+              "value": "R6930627"
+            },
+            {
+              "name": "country",
+              "value": "US"
+            }
+          ],
+          "value": "Birmingham Civil Rights Museum"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "length",
+              "value": "43200000"
+            },
+            {
+              "name": "bitrate",
+              "value": "128000"
+            },
+            {
+              "name": "default",
+              "value": "true"
+            },
+            {
+              "name": "title",
+              "value": "Standard"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-03.mp3"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomMpegFile03"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "32400000"
+            },
+            {
+              "name": "bitrate",
+              "value": "96000"
+            },
+            {
+              "name": "title",
+              "value": "High quality"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-high-03.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomHighBitrateOpusFile03"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/aac"
+            },
+            {
+              "name": "length",
+              "value": "54000000"
+            },
+            {
+              "name": "bitrate",
+              "value": "160000"
+            },
+            {
+              "name": "title",
+              "value": "High quality AAC"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-proprietary-03.aac"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomProprietaryAACFile03"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "5400000"
+            },
+            {
+              "name": "bitrate",
+              "value": "16000"
+            },
+            {
+              "name": "title",
+              "value": "Low bandwidth"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-low-03.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomLowBitrateOpusFile03"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "video/mp4"
+            },
+            {
+              "name": "length",
+              "value": "7924786"
+            },
+            {
+              "name": "bitrate",
+              "value": "511276.52"
+            },
+            {
+              "name": "height",
+              "value": "720"
+            },
+            {
+              "name": "title",
+              "value": "Video version"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-720.mp4"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://QmX33FYehk6ckGQ6g1D9D3FqZPix5JpKstKQKbaS8quUFb"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "integrity",
+              "attrs": [
+                {
+                  "name": "type",
+                  "value": "sri"
+                },
+                {
+                  "name": "value",
+                  "value": "sha384-ExVqijgYHm15PqQqdXfW95x+Rs6C+d6E/ICxyQOeFevnxNLR/wtJNrNYTjIysUBo"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "value",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "lightning"
+            },
+            {
+              "name": "method",
+              "value": "keysend"
+            },
+            {
+              "name": "suggested",
+              "value": "0.00000005000"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "podcaster"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+                },
+                {
+                  "name": "split",
+                  "value": "49"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "hosting company"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+                },
+                {
+                  "name": "split",
+                  "value": "1"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "Gigi (Guest)"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "02e12fea95f576a680ec1938b7ed98ef0855eadeced493566877d404e404bfbf52"
+                },
+                {
+                  "name": "split",
+                  "value": "50"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "socialInteract",
+          "attrs": [
+            {
+              "name": "priority",
+              "value": "1"
+            },
+            {
+              "name": "uri",
+              "value": "https://podcastindex.social/@dave/105079274766075912"
+            },
+            {
+              "name": "protocol",
+              "value": "activitypub"
+            },
+            {
+              "name": "accountId",
+              "value": "@dave"
+            },
+            {
+              "name": "accountUrl",
+              "value": "https://podcastindex.social/@dave"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "socialInteract",
+          "attrs": [
+            {
+              "name": "priority",
+              "value": "2"
+            },
+            {
+              "name": "uri",
+              "value": "https://twitter.com/PodcastindexOrg/status/1507120226361647115"
+            },
+            {
+              "name": "protocol",
+              "value": "twitter"
+            },
+            {
+              "name": "accountId",
+              "value": "@podcastindexorg"
+            },
+            {
+              "name": "accountUrl",
+              "value": "https://twitter.com/PodcastindexOrg"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "https://example.com/ep0002",
+      "title": "Episode 2 - The Present",
+      "description": "\u003cp\u003eWhere are we at now in the podcasting era. What are the current challenges?\u003c/p\u003e",
+      "link": "https://example.com/podcast/ep0002",
+      "links": [
+        {
+          "href": "https://example.com/podcast/ep0002",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2020-10-08T04:30:38Z",
+      "publishedRaw": "Thu, 08 Oct 2020 04:30:38 GMT",
+      "authors": [
+        {
+          "name": "John Doe",
+          "email": "john@example.com"
+        }
+      ],
+      "image": {
+        "url": "https://example.com/ep0002/artMd.jpg"
+      },
+      "enclosures": [
+        {
+          "url": "https://example.com/file-02.mp3",
+          "type": "audio/mpeg",
+          "length": 43113000
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://example.com/ep0002/artMd.jpg"
+            }
+          ]
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "explicit",
+          "value": "false"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "season",
+          "attrs": [
+            {
+              "name": "name",
+              "value": "Podcasting 2.0"
+            }
+          ],
+          "value": "1"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "episode",
+          "value": "2"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep2_chapters.json"
+            },
+            {
+              "name": "type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "soundbite",
+          "attrs": [
+            {
+              "name": "startTime",
+              "value": "45.4"
+            },
+            {
+              "name": "duration",
+              "value": "56.0"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep2/transcript.txt"
+            },
+            {
+              "name": "type",
+              "value": "text/plain"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://en.wikipedia.org/wiki/Adam_Curry"
+            },
+            {
+              "name": "img",
+              "value": "http://example.com/images/adamcurry.jpg"
+            }
+          ],
+          "value": "Adam Curry"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "guest"
+            },
+            {
+              "name": "href",
+              "value": "https://example.com/blog/daveajones/"
+            },
+            {
+              "name": "img",
+              "value": "https://example.com/images/davejones.jpg"
+            }
+          ],
+          "value": "Dave Jones"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "group",
+              "value": "visuals"
+            },
+            {
+              "name": "role",
+              "value": "cover art designer"
+            },
+            {
+              "name": "href",
+              "value": "https://example.com/artist/marcusbrown"
+            }
+          ],
+          "value": "Marcus Brown"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "location",
+          "attrs": [
+            {
+              "name": "rel",
+              "value": "creator"
+            },
+            {
+              "name": "geo",
+              "value": "geo:51.5718706,-0.7769654"
+            },
+            {
+              "name": "osm",
+              "value": "R3727240"
+            },
+            {
+              "name": "country",
+              "value": "GB"
+            }
+          ],
+          "value": "Marlow"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "location",
+          "attrs": [
+            {
+              "name": "rel",
+              "value": "subject"
+            },
+            {
+              "name": "geo",
+              "value": "geo:-27.8611449,153.3162701"
+            },
+            {
+              "name": "osm",
+              "value": "R16317988"
+            },
+            {
+              "name": "country",
+              "value": "AU"
+            }
+          ],
+          "value": "Dreamworld"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "length",
+              "value": "43200000"
+            },
+            {
+              "name": "bitrate",
+              "value": "128000"
+            },
+            {
+              "name": "default",
+              "value": "true"
+            },
+            {
+              "name": "title",
+              "value": "Standard"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-02.mp3"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomMpegFile02"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "32400000"
+            },
+            {
+              "name": "bitrate",
+              "value": "96000"
+            },
+            {
+              "name": "title",
+              "value": "High quality"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-high-02.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomHighBitrateOpusFile02"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/aac"
+            },
+            {
+              "name": "length",
+              "value": "54000000"
+            },
+            {
+              "name": "bitrate",
+              "value": "160000"
+            },
+            {
+              "name": "title",
+              "value": "High quality AAC"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-proprietary-02.aac"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomProprietaryAACFile02"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "5400000"
+            },
+            {
+              "name": "bitrate",
+              "value": "16000"
+            },
+            {
+              "name": "title",
+              "value": "Low bandwidth"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-low-02.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomLowBitrateOpusFile02"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "value",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "lightning"
+            },
+            {
+              "name": "method",
+              "value": "keysend"
+            },
+            {
+              "name": "suggested",
+              "value": "0.00000005000"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "podcaster"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+                },
+                {
+                  "name": "split",
+                  "value": "49"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "hosting company"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "036557ea56b3b86f08be31bcd2557cae8021b0e3a9413f0c0e52625c6696972e57"
+                },
+                {
+                  "name": "split",
+                  "value": "1"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "valueRecipient",
+              "attrs": [
+                {
+                  "name": "name",
+                  "value": "Paul Itoi (Guest)"
+                },
+                {
+                  "name": "type",
+                  "value": "node"
+                },
+                {
+                  "name": "address",
+                  "value": "03a9a8d953fe747d0dd94dd3c567ddc58451101e987e2d2bf7a4d1e10a2c89ff38"
+                },
+                {
+                  "name": "split",
+                  "value": "50"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "https://example.com/ep0001",
+      "title": "Episode 1 - The Past",
+      "description": "\u003cp\u003eHow did podcasting get started? What was it like in the beginning?\u003c/p\u003e",
+      "link": "https://example.com/podcast/ep0001",
+      "links": [
+        {
+          "href": "https://example.com/podcast/ep0001",
+          "rel": "alternate"
+        }
+      ],
+      "published": "2020-10-07T04:30:38Z",
+      "publishedRaw": "Wed, 07 Oct 2020 04:30:38 GMT",
+      "authors": [
+        {
+          "name": "John Doe",
+          "email": "john@example.com"
+        }
+      ],
+      "image": {
+        "url": "https://example.com/ep0001/artMd.jpg"
+      },
+      "enclosures": [
+        {
+          "url": "https://example.com/file-01.mp3",
+          "type": "audio/mpeg",
+          "length": 43111403
+        }
+      ],
+      "extensions": [
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "image",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "https://example.com/ep0001/artMd.jpg"
+            }
+          ]
+        },
+        {
+          "space": "http://www.itunes.com/dtds/podcast-1.0.dtd",
+          "prefix": "itunes",
+          "name": "explicit",
+          "value": "false"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "season",
+          "attrs": [
+            {
+              "name": "name",
+              "value": "Podcasting 2.0"
+            }
+          ],
+          "value": "1"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "episode",
+          "value": "1"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "chapters",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep1_chapters.json"
+            },
+            {
+              "name": "type",
+              "value": "application/json"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "soundbite",
+          "attrs": [
+            {
+              "name": "startTime",
+              "value": "29.32"
+            },
+            {
+              "name": "duration",
+              "value": "34.0"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "transcript",
+          "attrs": [
+            {
+              "name": "url",
+              "value": "https://example.com/ep1/transcript.txt"
+            },
+            {
+              "name": "type",
+              "value": "text/plain"
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "href",
+              "value": "http://blog.curry.com/"
+            },
+            {
+              "name": "img",
+              "value": "http://example.com/images/adamcurry.jpg"
+            }
+          ],
+          "value": "Adam Curry"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "role",
+              "value": "guest"
+            },
+            {
+              "name": "href",
+              "value": "https://www.imdb.com/name/nm0427852888/"
+            },
+            {
+              "name": "img",
+              "value": "https://example.com/images/davejones.jpg"
+            }
+          ],
+          "value": "Dave Jones"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "person",
+          "attrs": [
+            {
+              "name": "group",
+              "value": "visuals"
+            },
+            {
+              "name": "role",
+              "value": "cover art designer"
+            },
+            {
+              "name": "href",
+              "value": "https://example.com/artist/jebickmorton"
+            }
+          ],
+          "value": "Jebick Morton"
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/mpeg"
+            },
+            {
+              "name": "length",
+              "value": "43203200"
+            },
+            {
+              "name": "bitrate",
+              "value": "128000"
+            },
+            {
+              "name": "default",
+              "value": "true"
+            },
+            {
+              "name": "title",
+              "value": "Standard"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-01.mp3"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomMpegFile01"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "32406000"
+            },
+            {
+              "name": "bitrate",
+              "value": "96000"
+            },
+            {
+              "name": "title",
+              "value": "High quality"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-high-01.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomHighBitrateOpusFile01"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/aac"
+            },
+            {
+              "name": "length",
+              "value": "5400300"
+            },
+            {
+              "name": "bitrate",
+              "value": "160000"
+            },
+            {
+              "name": "title",
+              "value": "High quality AAC"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-proprietary-01.aac"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomProprietaryAACFile01"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "space": "https://podcastindex.org/namespace/1.0",
+          "prefix": "podcast",
+          "name": "alternateEnclosure",
+          "attrs": [
+            {
+              "name": "type",
+              "value": "audio/opus"
+            },
+            {
+              "name": "length",
+              "value": "5042000"
+            },
+            {
+              "name": "bitrate",
+              "value": "16000"
+            },
+            {
+              "name": "title",
+              "value": "Low bandwidth"
+            }
+          ],
+          "children": [
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "https://example.com/file-low-01.opus"
+                }
+              ]
+            },
+            {
+              "space": "https://podcastindex.org/namespace/1.0",
+              "prefix": "podcast",
+              "name": "source",
+              "attrs": [
+                {
+                  "name": "uri",
+                  "value": "ipfs://someRandomLowBitrateOpusFile01"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "format": "rss",
+  "version": "2.0"
+}

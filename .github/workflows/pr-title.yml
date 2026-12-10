@@ -30,9 +30,10 @@ jobs:
           scopes: |
             rss
             atom
-            json
-            extensions
-            translator
+            jsonfeed
+            ext
+            xml
+            date
             parser
             docs
             deps
