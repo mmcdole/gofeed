@@ -6,8 +6,6 @@
 
 `gofeed` is a robust RSS, Atom, and JSON Feed parser for Go. It detects the feed format automatically, handles the quirks of real-world feeds, and returns a single universal `Feed` struct.
 
-> **Upgrading from v1?** See [MIGRATING.md](MIGRATING.md). The v1 release line is preserved on the [`v1`](https://github.com/mmcdole/gofeed/tree/v1) branch.
-
 ## Supported Formats
 
 - **RSS** 0.9, 1.0 (RDF), and 2.0
@@ -16,7 +14,7 @@
 
 ## Built for Real-World Feeds
 
-Feeds in the wild rarely follow the spec. `gofeed` handles common quirks out of the box:
+`gofeed` handles the messy edge cases common in real-world feeds:
 
 - **Non-standard markup & types:** handles unescaped HTML tags, HTML entities, illegal XML 1.0 control characters, undeclared namespace prefixes, and loose JSON Feed field types (like numeric IDs or stringified byte sizes).
 - **Messy encodings:** detects and transcodes BOMs, UTF-16/UTF-32, XML prolog charsets, and HTTP `Content-Type` encodings (ISO-8859-1, Windows-1252, Shift-JIS, etc.) to UTF-8.
@@ -144,6 +142,10 @@ jsonFeed, err := jsonfeed.Parse(r)
 ```
 
 `jsonfeed` and `ext/*` depend only on the Go standard library.
+
+## Upgrading from v1
+
+See [MIGRATING.md](MIGRATING.md) for v1-to-v2 changes. The v1 release line is preserved on the [`v1`](https://github.com/mmcdole/gofeed/tree/v1) branch.
 
 ## Dependencies
 
