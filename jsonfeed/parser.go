@@ -223,7 +223,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 		// whether the document is actually a syntactically valid non-feed JSON
 		// object before surfacing the field error.
 		var syn *json.SyntaxError
-		if !validVersion && !errors.As(err, &syn) && !errors.Is(err, io.ErrUnexpectedEOF) {
+		if !validVersion && !errors.Is(err, errSkipDepth) && !errors.As(err, &syn) && !errors.Is(err, io.ErrUnexpectedEOF) {
 			hasVer, scanErr := scanRootVersion(data)
 			if scanErr != nil {
 				return nil, scanErr
@@ -641,28 +641,33 @@ func skipJSONValue(dec *json.Decoder) error {
 	return skipTokenRemainder(dec, tok)
 }
 
-func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
-	switch tok {
-	case json.Delim('{'):
-		return skipAfterDelim(dec, '}')
-	case json.Delim('['):
-		return skipAfterDelim(dec, ']')
-	}
-	return nil
-}
+// Bound nesting within a skipped value even when Decoder.Token has no depth limit.
+const maxSkipDepth = 10_000
 
-func skipAfterDelim(dec *json.Decoder, closeDelim rune) error {
-	for dec.More() {
-		if closeDelim == '}' {
-			if _, err := nextToken(dec); err != nil {
-				return err
-			}
-		}
-		if err := skipJSONValue(dec); err != nil {
+var errSkipDepth = errors.New("jsonfeed: exceeded maximum nesting depth")
+
+func skipTokenRemainder(dec *json.Decoder, tok json.Token) error {
+	if tok != json.Delim('{') && tok != json.Delim('[') {
+		return nil
+	}
+
+	// Token validates matching delimiters. Count only open containers.
+	for depth := 1; depth > 0; {
+		tok, err := nextToken(dec)
+		if err != nil {
 			return err
 		}
+		switch tok {
+		case json.Delim('{'), json.Delim('['):
+			depth++
+			if depth > maxSkipDepth {
+				return errSkipDepth
+			}
+		case json.Delim('}'), json.Delim(']'):
+			depth--
+		}
 	}
-	return expectDelim(dec, closeDelim)
+	return nil
 }
 
 func isJSONFeedVersion(raw string) bool {

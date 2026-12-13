@@ -291,3 +291,28 @@ func TestParser_AllFieldsBaseURLAndCoercion(t *testing.T) {
 		}
 	}
 }
+
+func TestParser_SkipNestedValues(t *testing.T) {
+	const root = `{"version":"https://jsonfeed.org/version/1",`
+	f, err := jsonfeed.ParseString(root + `"unknown":[{},{"a":[1,null,"}"]}],"title":"after"}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Title != "after" {
+		t.Fatalf("title after skipped value = %q", f.Title)
+	}
+
+	deep := strings.Repeat("[", 10_001) + strings.Repeat("]", 10_001)
+	for name, input := range map[string]string{
+		"root array":    deep,
+		"unknown field": root + `"unknown":` + deep + `}`,
+		"coercion":      root + `"expired":` + deep + `}`,
+		"version scan":  `{"author":false,"unknown":` + deep + `}`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := jsonfeed.ParseString(input); err == nil || errors.Is(err, jsonfeed.ErrNotJSONFeed) {
+				t.Fatalf("expected nesting error, got %v", err)
+			}
+		})
+	}
+}
