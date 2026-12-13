@@ -1386,18 +1386,20 @@ func TestMediaDescriptionFallback(t *testing.T) {
 	if f.Items[0].Description != "Full video description here." {
 		t.Errorf("Items[0].Description = %q, want YouTube media:description", f.Items[0].Description)
 	}
-	if f.Items[0].Image.URL != "https://i.ytimg.com/vi/abc123/hqdefault.jpg" {
+	if f.Items[0].Image != (gofeed.Image{URL: "https://i.ytimg.com/vi/abc123/hqdefault.jpg", Width: 480, Height: 360}) {
 		t.Errorf("Items[0].Image = %+v", f.Items[0].Image)
 	}
 	if f.Items[1].Description != "Atom summary" {
 		t.Errorf("Items[1].Description = %q, want Atom summary", f.Items[1].Description)
 	}
 
-	rssMedia := `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/">
+	rssMedia := `<rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/" xmlns:itunes="http://www.itunes.com/dtds/podcast-1.0.dtd">
 		<channel>
 			<title>Video RSS</title>
 			<item>
 				<title>Clip 1</title>
+				<itunes:image href="https://example.org/cover.jpg"/>
+				<media:thumbnail url="https://example.org/thumb.jpg"/>
 				<media:content url="https://example.org/v.mp4" type="video/mp4">
 					<media:description>Nested content description</media:description>
 				</media:content>
@@ -1409,7 +1411,10 @@ func TestMediaDescriptionFallback(t *testing.T) {
 		t.Fatalf("ParseString rss: %v", err)
 	}
 	if len(rf.Items) != 1 || rf.Items[0].Description != "Nested content description" {
-		t.Errorf("RSS Item.Description = %q, want Nested content description", rf.Items[0].Description)
+		t.Fatalf("unexpected RSS items: %+v", rf.Items)
+	}
+	if rf.Items[0].Image.URL != "https://example.org/cover.jpg" {
+		t.Errorf("expected iTunes image to win over media thumbnail, got %+v", rf.Items[0].Image)
 	}
 }
 
