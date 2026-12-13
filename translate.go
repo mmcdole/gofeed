@@ -100,9 +100,6 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 	if item.Description == "" {
 		item.Description = atomExtTextOrXHTML(ri.Extensions, "summary")
 	}
-	if item.Description == "" {
-		item.Description = mediaFirstDescription(ri.Extensions)
-	}
 	if item.Content != "" {
 		item.ContentType = "text/html"
 	} else {
@@ -166,7 +163,7 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 		})
 	}
 
-	item.Image = translateItemImage(it.Image, ri.Extensions, item.Enclosures)
+	applyItemMedia(&item, it.Image)
 	return item
 }
 
@@ -430,10 +427,7 @@ func translateAtomEntry(e *atom.Entry, feedAuthors []Person) Item {
 	}
 
 	it, _ := itunes.DecodeItem(e.Extensions)
-	if item.Description == "" {
-		item.Description = mediaFirstDescription(e.Extensions)
-	}
-	item.Image = translateItemImage(it.Image, e.Extensions, item.Enclosures)
+	applyItemMedia(&item, it.Image)
 	return item
 }
 
@@ -820,14 +814,22 @@ func canonicalAtomRel(rel string) string {
 	return rel
 }
 
-func translateItemImage(itunesImg string, exts ext.Extensions, enclosures []Enclosure) Image {
-	if itunesImg != "" {
-		return Image{URL: itunesImg}
+func applyItemMedia(item *Item, itunesImage string) {
+	var m media.Extension
+	if item.Description == "" || itunesImage == "" {
+		m, _ = media.Decode(item.Extensions)
 	}
-	if img := mediaFirstImage(exts); img.URL != "" {
-		return img
+	if item.Description == "" {
+		item.Description = mediaFirstDescription(m)
 	}
-	return firstImageEnclosure(enclosures)
+
+	if itunesImage != "" {
+		item.Image = Image{URL: itunesImage}
+	} else if img, ok := m.FirstImage(); ok {
+		item.Image = Image{URL: img.URL, Width: img.Width, Height: img.Height}
+	} else {
+		item.Image = firstImageEnclosure(item.Enclosures)
+	}
 }
 
 func firstImageEnclosure(enclosures []Enclosure) Image {
@@ -860,11 +862,7 @@ func mediaFirstImage(exts ext.Extensions) Image {
 	return Image{URL: img.URL, Width: img.Width, Height: img.Height}
 }
 
-func mediaFirstDescription(exts ext.Extensions) string {
-	m, ok := media.Decode(exts)
-	if !ok {
-		return ""
-	}
+func mediaFirstDescription(m media.Extension) string {
 	if m.Description != "" {
 		return m.Description
 	}
