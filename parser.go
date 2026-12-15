@@ -68,6 +68,7 @@ func NewParser(opts ...Option) *Parser {
 		)
 		p.jp = jsonfeed.NewParser(
 			jsonfeed.WithMaxDocumentSize(-1),
+			jsonfeed.WithMaxDepth(p.cfg.MaxDepth),
 			jsonfeed.WithDateParser(p.cfg.DateParser),
 		)
 	}
@@ -298,8 +299,9 @@ func WithMaxDocumentSize(n int64) Option {
 	}
 }
 
-// WithMaxDepth sets the maximum XML element nesting depth.
-// 0 uses the default (128); negative values disable the limit.
+// WithMaxDepth sets the maximum nesting depth of XML elements or JSON objects and arrays.
+// The root counts as one. Zero uses 128. Negative values disable the configured
+// limit, but JSON still has a safety limit of 10,000 levels.
 func WithMaxDepth(n int) Option {
 	return func(p *Parser) {
 		p.cfg.MaxDepth = n

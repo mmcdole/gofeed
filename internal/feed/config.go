@@ -30,7 +30,7 @@ func (c *ParserConfig) maxDocumentSize() int64 {
 	return c.MaxBytes
 }
 
-// DepthLimit returns the effective XML nesting depth limit, or 0 when unlimited.
+// DepthLimit returns the effective nesting depth limit, or 0 when unlimited.
 func (c *ParserConfig) DepthLimit() int {
 	if c.MaxDepth < 0 {
 		return 0

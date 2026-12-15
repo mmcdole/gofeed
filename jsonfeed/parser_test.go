@@ -316,3 +316,62 @@ func TestParser_SkipNestedValues(t *testing.T) {
 		})
 	}
 }
+
+func TestParser_MaxDepth(t *testing.T) {
+	const root = `{"version":"https://jsonfeed.org/version/1",`
+	for _, tc := range []struct {
+		name   string
+		fields string
+		depth  int
+	}{
+		{"items", `"items":[{},{}]`, 3},
+		{"author", `"items":[{"authors":[{"name":"A"}]}]`, 5},
+		{"unknown", `"items":[{"other":{"a":[1]}}]`, 5},
+		{"coercion", `"expired":[{}]`, 3},
+		{"extension", `"items":[{"_x":{"a":[1],"b":[]}}]`, 5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			input := root + tc.fields + "}"
+			at := jsonfeed.NewParser(jsonfeed.WithMaxDepth(tc.depth))
+			if _, err := at.ParseString(input); err != nil {
+				t.Fatalf("at limit: %v", err)
+			}
+			below := jsonfeed.NewParser(jsonfeed.WithMaxDepth(tc.depth - 1))
+			if _, err := below.ParseString(input); !errors.Is(err, jsonfeed.ErrMaxDepthExceeded) {
+				t.Fatalf("over limit: got %v, want ErrMaxDepthExceeded", err)
+			}
+		})
+	}
+
+	p := jsonfeed.NewParser(jsonfeed.WithMaxDepth(1))
+	const raw = `"[[[{\""`
+	f, err := p.ParseString(root + `"_x":` + raw + "}")
+	if err != nil || string(f.Extensions["_x"]) != raw {
+		t.Fatalf("extension string should be preserved: feed=%v, err=%v", f, err)
+	}
+	if _, err := p.ParseString(`{"author":false,"other":[]}`); !errors.Is(err, jsonfeed.ErrMaxDepthExceeded) {
+		t.Fatalf("version scan: got %v, want ErrMaxDepthExceeded", err)
+	}
+}
+
+func TestParser_DepthDefaults(t *testing.T) {
+	nested := func(depth int) string {
+		return `{"version":"https://jsonfeed.org/version/1","other":` +
+			strings.Repeat("[", depth-1) + strings.Repeat("]", depth-1) + "}"
+	}
+	if _, err := jsonfeed.ParseString(nested(128)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := jsonfeed.ParseString(nested(129)); !errors.Is(err, jsonfeed.ErrMaxDepthExceeded) {
+		t.Fatalf("default: got %v, want ErrMaxDepthExceeded", err)
+	}
+	for _, limit := range []int{-1, 20_000} {
+		p := jsonfeed.NewParser(jsonfeed.WithMaxDepth(limit))
+		if _, err := p.ParseString(nested(10_000)); err != nil {
+			t.Fatalf("limit %d: %v", limit, err)
+		}
+		if _, err := p.ParseString(nested(10_001)); err == nil {
+			t.Fatalf("limit %d bypassed the safety ceiling", limit)
+		}
+	}
+}

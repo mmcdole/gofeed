@@ -20,7 +20,7 @@
 - **Messy encodings:** detects and transcodes BOMs, UTF-16/UTF-32, XML prolog charsets, and HTTP `Content-Type` encodings (ISO-8859-1, Windows-1252, Shift-JIS, etc.) to UTF-8.
 - **Inconsistent dates:** parses RFC 3339, RFC 5322, W3CDTF, and common CMS/human date formats, preserving the raw date string when a feed invents something new.
 - **Relative URLs & `xml:base`:** resolves relative links, enclosures, images, and inline HTML/XHTML attributes against `xml:base` and the feed URL.
-- **Safe defaults:** enforces document size (32 MiB) and XML nesting depth (128) limits out of the box so malformed or hostile feeds don't exhaust memory.
+- **Safe defaults:** limits documents to 32 MiB and nesting to 128 levels across RSS, Atom, and JSON Feed.
 
 ## Install
 
@@ -63,7 +63,7 @@ feed, err := gofeed.ParseString(feedData)
 
 ### Parser Options
 
-Create a `Parser` when you need custom size limits, XML depth limits, or date parsing. A `Parser` is safe to share across goroutines.
+Create a `Parser` when you need custom size limits, nesting depth limits, or date parsing. A `Parser` is safe to share across goroutines.
 
 ```go
 p := gofeed.NewParser(
@@ -77,6 +77,8 @@ feed, err := p.Parse(r,
 	gofeed.WithKeepSource(),
 )
 ```
+
+`WithMaxDepth` counts the root as one level. Each XML element, JSON object, or JSON array adds a level, including those inside extensions. Zero selects the default of 128. Negative values disable the configured limit. JSON retains a safety ceiling of 10,000 levels.
 
 Pass `WithKeepSource()` when you also want access to the underlying `*rss.Feed`, `*atom.Feed`, or `*jsonfeed.Feed` via `feed.RSS()`, `feed.Atom()`, or `feed.JSONFeed()`.
 

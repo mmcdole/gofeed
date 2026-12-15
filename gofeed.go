@@ -201,8 +201,7 @@ var (
 	// document size.
 	ErrDocumentTooLarge = feed.ErrDocumentTooLarge
 
-	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured
-	// maximum element depth.
+	// ErrMaxDepthExceeded is returned when document nesting exceeds the depth limit.
 	ErrMaxDepthExceeded = feed.ErrMaxDepthExceeded
 )
 

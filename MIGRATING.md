@@ -45,7 +45,7 @@ feed, err := gofeed.ParseResponse(resp)
 | v1 | v2 |
 | --- | --- |
 | `fp.MaxByteSize = n` (0 = unlimited) | `gofeed.NewParser(gofeed.WithMaxDocumentSize(n))` (0 = 32 MiB default, <0 = unlimited) |
-| (none) | `gofeed.NewParser(gofeed.WithMaxDepth(n))` (0 = 128 default, <0 = unlimited) |
+| (none) | `gofeed.NewParser(gofeed.WithMaxDepth(n))` (0 = 128 default, <0 disables the configurable limit, JSON capped at 10,000) |
 | (none) | `gofeed.NewParser(gofeed.WithDateParser(fn))` |
 | `fp.KeepOriginalFeed = true` + `feed.OriginalFeed()` | `gofeed.Parse(r, gofeed.WithKeepSource())` + `feed.RSS()`, `feed.Atom()`, `feed.JSONFeed()` |
 | (none) | `gofeed.WithBaseURL(u)`, `gofeed.WithContentType(ct)` |
