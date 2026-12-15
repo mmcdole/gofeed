@@ -242,6 +242,30 @@ func TestParse_DefaultsAndOptions(t *testing.T) {
 		}
 	})
 
+	t.Run("JSON depth limit", func(t *testing.T) {
+		const input = `{"version":"https://jsonfeed.org/version/1","items":[{}]}`
+		p := gofeed.NewParser(gofeed.WithMaxDepth(2))
+		if _, err := p.ParseString(input); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
+			t.Fatalf("got %v, want ErrMaxDepthExceeded", err)
+		}
+
+		// The root object and 128 arrays put this extension one level over the default.
+		deep := `{"version":"https://jsonfeed.org/version/1","_x":` +
+			strings.Repeat("[", 128) + strings.Repeat("]", 128) + "}"
+		var zero gofeed.Parser
+		for _, parser := range []*gofeed.Parser{&zero, gofeed.NewParser(gofeed.WithMaxDepth(0))} {
+			if _, err := parser.ParseString(deep); !errors.Is(err, gofeed.ErrMaxDepthExceeded) {
+				t.Fatalf("default limit: got %v, want ErrMaxDepthExceeded", err)
+			}
+		}
+		for _, limit := range []int{129, -1} {
+			parser := gofeed.NewParser(gofeed.WithMaxDepth(limit))
+			if _, err := parser.ParseString(deep); err != nil {
+				t.Fatalf("WithMaxDepth(%d): %v", limit, err)
+			}
+		}
+	})
+
 	t.Run("max depth limit", func(t *testing.T) {
 		deep := `<rss version="2.0"><channel><title>t</title><item><x:a xmlns:x="urn:x">` +
 			strings.Repeat("<x:a>", 40) + strings.Repeat("</x:a>", 40) +

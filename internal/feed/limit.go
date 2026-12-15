@@ -8,15 +8,15 @@ import (
 const (
 	// DefaultMaxDocumentSize is the default maximum input size (32 MiB).
 	DefaultMaxDocumentSize int64 = 32 << 20
-	// DefaultMaxDepth is the default maximum XML element nesting depth.
+	// DefaultMaxDepth is the default maximum document nesting depth.
 	DefaultMaxDepth = 128
 )
 
 var (
 	// ErrDocumentTooLarge is returned when input exceeds the configured byte limit.
 	ErrDocumentTooLarge = errors.New("gofeed: document exceeds max size")
-	// ErrMaxDepthExceeded is returned when XML nesting exceeds the configured depth limit.
-	ErrMaxDepthExceeded = errors.New("gofeed: XML nesting exceeds max depth")
+	// ErrMaxDepthExceeded is returned when document nesting exceeds the configured depth limit.
+	ErrMaxDepthExceeded = errors.New("gofeed: document nesting exceeds max depth")
 )
 
 // LimitedReader wraps r and returns ErrDocumentTooLarge once more than maxBytes
