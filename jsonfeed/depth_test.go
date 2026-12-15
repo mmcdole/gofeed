@@ -10,7 +10,32 @@ import (
 	"github.com/mmcdole/gofeed/v2/jsonfeed"
 )
 
-// Compare the raw extension path with the standard decoder's token stream.
+func TestRawExtension(t *testing.T) {
+	const prefix = `{"version":"https://jsonfeed.org/version/1","_x"`
+	for _, raw := range []string{
+		`null`, `true`, `-1.2300e+04`, `" :\\\"\u263a"`,
+		`{ "a" : [ 1, 2 ], "a": {} }`, `[":", {}, []]`,
+		`"` + strings.Repeat("é", 8192) + `"`,
+	} {
+		input := prefix + " \r\n:\t " + raw + " \n" + `,"title":"after"}`
+		feed, err := jsonfeed.ParseString(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := string(feed.Extensions["_x"]); got != raw {
+			t.Fatalf("extension = %q, want %q", got, raw)
+		}
+		if feed.Title != "after" {
+			t.Fatalf("title after extension = %q", feed.Title)
+		}
+	}
+	for _, suffix := range []string{` true}`, `::null}`, `:[1,]}`, `:{"x":}`, `:[`} {
+		if _, err := jsonfeed.ParseString(prefix + suffix); err == nil {
+			t.Errorf("accepted invalid extension suffix %q", suffix)
+		}
+	}
+}
+
 func FuzzExtensionDepth(f *testing.F) {
 	f.Add(`{"a":[{},{}],"b":[]}`)
 	f.Add(`["escaped \" [[", "backslash \\", {"real":[]}] `)
@@ -46,8 +71,12 @@ func FuzzExtensionDepth(f *testing.F) {
 		}
 		input := `{"version":"https://jsonfeed.org/version/1","_x":` + raw + "}"
 		at := jsonfeed.NewParser(jsonfeed.WithMaxDepth(peak + 1))
-		if _, err := at.ParseString(input); err != nil {
+		feed, err := at.ParseString(input)
+		if err != nil {
 			t.Fatalf("at depth %d: %v", peak+1, err)
+		}
+		if got, want := string(feed.Extensions["_x"]), strings.Trim(raw, " \t\r\n"); got != want {
+			t.Fatalf("extension = %q, want %q", got, want)
 		}
 		if peak > 0 {
 			below := jsonfeed.NewParser(jsonfeed.WithMaxDepth(peak))

@@ -11,6 +11,7 @@ import (
 // decoder tracks nesting for token reads, skipped values and raw values.
 type decoder struct {
 	src   *json.Decoder
+	data  []byte
 	depth int
 	limit int
 }
@@ -21,7 +22,7 @@ func newDecoder(data []byte, limit int) *decoder {
 	if limit == 0 || limit > maxDepth {
 		limit = maxDepth
 	}
-	return &decoder{src: numberDecoder(data), limit: limit}
+	return &decoder{src: numberDecoder(data), data: data, limit: limit}
 }
 
 func numberDecoder(data []byte) *json.Decoder {
@@ -100,44 +101,16 @@ func (dec *decoder) skipRemainder(tok json.Token) error {
 	return nil
 }
 
+// readRaw reads the value after an object key through the same depth checks
+// as any other value. InputOffset starts just after the key's closing quote.
 func (dec *decoder) readRaw() (json.RawMessage, error) {
-	var raw json.RawMessage
-	if err := dec.src.Decode(&raw); err != nil {
-		if err == io.EOF {
-			return nil, io.ErrUnexpectedEOF
-		}
+	start := dec.src.InputOffset()
+	if err := dec.skipValue(); err != nil {
 		return nil, err
 	}
-	if err := dec.checkRawDepth(raw); err != nil {
-		return nil, err
-	}
-	return raw, nil
-}
 
-// Decode has already validated the raw JSON. Count containers outside
-// strings without allocating a second token stream.
-func (dec *decoder) checkRawDepth(raw json.RawMessage) error {
-	remaining := dec.limit - dec.depth
-	// Every open container needs a delimiter. Those in strings only inflate the bound.
-	if bytes.Count(raw, []byte("{"))+bytes.Count(raw, []byte("[")) <= remaining {
-		return nil
-	}
-	for i := 0; i < len(raw); i++ {
-		switch raw[i] {
-		case '"':
-			for i++; i < len(raw) && raw[i] != '"'; i++ {
-				if raw[i] == '\\' {
-					i++
-				}
-			}
-		case '{', '[':
-			remaining--
-			if remaining < 0 {
-				return ErrMaxDepthExceeded
-			}
-		case '}', ']':
-			remaining++
-		}
-	}
-	return nil
+	// Token validated the separator. Exclude it and JSON whitespace, and
+	// copy the value so retaining an extension doesn't retain the whole feed.
+	raw := dec.data[start:dec.src.InputOffset()]
+	return bytes.Clone(bytes.TrimLeft(raw, " \t\r\n:")), nil
 }
