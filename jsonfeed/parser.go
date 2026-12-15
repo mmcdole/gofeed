@@ -147,10 +147,10 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 	// validate syntax and trailing tokens so malformed input still returns a
 	// syntax error.
 	if tok != json.Delim('{') {
-		if err := skipTokenRemainder(dec, tok); err != nil {
+		if err := dec.skipRemainder(tok); err != nil {
 			return nil, err
 		}
-		if err := expectEOF(dec); err != nil {
+		if err := dec.expectEOF(); err != nil {
 			return nil, err
 		}
 		return nil, ErrNotJSONFeed
@@ -224,7 +224,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 			}
 			f.Items = items
 		default:
-			return skipJSONValue(dec)
+			return dec.skipValue()
 		}
 		return nil
 	})
@@ -235,7 +235,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 		// object before surfacing the field error.
 		var syn *json.SyntaxError
 		if !validVersion && !errors.Is(err, ErrMaxDepthExceeded) && !errors.As(err, &syn) && !errors.Is(err, io.ErrUnexpectedEOF) {
-			hasVer, scanErr := scanRootVersion(data, dec.limit)
+			hasVer, scanErr := scanRootVersion(data, p.cfg.DepthLimit())
 			if scanErr != nil {
 				return nil, scanErr
 			}
@@ -245,7 +245,7 @@ func (p *Parser) decodeBytes(data []byte, baseURL *url.URL) (*Feed, error) {
 		}
 		return nil, err
 	}
-	if err := expectEOF(dec); err != nil {
+	if err := dec.expectEOF(); err != nil {
 		return nil, err
 	}
 
@@ -275,7 +275,7 @@ func scanRootVersion(data []byte, limit int) (bool, error) {
 		return false, nil
 	}
 	var validVersion bool
-	for dec.More() {
+	for dec.more() {
 		ktok, err := dec.nextToken()
 		if err != nil {
 			return false, err
@@ -293,20 +293,20 @@ func scanRootVersion(data []byte, limit int) (bool, error) {
 				validVersion = isJSONFeedVersion(s)
 			} else {
 				validVersion = false
-				if err := skipTokenRemainder(dec, vtok); err != nil {
+				if err := dec.skipRemainder(vtok); err != nil {
 					return false, err
 				}
 			}
 			continue
 		}
-		if err := skipJSONValue(dec); err != nil {
+		if err := dec.skipValue(); err != nil {
 			return false, err
 		}
 	}
-	if err := expectDelim(dec, '}'); err != nil {
+	if err := dec.expectDelim('}'); err != nil {
 		return false, err
 	}
-	if err := expectEOF(dec); err != nil {
+	if err := dec.expectEOF(); err != nil {
 		return false, err
 	}
 	return validVersion, nil
@@ -375,7 +375,7 @@ func (p *Parser) decodeItemBody(dec *decoder) (Item, error) {
 			}
 			it.Attachments = atts
 		default:
-			return skipJSONValue(dec)
+			return dec.skipValue()
 		}
 		return nil
 	})
@@ -394,7 +394,7 @@ func decodeTagsValue(dec *decoder) ([]string, error) {
 		return nil, errors.New("jsonfeed: tags must be an array")
 	}
 	var out []string
-	for dec.More() {
+	for dec.more() {
 		etok, err := dec.nextToken()
 		if err != nil {
 			return nil, err
@@ -412,7 +412,7 @@ func decodeTagsValue(dec *decoder) ([]string, error) {
 			return nil, errors.New("jsonfeed: tag must be a string")
 		}
 	}
-	if err := expectDelim(dec, ']'); err != nil {
+	if err := dec.expectDelim(']'); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -456,7 +456,7 @@ func decodeAuthorBody(dec *decoder) (Author, error) {
 		case "avatar":
 			return decodeString(dec, &a.Avatar)
 		default:
-			return skipJSONValue(dec)
+			return dec.skipValue()
 		}
 	})
 	return a, err
@@ -484,7 +484,7 @@ func decodeHubBody(dec *decoder) (Hub, error) {
 		case "url":
 			return decodeString(dec, &h.URL)
 		default:
-			return skipJSONValue(dec)
+			return dec.skipValue()
 		}
 	})
 	return h, err
@@ -526,45 +526,17 @@ func decodeAttachmentBody(dec *decoder) (Attachment, error) {
 			}
 			a.DurationInSeconds = f
 		default:
-			return skipJSONValue(dec)
+			return dec.skipValue()
 		}
 		return nil
 	})
 	return a, err
 }
 
-// Decode has already validated the raw JSON. Count containers outside
-// strings without allocating a second token stream.
-func (dec *decoder) checkExtensionDepth(raw json.RawMessage) error {
-	remaining := dec.limit - dec.depth
-	// Every open container needs a delimiter. Those in strings only inflate the bound.
-	if bytes.Count(raw, []byte("{"))+bytes.Count(raw, []byte("[")) <= remaining {
-		return nil
-	}
-	for i := 0; i < len(raw); i++ {
-		switch raw[i] {
-		case '"':
-			for i++; i < len(raw) && raw[i] != '"'; i++ {
-				if raw[i] == '\\' {
-					i++
-				}
-			}
-		case '{', '[':
-			remaining--
-			if remaining < 0 {
-				return ErrMaxDepthExceeded
-			}
-		case '}', ']':
-			remaining++
-		}
-	}
-	return nil
-}
-
 // decodeObjectBody reads key/value pairs of an already-opened JSON object,
 // capturing "_" extension keys into *exts and dispatching all other keys to fn.
 func decodeObjectBody(dec *decoder, exts *map[string]json.RawMessage, fn func(key string) error) error {
-	for dec.More() {
+	for dec.more() {
 		ktok, err := dec.nextToken()
 		if err != nil {
 			return err
@@ -574,14 +546,8 @@ func decodeObjectBody(dec *decoder, exts *map[string]json.RawMessage, fn func(ke
 			return fmt.Errorf("jsonfeed: expected object key, got %T", ktok)
 		}
 		if strings.HasPrefix(k, "_") {
-			var raw json.RawMessage
-			if err := dec.Decode(&raw); err != nil {
-				if err == io.EOF {
-					return io.ErrUnexpectedEOF
-				}
-				return err
-			}
-			if err := dec.checkExtensionDepth(raw); err != nil {
+			raw, err := dec.readRaw()
+			if err != nil {
 				return err
 			}
 			if *exts == nil {
@@ -594,7 +560,7 @@ func decodeObjectBody(dec *decoder, exts *map[string]json.RawMessage, fn func(ke
 			return err
 		}
 	}
-	return expectDelim(dec, '}')
+	return dec.expectDelim('}')
 }
 
 // decodeObjectArray decodes a JSON array of non-null objects, calling elemFn
@@ -610,7 +576,7 @@ func decodeObjectArray(dec *decoder, field string, elemFn func() error) error {
 	if tok != json.Delim('[') {
 		return fmt.Errorf("jsonfeed: %s must be an array", field)
 	}
-	for i := 0; dec.More(); i++ {
+	for i := 0; dec.more(); i++ {
 		etok, err := dec.nextToken()
 		if err != nil {
 			return err
@@ -625,7 +591,7 @@ func decodeObjectArray(dec *decoder, field string, elemFn func() error) error {
 			return err
 		}
 	}
-	return expectDelim(dec, ']')
+	return dec.expectDelim(']')
 }
 
 func decodeString(dec *decoder, dst *string) error {
@@ -641,93 +607,6 @@ func decodeString(dec *decoder, dst *string) error {
 		return fmt.Errorf("jsonfeed: expected string, got %T", tok)
 	}
 	*dst = s
-	return nil
-}
-
-type decoder struct {
-	*json.Decoder
-	depth int
-	limit int
-}
-
-func newDecoder(data []byte, limit int) *decoder {
-	// Classic encoding/json does not bound nesting when reading tokens.
-	const maxDepth = 10_000
-	if limit == 0 || limit > maxDepth {
-		limit = maxDepth
-	}
-	return &decoder{Decoder: numberDecoder(data), limit: limit}
-}
-
-func numberDecoder(data []byte) *json.Decoder {
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.UseNumber()
-	return dec
-}
-
-// nextToken reads the next expected JSON token, translating premature io.EOF
-// (such as EOF right after ':' or ',') to io.ErrUnexpectedEOF.
-func (dec *decoder) nextToken() (json.Token, error) {
-	tok, err := dec.Token()
-	if err == io.EOF {
-		return nil, io.ErrUnexpectedEOF
-	}
-	delim, ok := tok.(json.Delim)
-	if !ok {
-		return tok, err
-	}
-	switch delim {
-	case '{', '[':
-		dec.depth++
-		if dec.depth > dec.limit {
-			return nil, ErrMaxDepthExceeded
-		}
-	case '}', ']':
-		dec.depth--
-	}
-	return tok, err
-}
-
-func expectDelim(dec *decoder, want rune) error {
-	tok, err := dec.nextToken()
-	if err != nil {
-		return err
-	}
-	if tok != json.Delim(want) {
-		return fmt.Errorf("jsonfeed: expected %q, got %v", want, tok)
-	}
-	return nil
-}
-
-func expectEOF(dec *decoder) error {
-	if _, err := dec.Token(); err != io.EOF {
-		if err == nil {
-			return errors.New("jsonfeed: trailing data after JSON value")
-		}
-		return err
-	}
-	return nil
-}
-
-func skipJSONValue(dec *decoder) error {
-	tok, err := dec.nextToken()
-	if err != nil {
-		return err
-	}
-	return skipTokenRemainder(dec, tok)
-}
-
-func skipTokenRemainder(dec *decoder, tok json.Token) error {
-	if tok != json.Delim('{') && tok != json.Delim('[') {
-		return nil
-	}
-
-	start := dec.depth
-	for dec.depth >= start {
-		if _, err := dec.nextToken(); err != nil {
-			return err
-		}
-	}
 	return nil
 }
 
@@ -804,7 +683,7 @@ func coerceString(dec *decoder) (string, error) {
 	case bool:
 		return strconv.FormatBool(v), nil
 	default:
-		if err := skipTokenRemainder(dec, tok); err != nil {
+		if err := dec.skipRemainder(tok); err != nil {
 			return "", err
 		}
 		return "", nil
@@ -830,7 +709,7 @@ func coerceBool(dec *decoder) (bool, error) {
 		b, _ := strconv.ParseBool(strings.TrimSpace(v))
 		return b, nil
 	case json.Delim:
-		return false, skipTokenRemainder(dec, v)
+		return false, dec.skipRemainder(v)
 	default:
 		return false, nil
 	}
@@ -882,7 +761,7 @@ func coerceNonNegInt64(dec *decoder) (int64, error) {
 		}
 		return 0, nil
 	case json.Delim:
-		return 0, skipTokenRemainder(dec, v)
+		return 0, dec.skipRemainder(v)
 	default:
 		return 0, nil
 	}
@@ -911,7 +790,7 @@ func coerceNonNegFloat64(dec *decoder) (float64, error) {
 		}
 		return 0, nil
 	case json.Delim:
-		return 0, skipTokenRemainder(dec, v)
+		return 0, dec.skipRemainder(v)
 	default:
 		return 0, nil
 	}
