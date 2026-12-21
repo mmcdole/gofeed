@@ -1514,6 +1514,11 @@ func TestRSSAtomAuthorNamespaces(t *testing.T) {
 			gofeed.Person{Name: "Jane", Email: "jane@example.org"},
 		},
 		{
+			"foreign email without Atom email",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title><a:author><a:name>Jane</a:name><x:email>desk@example.org</x:email></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane"},
+		},
+		{
 			"foreign default namespace",
 			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name xmlns="urn:example:org">Desk</name><a:name>Jane</a:name></a:author></channel></rss>`,
 			gofeed.Person{Name: "Jane"},
@@ -1569,13 +1574,19 @@ func TestRSSAtomAuthorNamespaces(t *testing.T) {
 
 func TestRSSItemAtomAuthorForeignNamespace(t *testing.T) {
 	in := `<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title>
-    <item><title>I</title><a:author><a:name>Jane</a:name><x:name>Desk</x:name></a:author></item>
+    <item><title>Foreign first</title><a:author><x:name>Desk</x:name><a:name>Jane</a:name></a:author></item>
+    <item><title>Atom first</title><a:author><a:name>Jane</a:name><x:name>Desk</x:name></a:author></item>
   </channel></rss>`
 	f, err := gofeed.ParseString(in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(f.Items[0].Authors) != 1 || f.Items[0].Authors[0].Name != "Jane" {
-		t.Errorf("item authors = %+v, want Jane", f.Items[0].Authors)
+	if len(f.Items) != 2 {
+		t.Fatalf("got %d items, want 2", len(f.Items))
+	}
+	for _, item := range f.Items {
+		if len(item.Authors) != 1 || item.Authors[0].Name != "Jane" {
+			t.Errorf("%s: item authors = %+v, want Jane", item.Title, item.Authors)
+		}
 	}
 }

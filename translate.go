@@ -710,13 +710,8 @@ func findRSSExtLinks(exts ext.Extensions) []ext.Element {
 		if !strings.EqualFold(el.Name, "link") {
 			continue
 		}
-		if el.InNamespace("") ||
-			el.InNamespace("atom") || el.InNamespace("atom03") ||
-			el.InNamespace("rdf") ||
-			el.InNamespace("http://purl.org/rss/1.0/") ||
-			el.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
-			el.InNamespace("http://channel.netscape.com/rdf/simple/0.9/") ||
-			(el.Space == "" && (strings.EqualFold(el.Prefix, "atom10") || strings.EqualFold(el.Prefix, "rss"))) {
+		if isAtomNamespace(el) || isRSSNamespace(el) || el.InNamespace("rdf") ||
+			(el.Space == "" && strings.EqualFold(el.Prefix, "rss")) {
 			out = append(out, el)
 		}
 	}
@@ -726,11 +721,7 @@ func findRSSExtLinks(exts ext.Extensions) []ext.Element {
 func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 	var out []ext.Element
 	for _, el := range exts {
-		if !strings.EqualFold(el.Name, name) {
-			continue
-		}
-		if el.InNamespace("atom") || el.InNamespace("atom03") ||
-			(el.Space == "" && strings.EqualFold(el.Prefix, "atom10")) {
+		if strings.EqualFold(el.Name, name) && isAtomNamespace(el) {
 			out = append(out, el)
 		}
 	}
@@ -760,7 +751,9 @@ func isAtomNamespace(e ext.Element) bool {
 		(e.Space == "" && strings.EqualFold(e.Prefix, "atom10"))
 }
 
-func isRSSDefaultNamespace(e ext.Element) bool {
+// isRSSNamespace accepts unnamespaced RSS 2.0 elements and RSS 1.0 or 0.9
+// elements, whether their namespace is default or prefixed.
+func isRSSNamespace(e ext.Element) bool {
 	return e.InNamespace("") ||
 		e.InNamespace("http://purl.org/rss/1.0/") ||
 		e.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
@@ -770,12 +763,15 @@ func isRSSDefaultNamespace(e ext.Element) bool {
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	var out []Person
 	for _, el := range findAtomExt(exts, "author") {
+		// Some feeds omit the Atom prefix on author fields. Use bare or RSS
+		// children only for fields missing from the Atom children.
 		var p, fallback Person
 		for _, c := range el.Children {
-			dst := &p
+			var dst *Person
 			switch {
 			case isAtomNamespace(c):
-			case isRSSDefaultNamespace(c):
+				dst = &p
+			case isRSSNamespace(c):
 				dst = &fallback
 			default:
 				continue
