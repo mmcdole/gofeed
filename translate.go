@@ -710,13 +710,8 @@ func findRSSExtLinks(exts ext.Extensions) []ext.Element {
 		if !strings.EqualFold(el.Name, "link") {
 			continue
 		}
-		if el.InNamespace("") ||
-			el.InNamespace("atom") || el.InNamespace("atom03") ||
-			el.InNamespace("rdf") ||
-			el.InNamespace("http://purl.org/rss/1.0/") ||
-			el.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
-			el.InNamespace("http://channel.netscape.com/rdf/simple/0.9/") ||
-			(el.Space == "" && (strings.EqualFold(el.Prefix, "atom10") || strings.EqualFold(el.Prefix, "rss"))) {
+		if isAtomNamespace(el) || isRSSNamespace(el) || el.InNamespace("rdf") ||
+			(el.Space == "" && strings.EqualFold(el.Prefix, "rss")) {
 			out = append(out, el)
 		}
 	}
@@ -726,11 +721,7 @@ func findRSSExtLinks(exts ext.Extensions) []ext.Element {
 func findAtomExt(exts ext.Extensions, name string) []ext.Element {
 	var out []ext.Element
 	for _, el := range exts {
-		if !strings.EqualFold(el.Name, name) {
-			continue
-		}
-		if el.InNamespace("atom") || el.InNamespace("atom03") ||
-			(el.Space == "" && strings.EqualFold(el.Prefix, "atom10")) {
+		if strings.EqualFold(el.Name, name) && isAtomNamespace(el) {
 			out = append(out, el)
 		}
 	}
@@ -755,25 +746,59 @@ func atomExtTextOrXHTML(exts ext.Extensions, name string) string {
 	return ""
 }
 
+func isAtomNamespace(e ext.Element) bool {
+	return e.InNamespace("atom") || e.InNamespace("atom03") ||
+		(e.Space == "" && strings.EqualFold(e.Prefix, "atom10"))
+}
+
+// isRSSNamespace accepts unnamespaced RSS 2.0 elements and RSS 1.0 or 0.9
+// elements, whether their namespace is default or prefixed.
+func isRSSNamespace(e ext.Element) bool {
+	return e.InNamespace("") ||
+		e.InNamespace("http://purl.org/rss/1.0/") ||
+		e.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
+		e.InNamespace("http://channel.netscape.com/rdf/simple/0.9/")
+}
+
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	var out []Person
 	for _, el := range findAtomExt(exts, "author") {
-		var p Person
+		// Some feeds omit the Atom prefix on author fields. Use bare or RSS
+		// children only for fields missing from the Atom children.
+		var p, fallback Person
 		for _, c := range el.Children {
+			var dst *Person
+			switch {
+			case isAtomNamespace(c):
+				dst = &p
+			case isRSSNamespace(c):
+				dst = &fallback
+			default:
+				continue
+			}
 			switch strings.ToLower(c.Name) {
 			case "name":
-				if p.Name == "" {
-					p.Name = c.Value
+				if dst.Name == "" {
+					dst.Name = c.Value
 				}
 			case "email":
-				if p.Email == "" {
-					p.Email = c.Value
+				if dst.Email == "" {
+					dst.Email = c.Value
 				}
 			case "uri", "url", "homepage":
-				if p.URI == "" {
-					p.URI = feed.ResolveURL(baseURL, c.Value)
+				if dst.URI == "" {
+					dst.URI = feed.ResolveURL(baseURL, c.Value)
 				}
 			}
+		}
+		if p.Name == "" {
+			p.Name = fallback.Name
+		}
+		if p.Email == "" {
+			p.Email = fallback.Email
+		}
+		if p.URI == "" {
+			p.URI = fallback.URI
 		}
 		if p == (Person{}) && el.Value != "" {
 			if parsed, ok := personFromText(el.Value); ok {

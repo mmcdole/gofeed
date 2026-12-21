@@ -1501,3 +1501,92 @@ func Example_extensions() {
 	fmt.Println(show.Author, ep.Duration, img.URL)
 	// Output: Host 1m30s https://example.org/ep1.jpg
 }
+
+func TestRSSAtomAuthorNamespaces(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want gofeed.Person
+	}{
+		{
+			"foreign namespace before Atom name",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title><a:author><x:name>Desk</x:name><a:name>Jane</a:name><x:email>desk@example.org</x:email><a:email>jane@example.org</a:email></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane", Email: "jane@example.org"},
+		},
+		{
+			"foreign email without Atom email",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title><a:author><a:name>Jane</a:name><x:email>desk@example.org</x:email></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane"},
+		},
+		{
+			"foreign default namespace",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name xmlns="urn:example:org">Desk</name><a:name>Jane</a:name></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane"},
+		},
+		{
+			"foreign uri before Atom uri",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title><a:author><a:name>Jane</a:name><x:uri>https://bad.example/</x:uri><a:uri>https://jane.example/</a:uri></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane", URI: "https://jane.example/"},
+		},
+		{
+			"undeclared atom10 prefix",
+			`<rss version="2.0"><channel><title>T</title><atom10:author><atom10:name>Jane</atom10:name></atom10:author></channel></rss>`,
+			gofeed.Person{Name: "Jane"},
+		},
+		{
+			"undeclared atom prefix",
+			`<rss version="2.0"><channel><title>T</title><atom:author><atom:name>Jane</atom:name><atom:email>jane@example.org</atom:email></atom:author></channel></rss>`,
+			gofeed.Person{Name: "Jane", Email: "jane@example.org"},
+		},
+		{
+			"unprefixed children",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name>Jane</name><email>jane@example.org</email></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane", Email: "jane@example.org"},
+		},
+		{
+			"RSS 1.0 default namespace",
+			`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name>Jane</name><email>jane@example.org</email></a:author></channel></rdf:RDF>`,
+			gofeed.Person{Name: "Jane", Email: "jane@example.org"},
+		},
+		{
+			"RSS 1.0 bare name before Atom name",
+			`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name>Desk</name><a:name>Jane</a:name></a:author></channel></rdf:RDF>`,
+			gofeed.Person{Name: "Jane"},
+		},
+		{
+			"bare name before Atom name",
+			`<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom"><channel><title>T</title><a:author><name>Desk</name><a:name>Jane</a:name></a:author></channel></rss>`,
+			gofeed.Person{Name: "Jane"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := gofeed.ParseString(tt.in)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(f.Authors) != 1 || f.Authors[0] != tt.want {
+				t.Errorf("feed authors = %+v, want %+v", f.Authors, tt.want)
+			}
+		})
+	}
+}
+
+func TestRSSItemAtomAuthorForeignNamespace(t *testing.T) {
+	in := `<rss version="2.0" xmlns:a="http://www.w3.org/2005/Atom" xmlns:x="urn:example:org"><channel><title>T</title>
+    <item><title>Foreign first</title><a:author><x:name>Desk</x:name><a:name>Jane</a:name></a:author></item>
+    <item><title>Atom first</title><a:author><a:name>Jane</a:name><x:name>Desk</x:name></a:author></item>
+  </channel></rss>`
+	f, err := gofeed.ParseString(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Items) != 2 {
+		t.Fatalf("got %d items, want 2", len(f.Items))
+	}
+	for _, item := range f.Items {
+		if len(item.Authors) != 1 || item.Authors[0].Name != "Jane" {
+			t.Errorf("%s: item authors = %+v, want Jane", item.Title, item.Authors)
+		}
+	}
+}
