@@ -755,25 +755,54 @@ func atomExtTextOrXHTML(exts ext.Extensions, name string) string {
 	return ""
 }
 
+func isAtomNamespace(e ext.Element) bool {
+	return e.InNamespace("atom") || e.InNamespace("atom03") ||
+		(e.Space == "" && strings.EqualFold(e.Prefix, "atom10"))
+}
+
+func isRSSDefaultNamespace(e ext.Element) bool {
+	return e.InNamespace("") ||
+		e.InNamespace("http://purl.org/rss/1.0/") ||
+		e.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
+		e.InNamespace("http://channel.netscape.com/rdf/simple/0.9/")
+}
+
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	var out []Person
 	for _, el := range findAtomExt(exts, "author") {
-		var p Person
+		var p, fallback Person
 		for _, c := range el.Children {
+			dst := &p
+			switch {
+			case isAtomNamespace(c):
+			case isRSSDefaultNamespace(c):
+				dst = &fallback
+			default:
+				continue
+			}
 			switch strings.ToLower(c.Name) {
 			case "name":
-				if p.Name == "" {
-					p.Name = c.Value
+				if dst.Name == "" {
+					dst.Name = c.Value
 				}
 			case "email":
-				if p.Email == "" {
-					p.Email = c.Value
+				if dst.Email == "" {
+					dst.Email = c.Value
 				}
 			case "uri", "url", "homepage":
-				if p.URI == "" {
-					p.URI = feed.ResolveURL(baseURL, c.Value)
+				if dst.URI == "" {
+					dst.URI = feed.ResolveURL(baseURL, c.Value)
 				}
 			}
+		}
+		if p.Name == "" {
+			p.Name = fallback.Name
+		}
+		if p.Email == "" {
+			p.Email = fallback.Email
+		}
+		if p.URI == "" {
+			p.URI = fallback.URI
 		}
 		if p == (Person{}) && el.Value != "" {
 			if parsed, ok := personFromText(el.Value); ok {
