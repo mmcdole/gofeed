@@ -495,6 +495,34 @@ func TestParseDateRealWorldEdgeCases(t *testing.T) {
 	}
 }
 
+// A zone label may be followed by a one-digit hour offset ("GMT+1", "UTC+8").
+func TestParseDateLabeledSingleDigitOffsets(t *testing.T) {
+	cases := []struct {
+		in      string
+		wantUTC time.Time
+		wantOff int
+	}{
+		{"Thu, 24 Sep 2020 20:00:00 GMT+1", time.Date(2020, 9, 24, 19, 0, 0, 0, time.UTC), 1 * 3600},
+		{"Sun, 27 Dec 2020 20:15:00 UTC+8", time.Date(2020, 12, 27, 12, 15, 0, 0, time.UTC), 8 * 3600},
+		{"Tue, 20 Mar 2012 20:30:00 GMT-5", time.Date(2012, 3, 21, 1, 30, 0, 0, time.UTC), -5 * 3600},
+		{"2020-12-27 20:15:00 GMT+8", time.Date(2020, 12, 27, 12, 15, 0, 0, time.UTC), 8 * 3600},
+		{"Thu, 24 Sep 2020 20:00:00 GMT+0", time.Date(2020, 9, 24, 20, 0, 0, 0, time.UTC), 0},
+	}
+	for _, tc := range cases {
+		got, err := ParseDate(tc.in)
+		if err != nil {
+			t.Errorf("ParseDate(%q) error = %v", tc.in, err)
+			continue
+		}
+		if !got.Equal(tc.wantUTC) {
+			t.Errorf("ParseDate(%q) = %v, want %v", tc.in, got.UTC(), tc.wantUTC)
+		}
+		if _, off := got.Zone(); off != tc.wantOff {
+			t.Errorf("ParseDate(%q) offset = %d, want %d", tc.in, off, tc.wantOff)
+		}
+	}
+}
+
 func FuzzParseDate(f *testing.F) {
 	for _, seed := range []string{
 		"",
