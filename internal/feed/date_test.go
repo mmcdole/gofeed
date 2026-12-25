@@ -441,6 +441,17 @@ func TestParseDateRealWorldEdgeCases(t *testing.T) {
 			wantUTC: time.Date(2016, 6, 29, 13, 7, 41, 0, time.UTC),
 			wantOff: 2 * 3600,
 		},
+		// ISO 8601 split over lines, as in the science.org news feed.
+		{
+			in:      "2026-12-24\nT02:00:00\nZ",
+			wantUTC: time.Date(2026, 12, 24, 2, 0, 0, 0, time.UTC),
+			wantOff: 0,
+		},
+		{
+			in:      "2026-12-24 T02:00:00 -05:00",
+			wantUTC: time.Date(2026, 12, 24, 7, 0, 0, 0, time.UTC),
+			wantOff: -5 * 3600,
+		},
 		// Drupal-style " - " separator between year and clock.
 		{
 			in:      "Tuesday, June 25, 2019 - 19:32",
