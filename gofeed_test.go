@@ -1590,3 +1590,56 @@ func TestRSSItemAtomAuthorForeignNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestRSSAtomMixedXHTML(t *testing.T) {
+	in := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>t</title>
+<item>
+  <title>div wrapper</title>
+  <atom:content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml">Hello <b>big</b> world <i>and</i> more</div></atom:content>
+  <atom:summary type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><p>One <a href="/x">two</a> three.</p></div></atom:summary>
+</item>
+<item>
+  <title>no div wrapper</title>
+  <atom:content type="xhtml">Hello <b>big</b> world</atom:content>
+  <atom:summary type="xhtml">Lead <div>inside</div> tail</atom:summary>
+</item>
+<item>
+  <title>inter-tag whitespace</title>
+  <atom:content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><span>a</span> <span>b</span></div></atom:content>
+</item>
+</channel></rss>`
+
+	f, err := gofeed.ParseString(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		wantContent string
+		wantDesc    string
+	}{
+		{
+			wantContent: `Hello <b>big</b> world <i>and</i> more`,
+			wantDesc:    `<p>One <a href="/x">two</a> three.</p>`,
+		},
+		{
+			wantContent: `Hello <b>big</b> world`,
+			wantDesc:    `Lead <div>inside</div> tail`,
+		},
+		{
+			wantContent: `<span>a</span> <span>b</span>`,
+			wantDesc:    ``,
+		},
+	}
+	if len(f.Items) != len(cases) {
+		t.Fatalf("got %d items, want %d", len(f.Items), len(cases))
+	}
+	for i, tc := range cases {
+		it := f.Items[i]
+		if it.Content != tc.wantContent {
+			t.Errorf("item %d (%s) Content = %q, want %q", i, it.Title, it.Content, tc.wantContent)
+		}
+		if it.Description != tc.wantDesc {
+			t.Errorf("item %d (%s) Description = %q, want %q", i, it.Title, it.Description, tc.wantDesc)
+		}
+	}
+}
