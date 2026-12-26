@@ -17,6 +17,7 @@
 package ext
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/mmcdole/gofeed/v2/internal/ns"
@@ -95,12 +96,33 @@ func (e Extensions) Values(space, name string) []string {
 // direct character data segments are joined into Value and nested tags are
 // stored as Children.
 type Element struct {
-	Space    string     `json:"space,omitzero"`
-	Prefix   string     `json:"prefix,omitzero"`
-	Name     string     `json:"name"`
-	Attrs    []Attr     `json:"attrs,omitzero"`
-	Value    string     `json:"value,omitzero"`
-	Children Extensions `json:"children,omitzero"`
+	Space     string     `json:"space,omitzero"`
+	Prefix    string     `json:"prefix,omitzero"`
+	Name      string     `json:"name"`
+	Attrs     []Attr     `json:"attrs,omitzero"`
+	Value     string     `json:"value,omitzero"`
+	Children  Extensions `json:"children,omitzero"`
+	mixedText []string
+}
+
+// SetMixedText records the raw character-data segments surrounding e.Children
+// so mixed content can be reconstructed in document order. segments must have
+// length len(e.Children)+1; otherwise the recorded segments are cleared.
+func (e *Element) SetMixedText(segments []string) {
+	if len(segments) != len(e.Children)+1 {
+		e.mixedText = nil
+		return
+	}
+	e.mixedText = slices.Clone(segments)
+}
+
+// MixedText returns the character-data segments surrounding e.Children in
+// document order (length len(e.Children)+1), or nil if none were recorded.
+func (e Element) MixedText() []string {
+	if len(e.mixedText) != len(e.Children)+1 {
+		return nil
+	}
+	return slices.Clone(e.mixedText)
 }
 
 // InNamespace reports whether e belongs to namespace space, matching

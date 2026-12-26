@@ -417,6 +417,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 	}
 
 	var value strings.Builder
+	var childOffsets []int
 	for {
 		ev, err := c.next()
 		if err != nil {
@@ -424,17 +425,30 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 		}
 		switch ev {
 		case evEndTag:
-			el.Value = strings.TrimSpace(value.String())
+			raw := value.String()
+			el.Value = strings.TrimSpace(raw)
+			if len(el.Children) > 0 && len(raw) > 0 {
+				segments := make([]string, len(el.Children)+1)
+				prev := 0
+				for i, off := range childOffsets {
+					segments[i] = raw[prev:off]
+					prev = off
+				}
+				segments[len(el.Children)] = raw[prev:]
+				el.SetMixedText(segments)
+			}
 			return el, nil
 		case evEndDocument:
 			return ext.Element{}, io.ErrUnexpectedEOF
 		case evText:
 			value.WriteString(c.text)
 		case evStartTag:
+			off := value.Len()
 			child, err := c.ReadExtension()
 			if err != nil {
 				return ext.Element{}, err
 			}
+			childOffsets = append(childOffsets, off)
 			el.Children = append(el.Children, child)
 		}
 	}

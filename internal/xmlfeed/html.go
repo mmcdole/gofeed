@@ -53,29 +53,20 @@ func ResolveHTML(base *url.URL, relHTML string) string {
 	return w.String()
 }
 
-// RenderExtXHTML returns el.Value when non-empty, or serializes inline XHTML
-// children (unwrapping a single <div> wrapper) for embedded Atom extensions
-// such as <atom:content type="xhtml"> or <atom:summary type="xhtml"> in RSS.
+// RenderExtXHTML returns el.Value when el has no child elements, or serializes
+// inline XHTML children in document order (unwrapping a single <div> wrapper
+// when el has no direct text) for embedded Atom extensions such as
+// <atom:content type="xhtml"> or <atom:summary type="xhtml"> in RSS.
 func RenderExtXHTML(el ext.Element) string {
-	if el.Value != "" {
+	if len(el.Children) == 0 {
 		return el.Value
 	}
-	if len(el.Children) == 0 {
-		return ""
-	}
-	children := el.Children
-	var divText string
-	if len(children) == 1 && strings.EqualFold(children[0].Name, "div") {
-		divText = children[0].Value
-		children = children[0].Children
+	target := el
+	if len(el.Children) == 1 && strings.EqualFold(el.Children[0].Name, "div") && el.Value == "" {
+		target = el.Children[0]
 	}
 	var buf strings.Builder
-	if divText != "" {
-		writeEscapedHTMLText(&buf, divText)
-	}
-	for _, ch := range children {
-		renderExtHTML(&buf, ch)
-	}
+	renderExtChildren(&buf, target)
 	return strings.TrimSpace(buf.String())
 }
 
@@ -178,15 +169,31 @@ func renderExtHTML(buf *strings.Builder, el ext.Element) {
 	if len(el.Children) == 0 && el.Value == "" && htmlVoidElements[strings.ToLower(el.Name)] {
 		return
 	}
+	renderExtChildren(buf, el)
+	buf.WriteString("</")
+	buf.WriteString(el.Name)
+	buf.WriteByte('>')
+}
+
+func renderExtChildren(buf *strings.Builder, el ext.Element) {
+	if parts := el.MixedText(); parts != nil {
+		for i, ch := range el.Children {
+			if parts[i] != "" {
+				writeEscapedHTMLText(buf, parts[i])
+			}
+			renderExtHTML(buf, ch)
+		}
+		if last := parts[len(el.Children)]; last != "" {
+			writeEscapedHTMLText(buf, last)
+		}
+		return
+	}
 	if el.Value != "" {
 		writeEscapedHTMLText(buf, el.Value)
 	}
 	for _, ch := range el.Children {
 		renderExtHTML(buf, ch)
 	}
-	buf.WriteString("</")
-	buf.WriteString(el.Name)
-	buf.WriteByte('>')
 }
 
 func writeEscapedHTMLText(buf *strings.Builder, s string) {

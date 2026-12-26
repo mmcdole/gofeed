@@ -1,7 +1,9 @@
 package ext_test
 
 import (
+	"encoding/json"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/mmcdole/gofeed/v2/ext"
@@ -163,5 +165,39 @@ func TestNamespaceNormalizationAndCollisionGuard(t *testing.T) {
 	}
 	if got := parent.Children.Value("media", "title"); got != "Nested" {
 		t.Errorf("Children.Value = %q, want Nested", got)
+	}
+}
+
+func TestElementMixedText(t *testing.T) {
+	el := ext.Element{
+		Name:     "p",
+		Value:    "One  three",
+		Children: ext.Extensions{{Name: "b", Value: "two"}},
+	}
+	in := []string{"One ", " three"}
+	el.SetMixedText(in)
+	in[0] = "mutated"
+
+	got := el.MixedText()
+	want := []string{"One ", " three"}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("MixedText() = %#v, want %#v", got, want)
+	}
+	got[0] = "mutated"
+	if !reflect.DeepEqual(el.MixedText(), want) {
+		t.Errorf("MixedText() was not defensively copied: %#v", el.MixedText())
+	}
+
+	raw, err := json.Marshal(el)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(raw), "mixed") {
+		t.Errorf("unexported mixedText leaked into JSON: %s", raw)
+	}
+
+	el.SetMixedText([]string{"wrong-length"})
+	if el.MixedText() != nil {
+		t.Errorf("expected nil after mismatched SetMixedText, got %#v", el.MixedText())
 	}
 }
