@@ -394,11 +394,15 @@ func parseZone(z string) (*time.Location, bool) {
 		return time.FixedZone("", off), true
 	}
 
-	// Leading zone label followed by a numeric offset: "GMT-0700", "UTC+02:00", "MST -0700".
+	// Leading zone label followed by a numeric offset: "GMT-0700", "UTC+02:00", "MST -0700", "GMT+1".
 	if idx := strings.IndexAny(z, "+-"); idx > 0 {
 		label := strings.TrimSpace(z[:idx])
 		if isASCIIUpperLetters(label) && len(label) >= 2 && len(label) <= 5 {
-			off, rest, ok := parseNumericOffset(z[idx:])
+			num := z[idx:]
+			if len(num) == 2 {
+				num += ":00" // "GMT+1" is one hour, with no minutes
+			}
+			off, rest, ok := parseNumericOffset(num)
 			if ok && strings.TrimSpace(rest) == "" {
 				if off == 0 {
 					return time.UTC, true
