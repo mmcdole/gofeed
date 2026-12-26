@@ -76,7 +76,7 @@ func ParseDate(ds string) (time.Time, error) {
 // --- Stage 1: ISO 8601 / RFC 3339 / W3CDTF ---
 
 // parseISO8601 parses ISO 8601, RFC 3339, and W3CDTF date/time strings:
-// YYYY-MM, YYYY-MM-DD (or YYYY-M-D), optional time separated by T/t/space/" at "
+// YYYY-MM, YYYY-MM-DD (or YYYY-M-D), optional time separated by T/t/space/" T"/" at "
 // (including 24:00[:00] midnight rollover and arbitrary fractional seconds),
 // and optional Z/z, numeric offset (±HH:MM, ±HHMM, ±HH, ±HH:MM:SS), or named
 // timezone abbreviation.
@@ -111,7 +111,7 @@ func parseISO8601(s string) (time.Time, bool) {
 		return buildTime(year, month, day, 0, 0, 0, 0, false, time.UTC)
 	}
 
-	// Separator between date and time: T, t, space, or " at ".
+	// Separator between date and time: T, t, space, " T", or " at ".
 	switch s[i] {
 	case 'T', 't':
 		i++
@@ -119,6 +119,8 @@ func parseISO8601(s string) (time.Time, bool) {
 		i = skipSpaces(s, i)
 		if strings.HasPrefix(s[i:], "at ") || strings.HasPrefix(s[i:], "AT ") {
 			i = skipSpaces(s, i+3)
+		} else if i < len(s) && (s[i] == 'T' || s[i] == 't') {
+			i++
 		}
 	default:
 		return time.Time{}, false
