@@ -3,7 +3,7 @@ name: pr-title
 # PRs are squash-merged, so a PR's title becomes its commit on master and
 # release-please reads it. This holds titles to Conventional Commits.
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, edited, synchronize, reopened]
 
 permissions:
@@ -13,7 +13,7 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: amannn/action-semantic-pull-request@v6.1.4
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
@@ -35,6 +35,7 @@ jobs:
             xml
             date
             parser
+            translate
             docs
             deps
             ci
