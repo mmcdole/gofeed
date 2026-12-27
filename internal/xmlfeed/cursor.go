@@ -427,7 +427,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 		case evEndTag:
 			raw := value.String()
 			el.Value = strings.TrimSpace(raw)
-			if len(el.Children) > 0 && len(raw) > 0 {
+			if raw != el.Value || (len(el.Children) > 0 && raw != "") {
 				segments := make([]string, len(el.Children)+1)
 				prev := 0
 				for i, off := range childOffsets {
@@ -435,7 +435,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 					prev = off
 				}
 				segments[len(el.Children)] = raw[prev:]
-				el.SetMixedText(segments)
+				el.Text = segments
 			}
 			return el, nil
 		case evEndDocument:

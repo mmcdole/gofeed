@@ -176,14 +176,14 @@ func renderExtHTML(buf *strings.Builder, el ext.Element) {
 }
 
 func renderExtChildren(buf *strings.Builder, el ext.Element) {
-	if parts := el.MixedText(); parts != nil {
+	if len(el.Text) == len(el.Children)+1 {
 		for i, ch := range el.Children {
-			if parts[i] != "" {
-				writeEscapedHTMLText(buf, parts[i])
+			if el.Text[i] != "" {
+				writeEscapedHTMLText(buf, el.Text[i])
 			}
 			renderExtHTML(buf, ch)
 		}
-		if last := parts[len(el.Children)]; last != "" {
+		if last := el.Text[len(el.Children)]; last != "" {
 			writeEscapedHTMLText(buf, last)
 		}
 		return
