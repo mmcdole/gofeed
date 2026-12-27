@@ -32,7 +32,7 @@ type Cursor struct {
 	name  string
 	space string
 	attrs []xml.Attr
-	text  string
+	text  []byte // valid only until the next call to next
 }
 
 // XML attributes inherited together when entering a child element.
@@ -92,7 +92,7 @@ func (c *Cursor) next() (eventType, error) {
 		tok, err := c.dec.Token()
 		if err != nil {
 			if err == io.EOF {
-				c.name, c.space, c.attrs, c.text = "", "", nil, ""
+				c.name, c.space, c.attrs, c.text = "", "", nil, nil
 				return evEndDocument, nil
 			}
 			return 0, err
@@ -105,7 +105,7 @@ func (c *Cursor) next() (eventType, error) {
 			c.name = t.Name.Local
 			c.space = t.Name.Space
 			c.attrs = t.Attr
-			c.text = ""
+			c.text = nil
 			c.depth++
 			c.pushNamespaces(t.Attr)
 			c.pushScope()
@@ -114,7 +114,7 @@ func (c *Cursor) next() (eventType, error) {
 			c.name = t.Name.Local
 			c.space = t.Name.Space
 			c.attrs = nil
-			c.text = ""
+			c.text = nil
 			c.popScope()
 			c.popNamespaces()
 			if c.depth > 0 {
@@ -125,7 +125,7 @@ func (c *Cursor) next() (eventType, error) {
 			c.name = ""
 			c.space = ""
 			c.attrs = nil
-			c.text = string(t)
+			c.text = t
 			return evText, nil
 		}
 	}
@@ -370,7 +370,7 @@ func (c *Cursor) ReadText() (string, error) {
 		}
 		switch ev {
 		case evText:
-			buf.WriteString(c.text)
+			buf.Write(c.text)
 		case evEndDocument:
 			return "", io.ErrUnexpectedEOF
 		}
@@ -441,7 +441,7 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 		case evEndDocument:
 			return ext.Element{}, io.ErrUnexpectedEOF
 		case evText:
-			value.WriteString(c.text)
+			value.Write(c.text)
 		case evStartTag:
 			off := value.Len()
 			child, err := c.ReadExtension()
