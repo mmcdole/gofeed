@@ -533,3 +533,60 @@ func TestParse_AuditHardening(t *testing.T) {
 		t.Errorf("HTTPS XHTML unwrap = (%+v, %v)", hf, err)
 	}
 }
+
+func TestInlineTextContentSpace(t *testing.T) {
+	const feed = `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve">`
+	tests := []struct {
+		name, input, want string
+	}{
+		{"content", `<feed><entry><content type="text/csv" xml:space="preserve"> 042,17&#13;&#10;042,21 </content></entry></feed>`, " 042,17\r\n042,21 "},
+		{"entry", `<feed><entry xml:space="preserve"><content type="TEXT/PLAIN; charset=utf-8"> <![CDATA[ a ]]>&amp;b&#9;</content></entry></feed>`, "  a &b\t"},
+		{"feed", feed + `<entry><content type="text/tab-separated-values">&#9;A&#9;</content></entry></feed>`, "\tA\t"},
+		{"whitespace only", feed + `<entry><content type="text/plain">  </content></entry></feed>`, "  "},
+		{"content reset", feed + `<entry><content xml:space="default" type="text/plain"> a </content></entry></feed>`, "a"},
+		{"unqualified attribute", `<feed><entry><content type="text/plain" space="preserve"> a </content></entry></feed>`, "a"},
+		{"ordinary text", feed + `<entry><content type="text"> a </content></entry></feed>`, "a"},
+		{"html", feed + `<entry><content type="text/html"> &lt;b&gt;x&lt;/b&gt; </content></entry></feed>`, "<b>x</b>"},
+		{"xml", feed + `<entry><content type="text/xml"> a </content></entry></feed>`, "a"},
+		{"external", feed + `<entry><content type="text/csv" src="data.csv"> a </content></entry></feed>`, "a"},
+		{"Atom 0.3", `<feed xmlns="http://purl.org/atom/ns#" xml:space="preserve"><entry><content type="text/plain"> a </content></entry></feed>`, "a"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := atom.Parse(strings.NewReader(tt.input))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Entries[0].Content.Value; got != tt.want {
+				t.Errorf("content = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestContentSpaceScope(t *testing.T) {
+	in := `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve">
+		<entry xml:space="default"><content type="text/plain"> first </content></entry>
+		<entry xml:space="default"><content type="text/plain" xml:space="preserve"> second </content></entry>
+		<entry>
+			<title> title </title>
+			<summary type="text/plain"> summary </summary>
+			<content type="text/plain"> third </content>
+		</entry>
+	</feed>`
+	f, err := atom.Parse(strings.NewReader(in))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(f.Entries) != 3 {
+		t.Fatalf("got %d entries, want 3", len(f.Entries))
+	}
+	for i, want := range []string{"first", " second ", " third "} {
+		if got := f.Entries[i].Content.Value; got != want {
+			t.Errorf("entry %d content = %q, want %q", i, got, want)
+		}
+	}
+	if e := f.Entries[2]; e.Title != "title" || e.Summary != "summary" {
+		t.Errorf("title = %q, summary = %q", e.Title, e.Summary)
+	}
+}

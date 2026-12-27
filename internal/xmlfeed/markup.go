@@ -30,6 +30,16 @@ func (c *Cursor) ReadHTML() (string, error) {
 // When broken feeds embed raw unescaped HTML tags directly as child elements,
 // those tags are streamed directly into HTML without building a DOM tree.
 func (c *Cursor) ReadMarkup() (string, error) {
+	return c.readMarkup(false)
+}
+
+// ReadTextMedia reads inline text media, honoring xml:space for character
+// data while retaining ReadMarkup's fallback for unexpected child elements.
+func (c *Cursor) ReadTextMedia() (string, error) {
+	return c.readMarkup(c.scope().preserveSpace)
+}
+
+func (c *Cursor) readMarkup(preserveSpace bool) (string, error) {
 	var textBuf strings.Builder
 	for {
 		ev, err := c.next()
@@ -38,6 +48,9 @@ func (c *Cursor) ReadMarkup() (string, error) {
 		}
 		switch ev {
 		case evEndTag:
+			if preserveSpace {
+				return textBuf.String(), nil
+			}
 			return strings.TrimSpace(textBuf.String()), nil
 		case evEndDocument:
 			return "", io.ErrUnexpectedEOF

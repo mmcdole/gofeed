@@ -19,21 +19,27 @@ import (
 
 // Cursor is a thin pull-parser cursor directly over encoding/xml.Decoder that
 // tracks XML namespaces (copy-on-write), xml:base (seeded with an optional
-// document BaseURL), xml:lang, and element nesting depth.
+// document BaseURL), xml:lang, xml:space, and element nesting depth.
 type Cursor struct {
-	dec        *xml.Decoder
-	docBase    *url.URL
-	nsStk      []nsScope
-	xmlBaseStk []*url.URL // explicit xml:base stack (nil entry = no xml:base in scope yet)
-	langStk    []string   // inherited xml:lang stack
-	depth      int
-	maxDepth   int
+	dec      *xml.Decoder
+	docBase  *url.URL
+	nsStk    []nsScope
+	scopes   []xmlScope
+	depth    int
+	maxDepth int
 
 	// Current event state.
 	name  string
 	space string
 	attrs []xml.Attr
 	text  string
+}
+
+// XML attributes inherited together when entering a child element.
+type xmlScope struct {
+	base          *url.URL
+	lang          string
+	preserveSpace bool
 }
 
 // CursorConfig configures a Cursor.
@@ -80,7 +86,7 @@ func NewCursor(r io.Reader, cfg CursorConfig) *Cursor {
 
 // next advances to the next significant XML event (evStartTag, evEndTag,
 // evText, or evEndDocument), skipping comments, directives, and processing
-// instructions and updating the namespace, xml:base, xml:lang, and depth stacks.
+// instructions and updating the namespace, inherited XML attribute, and depth stacks.
 func (c *Cursor) next() (eventType, error) {
 	for {
 		tok, err := c.dec.Token()
@@ -219,18 +225,12 @@ func (c *Cursor) BaseURL() *url.URL {
 // XMLBase returns the active explicit xml:base URL, or nil if no xml:base
 // attribute is in scope. Used to gate inline HTML attribute rewriting.
 func (c *Cursor) XMLBase() *url.URL {
-	if len(c.xmlBaseStk) == 0 {
-		return nil
-	}
-	return c.xmlBaseStk[len(c.xmlBaseStk)-1]
+	return c.scope().base
 }
 
 // Lang returns the current inherited xml:lang value.
 func (c *Cursor) Lang() string {
-	if len(c.langStk) == 0 {
-		return ""
-	}
-	return c.langStk[len(c.langStk)-1]
+	return c.scope().lang
 }
 
 // Attr returns the value of the first attribute matching local name
@@ -440,16 +440,15 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 	}
 }
 
-func (c *Cursor) pushScope() {
-	var curXMLBase *url.URL
-	if len(c.xmlBaseStk) > 0 {
-		curXMLBase = c.xmlBaseStk[len(c.xmlBaseStk)-1]
+func (c *Cursor) scope() xmlScope {
+	if len(c.scopes) == 0 {
+		return xmlScope{}
 	}
-	var curLang string
-	if len(c.langStk) > 0 {
-		curLang = c.langStk[len(c.langStk)-1]
-	}
+	return c.scopes[len(c.scopes)-1]
+}
 
+func (c *Cursor) pushScope() {
+	scope := c.scope()
 	for _, a := range c.attrs {
 		if a.Name.Space != ns.XMLNamespace && a.Name.Space != "xml" {
 			continue
@@ -457,42 +456,45 @@ func (c *Cursor) pushScope() {
 		switch a.Name.Local {
 		case "base":
 			raw := strings.Trim(a.Value, xmlWhitespace)
-			parent := curXMLBase
+			parent := scope.base
 			if parent == nil {
 				parent = c.docBase
 			}
 			if raw == "" {
 				// Empty xml:base="" refers to the parent base (if any); with no
-				// parent base, leave curXMLBase nil to avoid needless HTML rewrites.
+				// parent base, leave scope.base nil to avoid needless HTML rewrites.
 				if parent != nil {
-					curXMLBase = parent
+					scope.base = parent
 				}
 				continue
 			}
 			if rel, err := url.Parse(raw); err == nil {
 				if parent != nil && parent.Scheme != "" {
-					curXMLBase = parent.ResolveReference(rel)
+					scope.base = parent.ResolveReference(rel)
 				} else if rel.Scheme != "" {
 					// Per RFC 3986 §5.1, only an absolute URI establishes a
 					// base when no parent base is in scope.
-					curXMLBase = rel
+					scope.base = rel
 				}
 			}
 		case "lang":
-			curLang = strings.TrimSpace(a.Value)
+			scope.lang = strings.TrimSpace(a.Value)
+		case "space":
+			switch a.Value {
+			case "preserve":
+				scope.preserveSpace = true
+			case "default":
+				scope.preserveSpace = false
+			}
 		}
 	}
 
-	c.xmlBaseStk = append(c.xmlBaseStk, curXMLBase)
-	c.langStk = append(c.langStk, curLang)
+	c.scopes = append(c.scopes, scope)
 }
 
 func (c *Cursor) popScope() {
-	if len(c.xmlBaseStk) > 0 {
-		c.xmlBaseStk = c.xmlBaseStk[:len(c.xmlBaseStk)-1]
-	}
-	if len(c.langStk) > 0 {
-		c.langStk = c.langStk[:len(c.langStk)-1]
+	if len(c.scopes) > 0 {
+		c.scopes = c.scopes[:len(c.scopes)-1]
 	}
 }
 

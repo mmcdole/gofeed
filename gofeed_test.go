@@ -3,6 +3,7 @@ package gofeed_test
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -144,6 +145,31 @@ func TestParse_UniversalFormatsAndEntities(t *testing.T) {
 				t.Errorf("ParseString(%s): expected error, got nil", bad.name)
 			}
 		})
+	}
+}
+
+func TestParse_AtomCSVWithPreservedSpace(t *testing.T) {
+	const in = `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve">
+		<entry><content type="text/csv"> 042,17&#13;&#10;042,21 </content></entry>
+	</feed>`
+	f, err := gofeed.ParseString(in, gofeed.WithKeepSource())
+	if err != nil {
+		t.Fatal(err)
+	}
+	af, ok := f.Atom()
+	if !ok || len(af.Entries) != 1 || len(f.Items) != 1 {
+		t.Fatal("expected one item and its Atom source")
+	}
+	content := f.Items[0].Content
+	if got := af.Entries[0].Content.Value; got != content {
+		t.Errorf("source content = %q, translated content = %q", got, content)
+	}
+	rows, err := csv.NewReader(strings.NewReader(content)).ReadAll()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rows) != 2 || !slices.Equal(rows[0], []string{" 042", "17"}) || !slices.Equal(rows[1], []string{"042", "21 "}) {
+		t.Errorf("unexpected CSV fields: %q", rows)
 	}
 }
 
