@@ -1590,3 +1590,93 @@ func TestRSSItemAtomAuthorForeignNamespace(t *testing.T) {
 		}
 	}
 }
+
+func TestRSSAtomMixedXHTML(t *testing.T) {
+	cases := []struct {
+		name        string
+		content     string
+		summary     string
+		wantContent string
+		wantDesc    string
+	}{
+		{
+			name:        "div wrapper",
+			content:     `<div xmlns="http://www.w3.org/1999/xhtml">Hello <b>big</b> world <i>and</i> more</div>`,
+			summary:     `<div xmlns="http://www.w3.org/1999/xhtml"><p>One <a href="/x">two</a> three.</p></div>`,
+			wantContent: `Hello <b>big</b> world <i>and</i> more`,
+			wantDesc:    `<p>One <a href="/x">two</a> three.</p>`,
+		},
+		{
+			name:        "no div wrapper",
+			content:     `Hello <b>big</b> world`,
+			summary:     `Lead <div>inside</div> tail`,
+			wantContent: `Hello <b>big</b> world`,
+			wantDesc:    `Lead <div>inside</div> tail`,
+		},
+		{
+			name:        "inter-tag whitespace",
+			content:     `<div xmlns="http://www.w3.org/1999/xhtml"><span>a</span> <span>b</span></div>`,
+			wantContent: `<span>a</span> <span>b</span>`,
+		},
+		{
+			name:        "leaf trailing whitespace",
+			content:     `<div xmlns="http://www.w3.org/1999/xhtml"><b>Hello </b>world</div>`,
+			wantContent: `<b>Hello </b>world`,
+		},
+		{
+			name:        "leaf whitespace only",
+			content:     `<div xmlns="http://www.w3.org/1999/xhtml">a<span> </span>b</div>`,
+			wantContent: `a<span> </span>b`,
+		},
+		{
+			name:        "pre indentation and trailing newline",
+			content:     "<div xmlns=\"http://www.w3.org/1999/xhtml\"><pre>  code\n</pre></div>",
+			wantContent: "<pre>  code\n</pre>",
+		},
+	}
+
+	var rssItems, atomEntries strings.Builder
+	for _, tc := range cases {
+		fmt.Fprintf(&rssItems, "<item><title>%s</title><atom:content type=\"xhtml\">%s</atom:content>", tc.name, tc.content)
+		if tc.summary != "" {
+			fmt.Fprintf(&rssItems, "<atom:summary type=\"xhtml\">%s</atom:summary>", tc.summary)
+		}
+		rssItems.WriteString("</item>\n")
+
+		fmt.Fprintf(&atomEntries, "<entry><title>%s</title><id>urn:test:%s</id><content type=\"xhtml\">%s</content>", tc.name, tc.name, tc.content)
+		if tc.summary != "" {
+			fmt.Fprintf(&atomEntries, "<summary type=\"xhtml\">%s</summary>", tc.summary)
+		}
+		atomEntries.WriteString("</entry>\n")
+	}
+
+	rssIn := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel><title>t</title>` + rssItems.String() + `</channel></rss>`
+	atomIn := `<feed xmlns="http://www.w3.org/2005/Atom"><title>t</title>` + atomEntries.String() + `</feed>`
+
+	rssFeed, err := gofeed.ParseString(rssIn)
+	if err != nil {
+		t.Fatalf("ParseString(rss): %v", err)
+	}
+	atomFeed, err := gofeed.ParseString(atomIn)
+	if err != nil {
+		t.Fatalf("ParseString(atom): %v", err)
+	}
+	if len(rssFeed.Items) != len(cases) || len(atomFeed.Items) != len(cases) {
+		t.Fatalf("got rss=%d atom=%d items, want %d", len(rssFeed.Items), len(atomFeed.Items), len(cases))
+	}
+	for i, tc := range cases {
+		r, a := rssFeed.Items[i], atomFeed.Items[i]
+		if r.Content != tc.wantContent {
+			t.Errorf("%s: RSS Content = %q, want %q", tc.name, r.Content, tc.wantContent)
+		}
+		if r.Content != a.Content {
+			t.Errorf("%s: RSS Content = %q != Atom Content = %q", tc.name, r.Content, a.Content)
+		}
+		if r.Description != tc.wantDesc {
+			t.Errorf("%s: RSS Description = %q, want %q", tc.name, r.Description, tc.wantDesc)
+		}
+		if r.Description != a.Description {
+			t.Errorf("%s: RSS Description = %q != Atom Description = %q", tc.name, r.Description, a.Description)
+		}
+	}
+}
