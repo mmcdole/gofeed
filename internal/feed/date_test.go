@@ -292,6 +292,31 @@ func TestFallbackLayoutsRoundTrip(t *testing.T) {
 	}
 }
 
+// Slash dates with a zone name are day-first with and without seconds, and fall
+// back to month-first only when the second number cannot be a month.
+func TestParseDateSlashNamedZoneDayFirst(t *testing.T) {
+	cases := []struct {
+		in      string
+		wantUTC string
+	}{
+		{"02/01/2006 15:04 MST", "2006-01-02 22:04:00"},
+		{"02/01/2006 15:04:05 MST", "2006-01-02 22:04:05"},
+		{"02/01/2006 15:04:05 GMT", "2006-01-02 15:04:05"},
+		{"25/12/2006 15:04:05 GMT", "2006-12-25 15:04:05"},
+		{"12/25/2006 15:04:05 GMT", "2006-12-25 15:04:05"},
+	}
+	for _, c := range cases {
+		got, err := ParseDate(c.in)
+		if err != nil {
+			t.Errorf("%q: unexpected error: %v", c.in, err)
+			continue
+		}
+		if g := got.UTC().Format("2006-01-02 15:04:05"); g != c.wantUTC {
+			t.Errorf("%q -> %s UTC, want %s", c.in, g, c.wantUTC)
+		}
+	}
+}
+
 // End-of-day hour 24:00[:00] rolls cleanly to 00:00 of the next day without
 // host DST interference, while non-midnight 24:xx is rejected.
 func TestParseDateEndOfDayHour(t *testing.T) {
