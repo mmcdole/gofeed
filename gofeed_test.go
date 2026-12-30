@@ -1680,3 +1680,46 @@ func TestRSSAtomMixedXHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestParse_AlternateLinkPrefersHTML(t *testing.T) {
+	atomDoc := `<feed xmlns="http://www.w3.org/2005/Atom">
+		<title>T</title><id>urn:feed</id><updated>2026-01-01T00:00:00Z</updated>
+		<link rel="alternate" type="application/pdf" href="https://example.org/feed.pdf"/>
+		<link rel="alternate" type="text/html" href="https://example.org/"/>
+		<entry><title>I</title><id>urn:1</id><updated>2026-01-01T00:00:00Z</updated>
+			<link rel="alternate" type="application/pdf" href="https://example.org/1.pdf"/>
+			<link rel="alternate" type="text/html" href="https://example.org/1"/>
+		</entry></feed>`
+	f, err := gofeed.ParseString(atomDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Link != "https://example.org/" {
+		t.Errorf("feed Link = %q, want HTML alternate", f.Link)
+	}
+	if got := f.Items[0].Link; got != "https://example.org/1" {
+		t.Errorf("item Link = %q, want HTML alternate", got)
+	}
+	if len(f.Items[0].Links) != 2 || f.Items[0].Links[0].Type != "application/pdf" {
+		t.Errorf("all alternate links should be preserved in order: %+v", f.Items[0].Links)
+	}
+
+	rssDoc := `<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom"><channel>
+		<title>T</title>
+		<atom:link rel="alternate" type="application/pdf" href="https://example.org/feed.pdf"/>
+		<atom:link rel="alternate" type="text/html" href="https://example.org/"/>
+		<item><title>I</title>
+			<atom:link rel="alternate" type="application/pdf" href="https://example.org/1.pdf"/>
+			<atom:link rel="alternate" type="text/html" href="https://example.org/1"/>
+		</item></channel></rss>`
+	f, err = gofeed.ParseString(rssDoc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.Link != "https://example.org/" {
+		t.Errorf("rss feed Link = %q, want HTML alternate", f.Link)
+	}
+	if got := f.Items[0].Link; got != "https://example.org/1" {
+		t.Errorf("rss item Link = %q, want HTML alternate", got)
+	}
+}

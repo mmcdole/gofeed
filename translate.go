@@ -169,6 +169,12 @@ func (p *Parser) translateRSSItem(ri *rss.Item, baseURL *url.URL) Item {
 
 func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions) (link, feedLink string, links []Link) {
 	link = primary
+	// A plain RSS <link> is the HTML page; extension alternates only fill in
+	// when it is absent, preferring an HTML alternate over e.g. a PDF one.
+	linkRank := 2
+	if link != "" {
+		linkRank = -1
+	}
 	for _, u := range plainLinks {
 		if u != "" {
 			links = append(links, Link{Href: u, Rel: "alternate"})
@@ -213,8 +219,9 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 		}
 		switch rel {
 		case "alternate":
-			if link == "" {
+			if rank := alternateLinkRank(l.Type); rank < linkRank {
 				link = href
+				linkRank = rank
 			}
 		case "self":
 			if feedLink == "" {
@@ -223,6 +230,22 @@ func translateRSSLinks(primary string, plainLinks []string, exts ext.Extensions)
 		}
 	}
 	return link, feedLink, links
+}
+
+// alternateLinkRank ranks rel="alternate" links for the primary Link field:
+// HTML (or untyped, which defaults to HTML) beats other media types such as
+// application/pdf, regardless of document order. Links keeps every alternate.
+func alternateLinkRank(mediaType string) int {
+	mt := strings.ToLower(strings.TrimSpace(mediaType))
+	if semi := strings.IndexByte(mt, ';'); semi >= 0 {
+		mt = strings.TrimSpace(mt[:semi])
+	}
+	switch mt {
+	case "", "text/html", "application/xhtml+xml":
+		return 0
+	default:
+		return 1
+	}
 }
 
 func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, it itunes.Feed, baseURL *url.URL) []Person {
@@ -436,6 +459,7 @@ func translateAtomLinks(atomLinks []atom.Link) (link, feedLink string, links []L
 		return "", "", nil
 	}
 	links = make([]Link, 0, len(atomLinks))
+	linkRank := 2
 	for _, al := range atomLinks {
 		rel := canonicalAtomRel(al.Rel)
 		links = append(links, Link{
@@ -447,8 +471,9 @@ func translateAtomLinks(atomLinks []atom.Link) (link, feedLink string, links []L
 		})
 		switch rel {
 		case "", "alternate":
-			if link == "" {
+			if rank := alternateLinkRank(al.Type); rank < linkRank {
 				link = al.Href
+				linkRank = rank
 			}
 		case "self":
 			if feedLink == "" {
