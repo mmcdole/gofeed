@@ -50,3 +50,39 @@ func TestResolveHTML(t *testing.T) {
 		t.Errorf("resolveHTMLAttr img/@src empty = %q, want empty", v)
 	}
 }
+
+func TestResolveHTMLAttrSrcset(t *testing.T) {
+	base := feed.ParseBaseURL("https://example.org/blog/post/")
+
+	tests := []struct {
+		name string
+		in   string
+		want string
+	}{
+		{"one URL", "a.png", "https://example.org/blog/post/a.png"},
+		{"density descriptors", "a.png 1x, /a-2x.png 2x", "https://example.org/blog/post/a.png 1x, https://example.org/a-2x.png 2x"},
+		{"width descriptors on lines", "\n  a.png 480w,\n  b.png 800w\n", "\n  https://example.org/blog/post/a.png 480w,\n  https://example.org/blog/post/b.png 800w\n"},
+		{"no descriptors", "a.png, b.png 2x", "https://example.org/blog/post/a.png, https://example.org/blog/post/b.png 2x"},
+		{"no space after comma", "a.png 1x,b.png 2x", "https://example.org/blog/post/a.png 1x,https://example.org/blog/post/b.png 2x"},
+		{"commas in URL", "/img/w_400,c_fit/a.png 1x, /img/w_800,c_fit/a.png 2x", "https://example.org/img/w_400,c_fit/a.png 1x, https://example.org/img/w_800,c_fit/a.png 2x"},
+		{"comma in parentheses", "a.png foo(1, 2), b.png 2x", "https://example.org/blog/post/a.png foo(1, 2), https://example.org/blog/post/b.png 2x"},
+		{"protocol-relative URL", "//cdn.example.org/a.png 2x", "https://cdn.example.org/a.png 2x"},
+		{"absolute and data URLs", "https://cdn.example.org/a.png 1x, data:image/gif;base64,R0lGODlhAQABAAAAACw= 2x", "https://cdn.example.org/a.png 1x, data:image/gif;base64,R0lGODlhAQABAAAAACw= 2x"},
+		{"malformed URL", "http://%zz 1x, b.png 2x", "http://%zz 1x, https://example.org/blog/post/b.png 2x"},
+		{"empty", "", ""},
+		{"separators only", " , ", " , "},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			for _, tag := range []string{"img", "source"} {
+				if got := resolveHTMLAttr(base, tag, "srcset", tt.in); got != tt.want {
+					t.Errorf("resolveHTMLAttr %s/@srcset = %q, want %q", tag, got, tt.want)
+				}
+			}
+		})
+	}
+
+	if v := resolveHTMLAttr(base, "div", "srcset", "a.png 1x"); v != "a.png 1x" {
+		t.Errorf("resolveHTMLAttr div/@srcset = %q, want it unchanged", v)
+	}
+}

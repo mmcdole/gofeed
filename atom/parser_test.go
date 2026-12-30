@@ -533,3 +533,23 @@ func TestParse_AuditHardening(t *testing.T) {
 		t.Errorf("HTTPS XHTML unwrap = (%+v, %v)", hf, err)
 	}
 }
+
+func TestParseSrcsetXMLBase(t *testing.T) {
+	const in = `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+		<entry>
+			<summary type="html">&lt;img src="a.png" srcset="a.png 1x, a-2x.png 2x"&gt;</summary>
+			<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><picture><source srcset="a.webp" type="image/webp"/><img src="a.png"/></picture></div></content>
+		</entry>
+	</feed>`
+	f, err := atom.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	e := f.Entries[0]
+	if want := `<img src="https://example.org/blog/a.png" srcset="https://example.org/blog/a.png 1x, https://example.org/blog/a-2x.png 2x"/>`; e.Summary != want {
+		t.Errorf("HTML srcset = %q, want %q", e.Summary, want)
+	}
+	if want := `<picture><source srcset="https://example.org/blog/a.webp" type="image/webp"><img src="https://example.org/blog/a.png"></picture>`; e.Content.Value != want {
+		t.Errorf("XHTML srcset = %q, want %q", e.Content.Value, want)
+	}
+}
