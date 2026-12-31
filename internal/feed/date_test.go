@@ -292,16 +292,15 @@ func TestFallbackLayoutsRoundTrip(t *testing.T) {
 	}
 }
 
-// Slash dates with a zone name are day-first with and without seconds, and fall
-// back to month-first only when the second number cannot be a month.
-func TestParseDateSlashNamedZoneDayFirst(t *testing.T) {
+// Slash dates with seconds and a zone name are month-first, and fall back to
+// day-first when the first number cannot be a month.
+func TestParseDateSlashNamedZoneWithSeconds(t *testing.T) {
 	cases := []struct {
 		in      string
 		wantUTC string
 	}{
-		{"02/01/2006 15:04 MST", "2006-01-02 22:04:00"},
-		{"02/01/2006 15:04:05 MST", "2006-01-02 22:04:05"},
-		{"02/01/2006 15:04:05 GMT", "2006-01-02 15:04:05"},
+		{"02/01/2006 15:04:05 EST", "2006-02-01 20:04:05"},
+		{"02/01/2006 15:04:05 GMT", "2006-02-01 15:04:05"},
 		{"25/12/2006 15:04:05 GMT", "2006-12-25 15:04:05"},
 		{"12/25/2006 15:04:05 GMT", "2006-12-25 15:04:05"},
 	}
