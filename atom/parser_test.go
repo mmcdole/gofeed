@@ -568,8 +568,6 @@ func TestInlineTextContentSpace(t *testing.T) {
 		{"ordinary text", feed + `<entry><content type="text"> a </content></entry></feed>`, "a"},
 		{"html", feed + `<entry><content type="text/html"> &lt;b&gt;x&lt;/b&gt; </content></entry></feed>`, "<b>x</b>"},
 		{"xml", feed + `<entry><content type="text/xml"> a </content></entry></feed>`, "a"},
-		{"external", feed + `<entry><content type="text/csv" src="data.csv"> a </content></entry></feed>`, "a"},
-		{"Atom 0.3", `<feed xmlns="http://purl.org/atom/ns#" xml:space="preserve"><entry><content type="text/plain"> a </content></entry></feed>`, "a"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

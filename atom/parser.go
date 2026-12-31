@@ -189,7 +189,7 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 			return nil
 		}
 		if name == "entry" {
-			e, err := p.parseEntry(c, native, ver)
+			e, err := p.parseEntry(c, native)
 			if err != nil {
 				return err
 			}
@@ -222,7 +222,7 @@ func (p *Parser) parseRoot(c *xmlfeed.Cursor) (*Feed, error) {
 	}, nil
 }
 
-func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string, version string) (Entry, error) {
+func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string) (Entry, error) {
 	e := Entry{Language: c.Lang()}
 	var updatedRank, publishedRank, rightsRank int
 
@@ -239,7 +239,7 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string, version string) 
 		switch name {
 		case "title":
 			var v string
-			v, err = p.parseTextConstruct(c, textConstruct)
+			v, err = p.parseTextConstruct(c, false)
 			if err == nil && v != "" {
 				e.Title = v
 			}
@@ -269,14 +269,14 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string, version string) 
 			}
 		case "summary":
 			var v string
-			v, err = p.parseTextConstruct(c, textConstruct)
+			v, err = p.parseTextConstruct(c, false)
 			if err == nil && v != "" {
 				e.Summary = v
 			}
 		case "rights", "copyright":
 			rank := elementRank(name, "rights")
 			var v string
-			v, err = p.parseTextConstruct(c, textConstruct)
+			v, err = p.parseTextConstruct(c, false)
 			if err == nil && shouldAssignRanked(e.Rights, rightsRank, v, rank) {
 				e.Rights = v
 				rightsRank = rank
@@ -307,7 +307,7 @@ func (p *Parser) parseEntry(c *xmlfeed.Cursor, native []string, version string) 
 			e.Categories = append(e.Categories, cat)
 		case "content":
 			var content Content
-			content, err = p.parseContent(c, version)
+			content, err = p.parseContent(c)
 			if err == nil && content != (Content{}) {
 				e.Content = content
 			}
@@ -368,7 +368,7 @@ func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string,
 	switch name {
 	case "title":
 		var v string
-		v, err = p.parseTextConstruct(c, textConstruct)
+		v, err = p.parseTextConstruct(c, false)
 		if err == nil && v != "" {
 			dst.Title = v
 		}
@@ -390,7 +390,7 @@ func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string,
 	case "subtitle", "tagline":
 		rank := elementRank(name, "subtitle")
 		var v string
-		v, err = p.parseTextConstruct(c, textConstruct)
+		v, err = p.parseTextConstruct(c, false)
 		if err == nil && shouldAssignRanked(dst.Subtitle, ranks.subtitle, v, rank) {
 			dst.Subtitle = v
 			ranks.subtitle = rank
@@ -398,7 +398,7 @@ func (p *Parser) parseMetaChild(c *xmlfeed.Cursor, native []string, name string,
 	case "rights", "copyright":
 		rank := elementRank(name, "rights")
 		var v string
-		v, err = p.parseTextConstruct(c, textConstruct)
+		v, err = p.parseTextConstruct(c, false)
 		if err == nil && shouldAssignRanked(dst.Rights, ranks.rights, v, rank) {
 			dst.Rights = v
 			ranks.rights = rank
@@ -596,29 +596,17 @@ func parseGenerator(c *xmlfeed.Cursor) (Generator, error) {
 	return Generator{Value: val, URI: uri, Version: version}, nil
 }
 
-func (p *Parser) parseContent(c *xmlfeed.Cursor, version string) (Content, error) {
+func (p *Parser) parseContent(c *xmlfeed.Cursor) (Content, error) {
 	src := c.AttrURL("src")
 	typ := c.AttrValue("type")
-	kind := contentConstruct
-	if version == "1.0" && src == "" {
-		kind = inlineContent
-	}
-	val, err := p.parseTextConstruct(c, kind)
+	val, err := p.parseTextConstruct(c, true)
 	if err != nil {
 		return Content{}, err
 	}
 	return Content{Src: src, Type: typ, Value: val}, nil
 }
 
-type constructKind uint8
-
-const (
-	textConstruct constructKind = iota
-	contentConstruct
-	inlineContent // Atom 1.0 content without src
-)
-
-func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, kind constructKind) (string, error) {
+func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, error) {
 	lowerType := normalizeMediaType(c.AttrValue("type"))
 	lowerMode := strings.ToLower(c.AttrValue("mode"))
 	xmlBase := c.XMLBase()
@@ -672,14 +660,12 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, kind constructKind) (stri
 
 	// Plain text or text/* media types (preserves naked child markup if present,
 	// e.g. Atom 0.3 default mode="xml").
-	isTextMedia := strings.HasPrefix(lowerType, "text/")
-	if lowerType == "" || lowerType == "text" || isTextMedia || lowerMode == "escaped" {
+	if lowerType == "" || lowerType == "text" || strings.HasPrefix(lowerType, "text/") || lowerMode == "escaped" {
 		if lowerMode == "escaped" {
 			return c.ReadText()
 		}
-		// RFC 4287 §4.1.3.3 rule 5: spaces in a text/* payload such
-		// as CSV can be part of the first or last field.
-		if kind == inlineContent && isTextMedia {
+		// Spaces around a text/* payload such as CSV can be data.
+		if isContent && strings.HasPrefix(lowerType, "text/") {
 			return c.ReadTextMedia()
 		}
 		return c.ReadMarkup()
@@ -688,7 +674,7 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, kind constructKind) (stri
 	// RFC 4287 §4.1.3.3 rule 6: non-text, non-XML MIME types on atom:content are
 	// Base64. Only decode into a Go string when the payload is valid UTF-8 so
 	// binary payloads (e.g. PNG/PDF) stay intact and JSON-safe.
-	if (kind != textConstruct && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType) {
+	if (isContent && isBase64MediaType(lowerType)) || isBinaryMediaType(lowerType) {
 		raw, err := c.ReadText()
 		if err != nil {
 			return "", err
