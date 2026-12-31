@@ -101,6 +101,11 @@ type Element struct {
 	Attrs    []Attr     `json:"attrs,omitzero"`
 	Value    string     `json:"value,omitzero"`
 	Children Extensions `json:"children,omitzero"`
+	// Text holds the untrimmed character data around Children: Text[i] precedes
+	// Children[i], and the last entry follows the final child. It is nil when
+	// there is nothing to record beyond Value and Children. It is not included
+	// in JSON output.
+	Text []string `json:"-"`
 }
 
 // InNamespace reports whether e belongs to namespace space, matching

@@ -534,6 +534,26 @@ func TestParse_AuditHardening(t *testing.T) {
 	}
 }
 
+func TestParseSrcsetXMLBase(t *testing.T) {
+	const in = `<feed xmlns="http://www.w3.org/2005/Atom" xml:base="https://example.org/blog/">
+		<entry>
+			<summary type="html">&lt;img src="a.png" srcset="a.png 1x, a-2x.png 2x"&gt;</summary>
+			<content type="xhtml"><div xmlns="http://www.w3.org/1999/xhtml"><picture><source srcset="a.webp" type="image/webp"/><img src="a.png"/></picture></div></content>
+		</entry>
+	</feed>`
+	f, err := atom.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	e := f.Entries[0]
+	if want := `<img src="https://example.org/blog/a.png" srcset="https://example.org/blog/a.png 1x, https://example.org/blog/a-2x.png 2x"/>`; e.Summary != want {
+		t.Errorf("HTML srcset = %q, want %q", e.Summary, want)
+	}
+	if want := `<picture><source srcset="https://example.org/blog/a.webp" type="image/webp"><img src="https://example.org/blog/a.png"></picture>`; e.Content.Value != want {
+		t.Errorf("XHTML srcset = %q, want %q", e.Content.Value, want)
+	}
+}
+
 func TestInlineTextContentSpace(t *testing.T) {
 	const feed = `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve">`
 	tests := []struct {
@@ -565,11 +585,15 @@ func TestInlineTextContentSpace(t *testing.T) {
 }
 
 func TestContentSpaceScope(t *testing.T) {
-	in := `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve">
-		<entry xml:space="default"><content type="text/plain"> first </content></entry>
+	in := `<feed xmlns="http://www.w3.org/2005/Atom" xml:space="preserve" xml:lang="en" xml:base="https://example.org/">
+		<entry xml:space="default" xml:lang="fr" xml:base="fr/">
+			<summary type="html">&lt;img srcset="a.png 1x"&gt;</summary>
+			<content type="text/plain"> first </content>
+		</entry>
 		<entry xml:space="default"><content type="text/plain" xml:space="preserve"> second </content></entry>
 		<entry>
 			<title> title </title>
+			<link href="post"/>
 			<summary type="text/plain"> summary </summary>
 			<content type="text/plain"> third </content>
 		</entry>
@@ -585,6 +609,12 @@ func TestContentSpaceScope(t *testing.T) {
 		if got := f.Entries[i].Content.Value; got != want {
 			t.Errorf("entry %d content = %q, want %q", i, got, want)
 		}
+	}
+	if e := f.Entries[0]; e.Language != "fr" || e.Summary != `<img srcset="https://example.org/fr/a.png 1x"/>` {
+		t.Errorf("nested language = %q, summary = %q", e.Language, e.Summary)
+	}
+	if e := f.Entries[2]; e.Language != "en" || len(e.Links) != 1 || e.Links[0].Href != "https://example.org/post" {
+		t.Errorf("restored language = %q, links = %+v", e.Language, e.Links)
 	}
 	if e := f.Entries[2]; e.Title != "title" || e.Summary != "summary" {
 		t.Errorf("title = %q, summary = %q", e.Title, e.Summary)
