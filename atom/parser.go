@@ -664,6 +664,10 @@ func (p *Parser) parseTextConstruct(c *xmlfeed.Cursor, isContent bool) (string, 
 		if lowerMode == "escaped" {
 			return c.ReadText()
 		}
+		// Spaces around a text/* payload such as CSV can be data.
+		if isContent && strings.HasPrefix(lowerType, "text/") {
+			return c.ReadTextMedia()
+		}
 		return c.ReadMarkup()
 	}
 
