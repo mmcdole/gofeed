@@ -260,7 +260,7 @@ func renderExtChildren(buf *strings.Builder, el ext.Element) {
 	}
 }
 
-func writeEscapedHTMLText(buf *strings.Builder, s string) {
+func writeEscapedHTMLText[T string | []byte](buf *strings.Builder, s T) {
 	for i := 0; i < len(s); i++ {
 		switch s[i] {
 		case '&':

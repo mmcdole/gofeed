@@ -1,6 +1,7 @@
 package xmlfeed
 
 import (
+	"bytes"
 	"encoding/xml"
 	"io"
 	"net/url"
@@ -55,7 +56,7 @@ func (c *Cursor) readMarkup(preserveSpace bool) (string, error) {
 		case evEndDocument:
 			return "", io.ErrUnexpectedEOF
 		case evText:
-			textBuf.WriteString(c.text)
+			textBuf.Write(c.text)
 		case evStartTag:
 			var out strings.Builder
 			if textBuf.Len() > 0 {
@@ -114,9 +115,9 @@ func (c *Cursor) ReadXHTML() (string, error) {
 			return "", io.ErrUnexpectedEOF
 		case evText:
 			txt := c.text
-			if !hasOther && strings.TrimSpace(txt) == "" {
+			if !hasOther && len(bytes.TrimSpace(txt)) == 0 {
 				if hasPendingDiv {
-					trailingWS.WriteString(txt)
+					trailingWS.Write(txt)
 				}
 				continue
 			}
@@ -220,7 +221,7 @@ func (c *Cursor) writeHTMLElement(buf *strings.Builder, resolveBase bool) error 
 			return io.ErrUnexpectedEOF
 		case evText:
 			if childRaw {
-				buf.WriteString(c.text)
+				buf.Write(c.text)
 			} else {
 				writeEscapedHTMLText(buf, c.text)
 			}
