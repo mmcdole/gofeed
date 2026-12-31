@@ -76,6 +76,7 @@ const (
 	uriAttrNone     htmlURIAttrMode = iota
 	uriAttrResource                 // keep empty "" empty (ResolveURL)
 	uriAttrNav                      // resolve empty "" to base per RFC 3986 §4.4 (ResolveRef)
+	uriAttrSrcset                   // resolve the URL of each image candidate (resolveSrcset)
 )
 
 // resolveHTMLAttr resolves val against base when attr is a URI attribute on
@@ -89,9 +90,67 @@ func resolveHTMLAttr(base *url.URL, tag, attr, val string) string {
 		return feed.ResolveURL(base, val)
 	case uriAttrNav:
 		return feed.ResolveRef(base, val)
+	case uriAttrSrcset:
+		return resolveSrcset(base, val)
 	default:
 		return val
 	}
+}
+
+// resolveSrcset resolves the URL of each image candidate in a srcset value
+// against base, splitting candidates like the HTML srcset parser does: a URL
+// runs to the next whitespace, so it may contain commas but not end with one.
+// Descriptors and separators are kept as written.
+func resolveSrcset(base *url.URL, val string) string {
+	var w strings.Builder
+	for val != "" {
+		start := strings.IndexFunc(val, func(r rune) bool { return r != ',' && !isHTMLSpace(r) })
+		if start < 0 {
+			break
+		}
+		w.WriteString(val[:start])
+		val = val[start:]
+
+		end := strings.IndexFunc(val, isHTMLSpace)
+		if end < 0 {
+			end = len(val)
+		}
+		candidate := strings.TrimRight(val[:end], ",")
+		w.WriteString(feed.ResolveURL(base, candidate))
+		val = val[len(candidate):]
+		if len(candidate) < end {
+			continue // a comma ended the candidate, so it has no descriptors
+		}
+
+		end = descriptorsEnd(val)
+		w.WriteString(val[:end])
+		val = val[end:]
+	}
+	w.WriteString(val)
+	return w.String()
+}
+
+// descriptorsEnd returns the index of the comma that ends the descriptors at
+// the start of s, ignoring commas in parentheses, or len(s) if there is none.
+func descriptorsEnd(s string) int {
+	inParens := false
+	for i := 0; i < len(s); i++ {
+		switch s[i] {
+		case '(':
+			inParens = true
+		case ')':
+			inParens = false
+		case ',':
+			if !inParens {
+				return i
+			}
+		}
+	}
+	return len(s)
+}
+
+func isHTMLSpace(r rune) bool {
+	return r == ' ' || r == '\t' || r == '\n' || r == '\f' || r == '\r'
 }
 
 // htmlURIAttrModeFor reports whether attr on HTML element tag holds a URI
@@ -104,6 +163,11 @@ func htmlURIAttrModeFor(tag, attr string) htmlURIAttrMode {
 		switch strings.ToLower(tag) {
 		case "audio", "embed", "frame", "iframe", "img", "input", "script", "source", "track", "video":
 			return uriAttrResource
+		}
+	case "srcset":
+		switch strings.ToLower(tag) {
+		case "img", "source":
+			return uriAttrSrcset
 		}
 	case "action":
 		if strings.EqualFold(tag, "form") {
