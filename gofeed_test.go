@@ -1706,3 +1706,58 @@ func TestRSSAtomMixedXHTML(t *testing.T) {
 		}
 	}
 }
+
+func TestRSSAuthorElements(t *testing.T) {
+	tests := []struct {
+		name string
+		in   string
+		want []gofeed.Person
+	}{
+		{
+			"name with other fields",
+			`<author><name>Jane Doe</name><title>Editor, Example blog</title><department></department><company>Example</company></author>`,
+			[]gofeed.Person{{Name: "Jane Doe"}},
+		},
+		{
+			"name, email and uri",
+			"<author>\n<name>Jane Doe</name>\n<email>jane@example.org</email>\n<uri>https://jane.example/</uri>\n</author>",
+			[]gofeed.Person{{Name: "Jane Doe", Email: "jane@example.org", URI: "https://jane.example/"}},
+		},
+		{
+			"several authors",
+			`<author><name>Jane Doe</name></author><author><name>John Roe</name></author>`,
+			[]gofeed.Person{{Name: "Jane Doe"}, {Name: "John Roe"}},
+		},
+		{
+			"text author first",
+			`<author>jane@example.org (Jane Doe)</author><author><name>John Roe</name></author>`,
+			[]gofeed.Person{{Name: "Jane Doe", Email: "jane@example.org"}},
+		},
+		{
+			"text with markup",
+			`<author>Jane <b>van <i>Doe</i></b> Jr.</author>`,
+			[]gofeed.Person{{Name: "Jane van Doe Jr."}},
+		},
+		{
+			"only markup",
+			`<author><b>Jane</b></author>`,
+			[]gofeed.Person{{Name: "Jane"}},
+		},
+		{
+			"empty name",
+			`<author><name></name></author>`,
+			nil,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := gofeed.ParseString(`<rss version="2.0"><channel><title>T</title><item><title>I</title>` + tt.in + `</item></channel></rss>`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Items[0].Authors; !slices.Equal(got, tt.want) {
+				t.Errorf("item authors = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}

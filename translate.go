@@ -762,7 +762,10 @@ func isRSSNamespace(e ext.Element) bool {
 
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	var out []Person
-	for _, el := range findAtomExt(exts, "author") {
+	for _, el := range exts {
+		if !strings.EqualFold(el.Name, "author") || !isAtomNamespace(el) && !isRSSNamespace(el) {
+			continue
+		}
 		// Some feeds omit the Atom prefix on author fields. Use bare or RSS
 		// children only for fields missing from the Atom children.
 		var p, fallback Person
