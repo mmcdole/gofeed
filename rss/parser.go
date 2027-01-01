@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"net/url"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -549,11 +548,15 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 			if eerr != nil {
 				return eerr
 			}
-			if isPerson(el) {
+			v := xmlfeed.ExtText(el)
+			// Some feeds use Atom-style author fields. Keep them in Extensions
+			// so translation can read the email, URI and any further authors.
+			child, _ := el.Children.First(el.Space, "name")
+			if name := xmlfeed.ExtText(child); name != "" {
+				v = name
 				it.Extensions = append(it.Extensions, el)
-				return nil
 			}
-			if v := strings.TrimSpace(elementText(el)); v != "" {
+			if v != "" {
 				it.Author = v
 			}
 		case "comments":
@@ -812,33 +815,6 @@ func isTypedAttrLink(c *xmlfeed.Cursor) bool {
 		rel = strings.ToLower(rel)
 	}
 	return rel != "" && rel != "alternate"
-}
-
-// isPerson reports whether a native RSS <author> holds an Atom-style person
-// (<name>, <email>) instead of text. Preserving it in Extensions lets
-// translation read its fields.
-func isPerson(el ext.Element) bool {
-	return slices.ContainsFunc(el.Children, func(child ext.Element) bool {
-		return strings.EqualFold(child.Name, "name") || strings.EqualFold(child.Name, "email")
-	})
-}
-
-// elementText returns the concatenated character data of el and its descendants.
-func elementText(el ext.Element) string {
-	if len(el.Children) == 0 {
-		return el.Value
-	}
-	var buf strings.Builder
-	for i, child := range el.Children {
-		if el.Text != nil {
-			buf.WriteString(el.Text[i])
-		}
-		buf.WriteString(elementText(child))
-	}
-	if el.Text != nil {
-		buf.WriteString(el.Text[len(el.Children)])
-	}
-	return buf.String()
 }
 
 func parseLink(c *xmlfeed.Cursor) (string, error) {

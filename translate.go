@@ -248,6 +248,9 @@ func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, it itunes.Feed, baseU
 }
 
 func translateRSSItemAuthors(ri *rss.Item, d dc.Extension, it itunes.Item, baseURL *url.URL) []Person {
+	if ps := rssExtAuthors(ri.Extensions, baseURL); len(ps) > 0 {
+		return ps
+	}
 	if p, ok := personFromText(ri.Author); ok {
 		return []Person{p}
 	}
@@ -760,12 +763,32 @@ func isRSSNamespace(e ext.Element) bool {
 		e.InNamespace("http://channel.netscape.com/rdf/simple/0.9/")
 }
 
-func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
+// rssExtAuthors reads the native RSS <author> elements that the parser kept
+// for their Atom-style <name>.
+func rssExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 	var out []Person
 	for _, el := range exts {
-		if !strings.EqualFold(el.Name, "author") || !isAtomNamespace(el) && !isRSSNamespace(el) {
+		if !strings.EqualFold(el.Name, "author") || !isRSSNamespace(el) {
 			continue
 		}
+		name, _ := el.Children.First(el.Space, "name")
+		// As in a plain RSS author, the name may include an email address.
+		p, ok := personFromText(xmlfeed.ExtText(name))
+		if !ok {
+			continue
+		}
+		if email := el.Children.Value(el.Space, "email"); email != "" {
+			p.Email = email
+		}
+		p.URI = feed.ResolveURL(baseURL, el.Children.Value(el.Space, "uri"))
+		out = append(out, p)
+	}
+	return out
+}
+
+func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
+	var out []Person
+	for _, el := range findAtomExt(exts, "author") {
 		// Some feeds omit the Atom prefix on author fields. Use bare or RSS
 		// children only for fields missing from the Atom children.
 		var p, fallback Person

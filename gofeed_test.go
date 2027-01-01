@@ -1731,7 +1731,7 @@ func TestRSSAuthorElements(t *testing.T) {
 		{
 			"text author first",
 			`<author>jane@example.org (Jane Doe)</author><author><name>John Roe</name></author>`,
-			[]gofeed.Person{{Name: "Jane Doe", Email: "jane@example.org"}},
+			[]gofeed.Person{{Name: "John Roe"}},
 		},
 		{
 			"text with markup",
@@ -1744,6 +1744,36 @@ func TestRSSAuthorElements(t *testing.T) {
 			[]gofeed.Person{{Name: "Jane"}},
 		},
 		{
+			"email in name",
+			`<author><name>jane@example.org (Jane Doe)</name><title>Editor</title></author>`,
+			[]gofeed.Person{{Name: "Jane Doe", Email: "jane@example.org"}},
+		},
+		{
+			"markup in name",
+			`<author><name>Jane <b>Doe</b></name><title>Editor</title></author>`,
+			[]gofeed.Person{{Name: "Jane Doe"}},
+		},
+		{
+			"markup with inner spaces",
+			`<author>Jane<b> Doe</b></author>`,
+			[]gofeed.Person{{Name: "Jane Doe"}},
+		},
+		{
+			"text with an email element",
+			`<author>Jane Doe <email>jane@example.org</email></author>`,
+			[]gofeed.Person{{Name: "Jane Doe jane@example.org"}},
+		},
+		{
+			"name in another namespace",
+			`<author><foaf:name xmlns:foaf="http://xmlns.com/foaf/0.1/">Jane Doe</foaf:name></author>`,
+			[]gofeed.Person{{Name: "Jane Doe"}},
+		},
+		{
+			"name before dc:creator",
+			`<author><name>Jane Doe</name></author><dc:creator xmlns:dc="http://purl.org/dc/elements/1.1/">Staff</dc:creator>`,
+			[]gofeed.Person{{Name: "Jane Doe"}},
+		},
+		{
 			"empty name",
 			`<author><name></name></author>`,
 			nil,
@@ -1752,6 +1782,39 @@ func TestRSSAuthorElements(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			f, err := gofeed.ParseString(`<rss version="2.0"><channel><title>T</title><item><title>I</title>` + tt.in + `</item></channel></rss>`)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := f.Items[0].Authors; !slices.Equal(got, tt.want) {
+				t.Errorf("item authors = %+v, want %+v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestRSSAuthorElementsNamespaces(t *testing.T) {
+	const authors = `<author><name>Jane Doe</name><title>Editor</title></author><author><name>John Roe</name><email>john@example.org</email></author>`
+	tests := []struct {
+		name string
+		in   string
+		want []gofeed.Person
+	}{
+		{
+			"RSS 1.0",
+			`<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#" xmlns="http://purl.org/rss/1.0/"><channel><title>T</title></channel><item><title>I</title>` + authors + `</item></rdf:RDF>`,
+			[]gofeed.Person{{Name: "Jane Doe"}, {Name: "John Roe", Email: "john@example.org"}},
+		},
+		{
+			// Translation can't tell that this namespace is native, so it
+			// falls back to rss.Item.Author.
+			"custom default namespace",
+			`<rss version="2.0" xmlns="http://backend.userland.com/rss2"><channel><title>T</title><item><title>I</title>` + authors + `</item></channel></rss>`,
+			[]gofeed.Person{{Name: "John Roe"}},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			f, err := gofeed.ParseString(tt.in)
 			if err != nil {
 				t.Fatal(err)
 			}
