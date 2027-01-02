@@ -785,6 +785,8 @@ var fallbackDigitNamedZoneLayouts = []string{
 	"2-1-2006 15:04:05 MST",
 	"1/2/2006 3:04:05 PM MST",
 	"1/2/2006 15:04:05 MST",
+	// After month-first, so that it only reads dates which are not valid there.
+	"2/1/2006 15:04:05 MST",
 }
 
 // timezoneAbbreviations maps common feed timezone abbreviations to their fixed
