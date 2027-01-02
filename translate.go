@@ -1,6 +1,7 @@
 package gofeed
 
 import (
+	"cmp"
 	"net/mail"
 	"net/url"
 	"slices"
@@ -248,6 +249,9 @@ func translateRSSFeedAuthors(rf *rss.Feed, d dc.Extension, it itunes.Feed, baseU
 }
 
 func translateRSSItemAuthors(ri *rss.Item, d dc.Extension, it itunes.Item, baseURL *url.URL) []Person {
+	if ps := rssExtAuthors(ri.Extensions, baseURL); len(ps) > 0 {
+		return ps
+	}
 	if p, ok := personFromText(ri.Author); ok {
 		return []Person{p}
 	}
@@ -758,6 +762,36 @@ func isRSSNamespace(e ext.Element) bool {
 		e.InNamespace("http://purl.org/rss/1.0/") ||
 		e.InNamespace("http://my.netscape.com/rdf/simple/0.9/") ||
 		e.InNamespace("http://channel.netscape.com/rdf/simple/0.9/")
+}
+
+// rssExtAuthors reads the native RSS <author> elements that the parser kept
+// for their Atom-style <name>.
+func rssExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
+	var out []Person
+	for _, el := range exts {
+		if !strings.EqualFold(el.Name, "author") || !isRSSNamespace(el) {
+			continue
+		}
+		name, ok := el.Children.First(el.Space, "name")
+		if !ok {
+			continue
+		}
+		// As in a plain RSS author, the name may include an email address.
+		p, _ := personFromText(xmlfeed.ExtText(name))
+		if email := el.Children.Value(el.Space, "email"); email != "" {
+			p.Email = email
+		}
+		if p == (Person{}) {
+			continue
+		}
+		p.URI = feed.ResolveURL(baseURL, cmp.Or(
+			el.Children.Value(el.Space, "uri"),
+			el.Children.Value(el.Space, "url"),
+			el.Children.Value(el.Space, "homepage"),
+		))
+		out = append(out, p)
+	}
+	return out
 }
 
 func atomExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {

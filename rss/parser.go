@@ -1,6 +1,7 @@
 package rss
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -544,9 +545,18 @@ func (p *Parser) parseItem(c *xmlfeed.Cursor, native []string) (Item, error) {
 				it.Links = append(it.Links, link)
 			}
 		case "author":
-			var v string
-			v, err = c.ReadText()
-			if err == nil && v != "" {
+			el, eerr := c.ReadExtension()
+			if eerr != nil {
+				return eerr
+			}
+			v := xmlfeed.ExtText(el)
+			// Some feeds use Atom-style author fields. Keep them in Extensions
+			// so translation can read the email, URI and any further authors.
+			if name, ok := el.Children.First(el.Space, "name"); ok {
+				v = cmp.Or(xmlfeed.ExtText(name), el.Children.Value(el.Space, "email"))
+				it.Extensions = append(it.Extensions, el)
+			}
+			if v != "" {
 				it.Author = v
 			}
 		case "comments":

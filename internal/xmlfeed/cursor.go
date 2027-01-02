@@ -454,6 +454,32 @@ func (c *Cursor) ReadExtension() (ext.Element, error) {
 	}
 }
 
+// ExtText returns the trimmed character data of el and its descendants, as
+// ReadText does.
+func ExtText(el ext.Element) string {
+	if len(el.Children) == 0 {
+		return strings.TrimSpace(el.Value)
+	}
+	var buf strings.Builder
+	writeExtText(&buf, el)
+	return strings.TrimSpace(buf.String())
+}
+
+func writeExtText(buf *strings.Builder, el ext.Element) {
+	if len(el.Text) != len(el.Children)+1 {
+		buf.WriteString(el.Value)
+		for _, child := range el.Children {
+			writeExtText(buf, child)
+		}
+		return
+	}
+	for i, child := range el.Children {
+		buf.WriteString(el.Text[i])
+		writeExtText(buf, child)
+	}
+	buf.WriteString(el.Text[len(el.Children)])
+}
+
 func (c *Cursor) scope() xmlScope {
 	if len(c.scopes) == 0 {
 		return xmlScope{}

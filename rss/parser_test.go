@@ -541,3 +541,27 @@ func TestParser_SkipsEmptyURLEnclosure(t *testing.T) {
 		t.Errorf("URL = %q", f.Items[0].Enclosures[0].URL)
 	}
 }
+
+func TestParser_ItemAuthorElements(t *testing.T) {
+	in := `<rss version="2.0"><channel><title>T</title>
+		<item><author><name>Jane Doe</name><title>Editor</title></author></item>
+		<item><author>Jane <b>Doe</b></author></item>
+	</channel></rss>`
+
+	f, err := rss.ParseString(in)
+	if err != nil {
+		t.Fatalf("ParseString: %v", err)
+	}
+	for i, it := range f.Items {
+		if it.Author != "Jane Doe" {
+			t.Errorf("item %d Author = %q, want %q", i, it.Author, "Jane Doe")
+		}
+	}
+	author, ok := f.Items[0].Extensions.First("", "author")
+	if !ok || author.Children.Value("", "title") != "Editor" {
+		t.Errorf("item 0 Extensions = %+v, want the author with its title", f.Items[0].Extensions)
+	}
+	if len(f.Items[1].Extensions) != 0 {
+		t.Errorf("item 1 Extensions = %+v, want none", f.Items[1].Extensions)
+	}
+}
