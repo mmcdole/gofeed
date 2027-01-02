@@ -1778,6 +1778,26 @@ func TestRSSAuthorElements(t *testing.T) {
 			`<author><name></name></author>`,
 			nil,
 		},
+		{
+			"empty name with other fields",
+			`<author><name></name><title>Editor</title><company>Example</company></author>`,
+			nil,
+		},
+		{
+			"empty name with email",
+			`<author><name></name><email>jane@example.org</email></author>`,
+			[]gofeed.Person{{Email: "jane@example.org"}},
+		},
+		{
+			"url",
+			`<author><name>Jane Doe</name><url>https://jane.example/</url></author>`,
+			[]gofeed.Person{{Name: "Jane Doe", URI: "https://jane.example/"}},
+		},
+		{
+			"homepage",
+			`<author><name>Jane Doe</name><homepage>https://jane.example/</homepage></author>`,
+			[]gofeed.Person{{Name: "Jane Doe", URI: "https://jane.example/"}},
+		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

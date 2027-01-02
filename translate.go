@@ -1,6 +1,7 @@
 package gofeed
 
 import (
+	"cmp"
 	"net/mail"
 	"net/url"
 	"slices"
@@ -771,16 +772,23 @@ func rssExtAuthors(exts ext.Extensions, baseURL *url.URL) []Person {
 		if !strings.EqualFold(el.Name, "author") || !isRSSNamespace(el) {
 			continue
 		}
-		name, _ := el.Children.First(el.Space, "name")
-		// As in a plain RSS author, the name may include an email address.
-		p, ok := personFromText(xmlfeed.ExtText(name))
+		name, ok := el.Children.First(el.Space, "name")
 		if !ok {
 			continue
 		}
+		// As in a plain RSS author, the name may include an email address.
+		p, _ := personFromText(xmlfeed.ExtText(name))
 		if email := el.Children.Value(el.Space, "email"); email != "" {
 			p.Email = email
 		}
-		p.URI = feed.ResolveURL(baseURL, el.Children.Value(el.Space, "uri"))
+		if p == (Person{}) {
+			continue
+		}
+		p.URI = feed.ResolveURL(baseURL, cmp.Or(
+			el.Children.Value(el.Space, "uri"),
+			el.Children.Value(el.Space, "url"),
+			el.Children.Value(el.Space, "homepage"),
+		))
 		out = append(out, p)
 	}
 	return out
